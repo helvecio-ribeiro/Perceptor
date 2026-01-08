@@ -49,6 +49,30 @@
       <div id="dashboard" class="page">
         <h1>GBM Perceptor</h1>
         <p>Automation for the masses</p>
+        <div class="charts-container">
+          <div class="chart-card">
+            <div class="chart-header">
+              <h3>Users Added</h3>
+              <select id="users-chart-range" onchange="loadDashboardCharts()">
+                <option value="7">Last 7 Days</option>
+                <option value="30">Last 30 Days</option>
+                <option value="90">Last 3 Months</option>
+              </select>
+            </div>
+            <canvas id="users-chart"></canvas>
+          </div>
+          <div class="chart-card">
+            <div class="chart-header">
+              <h3>Tasks Added</h3>
+              <select id="tasks-chart-range" onchange="loadDashboardCharts()">
+                <option value="7">Last 7 Days</option>
+                <option value="30">Last 30 Days</option>
+                <option value="90">Last 3 Months</option>
+              </select>
+            </div>
+            <canvas id="tasks-chart"></canvas>
+          </div>
+        </div>
       </div>
       <div id="tasks-page" class="page" style="display: none;">
         <div class="centered-content">
@@ -252,6 +276,7 @@
       </div>
     </div>
   </div>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

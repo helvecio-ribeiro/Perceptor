@@ -34,6 +34,7 @@ app.use('/api/users', require('./routes/users'));
 app.use('/api/runs', require('./routes/runs'));
 app.use('/api/engines', require('./routes/engines'));
 app.use('/api/settings', require('./routes/settings'));
+app.use('/api/analytics', require('./routes/analytics'));
 
 https.createServer(options, app).listen(3000, () => {
   console.log('GBM Perceptor MVP server running on https://localhost:3000');

@@ -70,6 +70,100 @@ function showPage(pageId) {
 
 function showDashboard() {
   showPage('dashboard');
+  loadDashboardCharts();
+}
+
+let usersChart = null;
+let tasksChart = null;
+
+async function loadDashboardCharts() {
+  const usersDays = document.getElementById('users-chart-range').value;
+  const tasksDays = document.getElementById('tasks-chart-range').value;
+  
+  const usersData = await get(`/api/analytics/users?days=${usersDays}`);
+  const tasksData = await get(`/api/analytics/tasks?days=${tasksDays}`);
+  
+  renderUsersChart(usersData);
+  renderTasksChart(tasksData);
+}
+
+function renderUsersChart(data) {
+  const ctx = document.getElementById('users-chart').getContext('2d');
+  
+  if (usersChart) {
+    usersChart.destroy();
+  }
+  
+  usersChart = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: data.map(d => d.date),
+      datasets: [{
+        label: 'Users Added',
+        data: data.map(d => d.count),
+        backgroundColor: 'rgba(54, 162, 235, 0.6)',
+        borderColor: 'rgba(54, 162, 235, 1)',
+        borderWidth: 1
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: true,
+      scales: {
+        y: {
+          beginAtZero: true,
+          ticks: {
+            stepSize: 1
+          }
+        }
+      },
+      plugins: {
+        legend: {
+          display: false
+        }
+      }
+    }
+  });
+}
+
+function renderTasksChart(data) {
+  const ctx = document.getElementById('tasks-chart').getContext('2d');
+  
+  if (tasksChart) {
+    tasksChart.destroy();
+  }
+  
+  tasksChart = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: data.map(d => d.date),
+      datasets: [{
+        label: 'Tasks Added',
+        data: data.map(d => d.count),
+        backgroundColor: 'rgba(75, 192, 192, 0.6)',
+        borderColor: 'rgba(75, 192, 192, 1)',
+        borderWidth: 1
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: true,
+      scales: {
+        y: {
+          beginAtZero: true,
+          ticks: {
+            stepSize: 1
+          }
+        }
+      },
+      plugins: {
+        legend: {
+          display: false
+        }
+      }
+    }
+  });
+  loadDashboardCharts();
 }
 
 function showTasks() {
