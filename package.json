@@ -1,0 +1,22 @@
+{
+  "name": "gbm-perceptor-mvp",
+  "version": "1.0.0",
+  "description": "GBM Perceptor MVP - A web application for managing and running GBM tasks and jobs",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "runner": "node runner.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "better-sqlite3": "^8.7.0",
+    "argon2": "^0.30.3",
+    "cookie-parser": "^1.4.6",
+    "body-parser": "^1.20.2",
+    "express-session": "^1.17.3"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC"
+}

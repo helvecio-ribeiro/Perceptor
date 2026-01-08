@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GBM Perceptor MVP</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <img src="/static/logo.png" alt="GBM Perceptor Logo" class="logo">
+    <h1>GBM Perceptor</h1>
+  </header>
+  <div id="auth">
+    <div id="login-tile" class="auth-tile">
+      <h2>Login</h2>
+      <input type="text" id="login-username" placeholder="Username" onkeypress="if(event.key==='Enter') login()">
+      <input type="password" id="login-password" placeholder="Password" onkeypress="if(event.key==='Enter') login()">
+      <button onclick="login()">Login</button>
+      <p><a href="#" onclick="showSignup()">Don't have an account? Sign up</a></p>
+    </div>
+    <div id="signup-tile" class="auth-tile" style="display: none;">
+      <h2>Signup</h2>
+      <input type="text" id="signup-username" placeholder="Username" onkeypress="if(event.key==='Enter') signup()">
+      <input type="password" id="signup-password" placeholder="Password" onkeypress="if(event.key==='Enter') signup()">
+      <button onclick="signup()">Signup</button>
+      <p><a href="#" onclick="showLogin()">Already have an account? Login</a></p>
+    </div>
+  </div>
+  <div id="app" style="display: none;">
+    <div class="sidebar">
+      <button class="menu-toggle" onclick="toggleSidebar()">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M15 18L9 12L15 6" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+      <ul class="menu-list">
+        <li><a href="#" onclick="showDashboard()"><span>Dashboard</span></a></li>
+        <li><a href="#" onclick="showTasks()"><span>Tasks</span></a></li>
+        <li><a href="#" onclick="showJobs()"><span>Jobs</span></a></li>
+        <li><a href="#" onclick="showRuns()"><span>Runs</span></a></li>
+        <li><a href="#" onclick="showUsers()"><span>Users</span></a></li>
+        <li><a href="#" onclick="showEngines()"><span>Engines</span></a></li>
+        <li id="settings-menu-item" style="display: none;"><a href="#" onclick="showSettings()"><span>Settings</span></a></li>
+      </ul>
+    </div>
+    <div class="main-content">
+      <button onclick="logout()" class="logout-btn">Logout</button>
+      <div id="dashboard" class="page">
+        <h1>GBM Perceptor</h1>
+        <p>Automation for the masses</p>
+      </div>
+      <div id="tasks-page" class="page" style="display: none;">
+        <div class="centered-content">
+          <div class="page-header">
+            <h3>Tasks</h3>
+            <button onclick="addTask()"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 5v14M5 12h14" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          </div>
+          <div id="tasks-list"></div>
+        </div>
+      </div>
+      <div id="jobs-page" class="page" style="display: none;">
+        <div class="centered-content">
+          <div class="page-header">
+            <h3>Jobs</h3>
+            <button onclick="addJob()"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 5v14M5 12h14" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          </div>
+          <div id="jobs-list"></div>
+        </div>
+      </div>
+      <div id="runs-page" class="page" style="display: none;">
+        <div class="centered-content">
+          <h3>Runs</h3>
+          <div id="runs-list"></div>
+        </div>
+      </div>
+      <div id="users-page" class="page" style="display: none;">
+        <div class="centered-content">
+          <div class="page-header">
+            <h3>Users Management</h3>
+            <button onclick="addUser()"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 5v14M5 12h14" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          </div>
+          <div id="users-list"></div>
+        </div>
+      </div>
+      <div id="engines-page" class="page" style="display: none;">
+        <div class="centered-content">
+          <div class="page-header">
+            <h3>Engines</h3>
+            <button onclick="addEngine()"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 5v14M5 12h14" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          </div>
+          <div id="engines-list"></div>
+        </div>
+      </div>
+      <div id="settings-page" class="page" style="display: none;">
+        <div class="centered-content">
+          <div class="page-header">
+            <h3>Settings</h3>
+            <button onclick="addSetting()"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 5v14M5 12h14" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          </div>
+          <div id="settings-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div id="edit-user-modal" class="modal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>Edit User</h3>
+        <div id="error-message" class="error-message"></div>
+      </div>
+      <div class="modal-body">
+        <label>ID <input id="edit-id" readonly></label>
+        <label>Username <input id="edit-username"></label>
+        <label id="password-label" style="display: none;">Password <input id="edit-password" type="password"></label>
+        <label>Name <input id="edit-name"></label>
+        <label>Picture <input id="edit-picture"></label>
+        <label>Admin <input id="edit-admin" type="checkbox"></label>
+        <label>Approved <input id="edit-approved" type="checkbox"></label>
+      </div>
+      <div class="modal-footer">
+        <button onclick="saveUser()" id="ok-btn">Ok</button>
+        <button onclick="closeModal()" id="cancel-btn">Cancel</button>
+      </div>
+    </div>
+  </div>
+  <div id="edit-task-modal" class="modal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>Edit Task</h3>
+        <div id="task-error-message" class="error-message"></div>
+      </div>
+      <div class="modal-body">
+        <label>ID <input id="edit-task-id" readonly></label>
+        <label>Name <input id="edit-task-name"></label>
+        <label>Config <textarea id="edit-task-config"></textarea></label>
+      </div>
+      <div class="modal-footer">
+        <button onclick="saveTask()" id="task-ok-btn">Ok</button>
+        <button onclick="closeModal()" id="task-cancel-btn">Cancel</button>
+      </div>
+    </div>
+  </div>
+  <div id="edit-job-modal" class="modal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>Add Job</h3>
+        <div id="job-error-message" class="error-message"></div>
+      </div>
+      <div class="modal-body">
+        <label>Task <select id="edit-job-task"></select></label>
+      </div>
+      <div class="modal-footer">
+        <button onclick="saveJob()" id="job-ok-btn">Ok</button>
+        <button onclick="closeModal()" id="job-cancel-btn">Cancel</button>
+      </div>
+    </div>
+  </div>
+  <div id="edit-settings-modal" class="modal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>Edit Setting</h3>
+        <div id="settings-error-message" class="error-message"></div>
+      </div>
+      <div class="modal-body">
+        <label>ID <input id="edit-settings-id" readonly></label>
+        <label>Key <input id="edit-settings-key"></label>
+        <label>Value <textarea id="edit-settings-value"></textarea></label>
+        <div id="settings-audit-fields">
+          <label>Created Date <input id="edit-settings-created-date" readonly></label>
+          <label>Modified Date <input id="edit-settings-modified-date" readonly></label>
+          <label>Modified By <input id="edit-settings-modified-by" readonly></label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button onclick="saveSetting()" id="settings-ok-btn">Ok</button>
+        <button onclick="closeModal()" id="settings-cancel-btn">Cancel</button>
+      </div>
+    </div>
+  </div>
+  <div id="delete-settings-modal" class="modal">
+    <div class="modal-content modal-delete">
+      <div class="modal-header">
+        <h3>Delete Setting</h3>
+      </div>
+      <div class="modal-body" style="text-align: center;">
+        <p style="margin: 15px 0; line-height: 1.6;">
+          <strong>Attention!</strong> You are about to delete the following setting <strong id="delete-settings-key"></strong>.<br><br>
+          Continue?
+        </p>
+      </div>
+      <div class="modal-footer">
+        <button onclick="confirmDeleteSetting()" id="delete-settings-ok-btn">Ok</button>
+        <button onclick="closeModal()" id="delete-settings-cancel-btn">Cancel</button>
+      </div>
+    </div>
+  </div>
+  <div id="delete-user-modal" class="modal">
+    <div class="modal-content modal-delete">
+      <div class="modal-header">
+        <h3>Delete User</h3>
+      </div>
+      <div class="modal-body" style="text-align: center;">
+        <p style="margin: 15px 0; line-height: 1.6;">
+          <strong>Attention!</strong> You are about to delete the following user <strong id="delete-username"></strong>.<br><br>
+          They will lose access to Perceptor.<br><br>
+          Continue?
+        </p>
+      </div>
+      <div class="modal-footer">
+        <button onclick="confirmDeleteUser()" id="delete-ok-btn">Ok</button>
+        <button onclick="closeModal()" id="delete-cancel-btn">Cancel</button>
+      </div>
+    </div>
+  </div>
+  <div id="edit-engine-modal" class="modal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>Edit Engine</h3>
+        <div id="engine-error-message" class="error-message"></div>
+      </div>
+      <div class="modal-body">
+        <label>ID <input id="edit-engine-id" readonly></label>
+        <label>Name <input id="edit-engine-name"></label>
+        <label>Description <textarea id="edit-engine-description"></textarea></label>
+        <div id="engine-audit-fields">
+          <label>Created Date <input id="edit-engine-created-date" readonly></label>
+          <label>Modified Date <input id="edit-engine-modified-date" readonly></label>
+          <label>Modified By <input id="edit-engine-modified-by" readonly></label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button onclick="saveEngine()" id="engine-ok-btn">Ok</button>
+        <button onclick="closeModal()" id="engine-cancel-btn">Cancel</button>
+      </div>
+    </div>
+  </div>
+  <div id="delete-engine-modal" class="modal">
+    <div class="modal-content modal-delete">
+      <div class="modal-header">
+        <h3>Delete Engine</h3>
+      </div>
+      <div class="modal-body" style="text-align: center;">
+        <p style="margin: 15px 0; line-height: 1.6;">
+          <strong>Attention!</strong> You are about to delete the following engine <strong id="delete-engine-name"></strong>.<br><br>
+          Continue?
+        </p>
+      </div>
+      <div class="modal-footer">
+        <button onclick="confirmDeleteEngine()" id="delete-engine-ok-btn">Ok</button>
+        <button onclick="closeModal()" id="delete-engine-cancel-btn">Cancel</button>
+      </div>
+    </div>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>
