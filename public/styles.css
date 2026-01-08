@@ -208,11 +208,50 @@ a:hover {
   width: auto;
 }
 
+.labels-section {
+  max-width: 70%;
+  margin: 10px auto 20px;
+  padding: 0 20px;
+}
+
+.label-row {
+  background: white;
+  border: 1px solid #ddd;
+  border-radius: 20px;
+  padding: 20px;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.label-content {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.label-text {
+  font-size: 20px;
+  color: #000;
+}
+
+.label-value {
+  font-size: 20px;
+  font-weight: bold;
+  color: #000;
+}
+
+.label-pills {
+  display: flex;
+  gap: 5px;
+}
+
 .charts-container {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 20px;
-  max-width: 1200px;
+  max-width: 70%;
   margin: 30px auto;
   padding: 0 20px;
 }
@@ -223,6 +262,10 @@ a:hover {
   border-radius: 20px;
   padding: 20px;
   box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+}
+
+.chart-card canvas {
+  cursor: pointer;
 }
 
 .chart-header {
@@ -236,6 +279,33 @@ a:hover {
   margin: 0;
   font-size: 18px;
   color: #333;
+}
+
+.chart-pills {
+  display: flex;
+  gap: 5px;
+}
+
+.pill-btn {
+  background-color: #007bff;
+  color: white;
+  border: none;
+  border-radius: 12px;
+  padding: 4px 12px;
+  font-size: 10px;
+  cursor: pointer;
+  transition: background-color 0.3s;
+  width: auto;
+  margin: 0;
+}
+
+.pill-btn:hover {
+  background-color: #0056b3;
+}
+
+.pill-btn.active {
+  background-color: #0056b3;
+  font-weight: bold;
 }
 
 .chart-header select {

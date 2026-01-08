@@ -39,4 +39,17 @@ router.get('/tasks', (req, res) => {
   res.json(results);
 });
 
+router.get('/runs', (req, res) => {
+  const { days = 7 } = req.query;
+  const daysAgo = Math.floor(Date.now() / 1000) - (days * 24 * 60 * 60);
+  
+  const result = db.prepare(`
+    SELECT COUNT(*) as count
+    FROM jobs
+    WHERE created_date >= ?
+  `).get(daysAgo);
+  
+  res.json({ count: result.count });
+});
+
 module.exports = router;

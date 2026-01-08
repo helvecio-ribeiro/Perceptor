@@ -71,20 +71,58 @@ function showPage(pageId) {
 function showDashboard() {
   showPage('dashboard');
   loadDashboardCharts();
+  setupChartPillHandlers();
 }
 
 let usersChart = null;
 let tasksChart = null;
 
+function setupChartPillHandlers() {
+  const pillBtns = document.querySelectorAll('.pill-btn');
+  pillBtns.forEach(btn => {
+    btn.addEventListener('click', function() {
+      const chartType = this.dataset.chart;
+      const days = this.dataset.days;
+      
+      // Update active state for this chart's pills
+      document.querySelectorAll(`.pill-btn[data-chart="${chartType}"]`).forEach(p => p.classList.remove('active'));
+      this.classList.add('active');
+      
+      // Reload the specific chart or label
+      if (chartType === 'users') {
+        loadUsersChart(days);
+      } else if (chartType === 'tasks') {
+        loadTasksChart(days);
+      } else if (chartType === 'runs') {
+        loadRunsCount(days);
+      }
+    });
+  });
+}
+
 async function loadDashboardCharts() {
-  const usersDays = document.getElementById('users-chart-range').value;
-  const tasksDays = document.getElementById('tasks-chart-range').value;
+  const usersDays = document.querySelector('.pill-btn[data-chart="users"].active')?.dataset.days || 7;
+  const tasksDays = document.querySelector('.pill-btn[data-chart="tasks"].active')?.dataset.days || 7;
+  const runsDays = document.querySelector('.pill-btn[data-chart="runs"].active')?.dataset.days || 7;
   
-  const usersData = await get(`/api/analytics/users?days=${usersDays}`);
-  const tasksData = await get(`/api/analytics/tasks?days=${tasksDays}`);
-  
+  await loadUsersChart(usersDays);
+  await loadTasksChart(tasksDays);
+  await loadRunsCount(runsDays);
+}
+
+async function loadUsersChart(days) {
+  const usersData = await get(`/api/analytics/users?days=${days}`);
   renderUsersChart(usersData);
+}
+
+async function loadTasksChart(days) {
+  const tasksData = await get(`/api/analytics/tasks?days=${days}`);
   renderTasksChart(tasksData);
+}
+
+async function loadRunsCount(days) {
+  const runsData = await get(`/api/analytics/runs?days=${days}`);
+  document.getElementById('total-runs-count').textContent = runsData.count;
 }
 
 function renderUsersChart(data) {
@@ -124,6 +162,11 @@ function renderUsersChart(data) {
       }
     }
   });
+  
+  // Add click handler directly to canvas
+  ctx.canvas.onclick = () => {
+    showUsers();
+  };
 }
 
 function renderTasksChart(data) {
@@ -163,7 +206,11 @@ function renderTasksChart(data) {
       }
     }
   });
-  loadDashboardCharts();
+  
+  // Add click handler directly to canvas
+  ctx.canvas.onclick = () => {
+    showTasks();
+  };
 }
 
 function showTasks() {
