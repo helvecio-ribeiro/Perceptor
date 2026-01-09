@@ -11,16 +11,16 @@ function requireAuth(req, res, next) {
 router.use(requireAuth);
 
 router.get('/', (req, res) => {
-  const users = db.prepare('SELECT id, username, name, picture, admin, approved, created_date, modified_date, modified_by FROM users').all();
+  const users = db.prepare('SELECT id, username, email, name, picture, admin, approved, created_date, modified_date, modified_by FROM users').all();
   res.json(users);
 });
 
 router.post('/', async (req, res) => {
-  const { username, password, name, picture, admin, approved } = req.body;
+  const { username, password, email, name, picture, admin, approved } = req.body;
   try {
     const hashedPassword = await argon2.hash(password);
     const now = Math.floor(Date.now() / 1000);
-    db.prepare('INSERT INTO users (username, password_hash, name, picture, admin, approved, created_date, modified_date, modified_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(username, hashedPassword, name, picture, admin, approved, now, now, req.session.userId);
+    db.prepare('INSERT INTO users (username, password_hash, email, name, picture, admin, approved, created_date, modified_date, modified_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(username, hashedPassword, email, name, picture, admin, approved, now, now, req.session.userId);
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -29,9 +29,9 @@ router.post('/', async (req, res) => {
 
 router.put('/:id', (req, res) => {
   const { id } = req.params;
-  const { name, picture, admin, approved } = req.body;
+  const { email, name, picture, admin, approved } = req.body;
   const now = Math.floor(Date.now() / 1000);
-  db.prepare('UPDATE users SET name = ?, picture = ?, admin = ?, approved = ?, modified_date = ?, modified_by = ? WHERE id = ?').run(name, picture, admin, approved, now, req.session.userId, id);
+  db.prepare('UPDATE users SET email = ?, name = ?, picture = ?, admin = ?, approved = ?, modified_date = ?, modified_by = ? WHERE id = ?').run(email, name, picture, admin, approved, now, req.session.userId, id);
   res.json({ success: true });
 });
 

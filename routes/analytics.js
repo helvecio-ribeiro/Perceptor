@@ -24,13 +24,13 @@ router.get('/users', (req, res) => {
   res.json(results);
 });
 
-router.get('/tasks', (req, res) => {
+router.get('/jobs', (req, res) => {
   const { days = 7 } = req.query;
   const daysAgo = Math.floor(Date.now() / 1000) - (days * 24 * 60 * 60);
   
   const results = db.prepare(`
     SELECT DATE(created_date, 'unixepoch') as date, COUNT(*) as count
-    FROM tasks
+    FROM jobs
     WHERE created_date >= ?
     GROUP BY date
     ORDER BY date ASC

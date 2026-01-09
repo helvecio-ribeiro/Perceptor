@@ -5,24 +5,36 @@ db.exec(`
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   username TEXT UNIQUE,
-  password_hash TEXT
-);
-
-CREATE TABLE IF NOT EXISTS tasks (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  user_id INTEGER,
-  name TEXT,
-  config TEXT,
-  FOREIGN KEY (user_id) REFERENCES users(id)
+  password_hash TEXT,
+  email TEXT
 );
 
 CREATE TABLE IF NOT EXISTS jobs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  task_id INTEGER,
-  status TEXT DEFAULT 'pending',
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  user_id INTEGER,
+  name TEXT,
+  description TEXT,
+  owner INTEGER,
+  status TEXT DEFAULT 'enabled' CHECK(status IN ('enabled', 'disabled')),
   result TEXT,
-  FOREIGN KEY (task_id) REFERENCES tasks(id)
+  created_date INTEGER,
+  modified_date INTEGER,
+  modified_by INTEGER,
+  FOREIGN KEY (user_id) REFERENCES users(id),
+  FOREIGN KEY (owner) REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS tasks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  job_id INTEGER,
+  name TEXT,
+  description TEXT,
+  agent TEXT,
+  parameters TEXT,
+  output_dir TEXT,
+  max_retries INTEGER DEFAULT 0,
+  task_order INTEGER,
+  FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS engines (
@@ -62,6 +74,12 @@ try {
   // Column might already exist
 }
 
+try {
+  db.exec(`ALTER TABLE users ADD COLUMN email TEXT;`);
+} catch (e) {
+  // Column might already exist
+}
+
 // Add audit columns to users
 try {
   db.exec(`ALTER TABLE users ADD COLUMN created_date INTEGER;`);
@@ -75,18 +93,19 @@ try {
   db.exec(`ALTER TABLE users ADD COLUMN modified_by INTEGER;`);
 } catch (e) {}
 
-// Add audit columns to tasks
+// Add user_id to jobs if missing
 try {
-  db.exec(`ALTER TABLE tasks ADD COLUMN created_date INTEGER;`);
+  db.exec(`ALTER TABLE jobs ADD COLUMN user_id INTEGER;`);
 } catch (e) {}
 
+// Add name column to jobs if missing
 try {
-  db.exec(`ALTER TABLE tasks ADD COLUMN modified_date INTEGER;`);
+  db.exec(`ALTER TABLE jobs ADD COLUMN name TEXT;`);
 } catch (e) {}
 
-try {
-  db.exec(`ALTER TABLE tasks ADD COLUMN modified_by INTEGER;`);
-} catch (e) {}
+// Migrate owner from TEXT to INTEGER (for existing databases)
+// Note: SQLite doesn't support ALTER COLUMN TYPE, so we keep it as-is
+// New installations will have INTEGER from the start
 
 // Add audit columns to jobs
 try {

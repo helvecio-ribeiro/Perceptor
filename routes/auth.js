@@ -4,11 +4,17 @@ const argon2 = require('argon2');
 const db = require('../db');
 
 router.post('/signup', async (req, res) => {
-  const { username, password } = req.body;
+  const { username, password, email } = req.body;
   try {
     const hash = await argon2.hash(password);
-    const stmt = db.prepare('INSERT INTO users (username, password_hash) VALUES (?, ?)');
-    stmt.run(username, hash);
+    const now = Math.floor(Date.now() / 1000);
+    const stmt = db.prepare('INSERT INTO users (username, password_hash, email, created_date, modified_date) VALUES (?, ?, ?, ?, ?)');
+    const result = stmt.run(username, hash, email, now, now);
+    const userId = result.lastInsertRowid;
+    
+    // Set created_by and modified_by to self for self-signup
+    db.prepare('UPDATE users SET modified_by = ?, created_by = ? WHERE id = ?').run(userId, userId, userId);
+    
     res.json({ success: true });
   } catch (e) {
     res.status(400).json({ error: 'Username already exists' });

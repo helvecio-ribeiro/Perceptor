@@ -43,24 +43,50 @@ function formatEpochDate(epoch) {
 function showSignup() {
   document.getElementById('login-tile').style.display = 'none';
   document.getElementById('signup-tile').style.display = 'block';
+  document.getElementById('login-error-message').textContent = '';
 }
 
 function showLogin() {
   document.getElementById('signup-tile').style.display = 'none';
   document.getElementById('login-tile').style.display = 'block';
+  document.getElementById('signup-error-message').textContent = '';
+}
+
+function togglePasswordVisibility(inputId, button) {
+  const input = document.getElementById(inputId);
+  if (input.type === 'password') {
+    input.type = 'text';
+    button.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" stroke="#666" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="1" y1="1" x2="23" y2="23" stroke="#666" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  } else {
+    input.type = 'password';
+    button.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" stroke="#666" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" stroke="#666" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  }
 }
 
 function toggleSidebar() {
   const sidebar = document.querySelector('.sidebar');
-  const svg = document.querySelector('.menu-toggle svg path');
   if (sidebar.classList.contains('collapsed')) {
     sidebar.classList.remove('collapsed');
-    svg.setAttribute('d', 'M15 18L9 12L15 6'); // Left arrow
   } else {
     sidebar.classList.add('collapsed');
-    svg.setAttribute('d', 'M9 18L15 12L9 6'); // Right arrow
   }
 }
+
+// Initialize sidebar state based on screen size
+function initializeSidebar() {
+  const sidebar = document.querySelector('.sidebar');
+  if (window.innerWidth <= 768) {
+    sidebar.classList.add('collapsed');
+  }
+}
+
+// Handle window resize to auto-collapse on mobile
+window.addEventListener('resize', () => {
+  const sidebar = document.querySelector('.sidebar');
+  if (window.innerWidth <= 768 && !sidebar.classList.contains('collapsed')) {
+    sidebar.classList.add('collapsed');
+  }
+});
 
 function showPage(pageId) {
   const pages = document.querySelectorAll('.page');
@@ -75,7 +101,7 @@ function showDashboard() {
 }
 
 let usersChart = null;
-let tasksChart = null;
+let jobsChart = null;
 
 function setupChartPillHandlers() {
   const pillBtns = document.querySelectorAll('.pill-btn');
@@ -91,8 +117,8 @@ function setupChartPillHandlers() {
       // Reload the specific chart or label
       if (chartType === 'users') {
         loadUsersChart(days);
-      } else if (chartType === 'tasks') {
-        loadTasksChart(days);
+      } else if (chartType === 'jobs') {
+        loadJobsChart(days);
       } else if (chartType === 'runs') {
         loadRunsCount(days);
       }
@@ -102,11 +128,11 @@ function setupChartPillHandlers() {
 
 async function loadDashboardCharts() {
   const usersDays = document.querySelector('.pill-btn[data-chart="users"].active')?.dataset.days || 7;
-  const tasksDays = document.querySelector('.pill-btn[data-chart="tasks"].active')?.dataset.days || 7;
+  const jobsDays = document.querySelector('.pill-btn[data-chart="jobs"].active')?.dataset.days || 7;
   const runsDays = document.querySelector('.pill-btn[data-chart="runs"].active')?.dataset.days || 7;
   
   await loadUsersChart(usersDays);
-  await loadTasksChart(tasksDays);
+  await loadJobsChart(jobsDays);
   await loadRunsCount(runsDays);
 }
 
@@ -115,9 +141,9 @@ async function loadUsersChart(days) {
   renderUsersChart(usersData);
 }
 
-async function loadTasksChart(days) {
-  const tasksData = await get(`/api/analytics/tasks?days=${days}`);
-  renderTasksChart(tasksData);
+async function loadJobsChart(days) {
+  const jobsData = await get(`/api/analytics/jobs?days=${days}`);
+  renderJobsChart(jobsData);
 }
 
 async function loadRunsCount(days) {
@@ -169,19 +195,19 @@ function renderUsersChart(data) {
   };
 }
 
-function renderTasksChart(data) {
-  const ctx = document.getElementById('tasks-chart').getContext('2d');
+function renderJobsChart(data) {
+  const ctx = document.getElementById('jobs-chart').getContext('2d');
   
-  if (tasksChart) {
-    tasksChart.destroy();
+  if (jobsChart) {
+    jobsChart.destroy();
   }
   
-  tasksChart = new Chart(ctx, {
+  jobsChart = new Chart(ctx, {
     type: 'bar',
     data: {
       labels: data.map(d => d.date),
       datasets: [{
-        label: 'Tasks Added',
+        label: 'Jobs Added',
         data: data.map(d => d.count),
         backgroundColor: 'rgba(75, 192, 192, 0.6)',
         borderColor: 'rgba(75, 192, 192, 1)',
@@ -209,13 +235,8 @@ function renderTasksChart(data) {
   
   // Add click handler directly to canvas
   ctx.canvas.onclick = () => {
-    showTasks();
+    showJobs();
   };
-}
-
-function showTasks() {
-  showPage('tasks-page');
-  loadTasks();
 }
 
 function showJobs() {
@@ -245,16 +266,42 @@ function showSettings() {
 
 async function signup() {
   const username = document.getElementById('signup-username').value;
+  const email = document.getElementById('signup-email').value;
   const password = document.getElementById('signup-password').value;
-  const result = await post('/api/auth/signup', { username, password });
-  alert(result.success ? 'Signup successful' : result.error);
+  const errorEl = document.getElementById('signup-error-message');
+  
+  errorEl.textContent = '';
+  
+  // Validation
+  if (!username || !email || !password) {
+    errorEl.textContent = 'All fields are required';
+    return;
+  }
+  
+  // Email validation
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (!emailRegex.test(email)) {
+    errorEl.textContent = 'Please enter a valid email address';
+    return;
+  }
+  
+  const result = await post('/api/auth/signup', { username, email, password });
+  if (result.success) {
+    errorEl.textContent = '';
+    alert('Signup successful! Please wait for approval.');
+    showLogin();
+  } else {
+    errorEl.textContent = result.error;
+  }
 }
 
 async function login() {
   const username = document.getElementById('login-username').value;
   const password = document.getElementById('login-password').value;
+  const errorEl = document.getElementById('login-error-message');
   const result = await post('/api/auth/login', { username, password });
   if (result.success) {
+    errorEl.textContent = '';
     document.getElementById('auth').style.display = 'none';
     document.getElementById('app').style.display = 'flex';
     
@@ -265,50 +312,51 @@ async function login() {
       document.getElementById('settings-menu-item').style.display = 'block';
     }
     
+    // Initialize sidebar state based on screen size
+    initializeSidebar();
+    
     showDashboard(); // Default to dashboard
   } else {
-    alert(result.error);
+    errorEl.textContent = result.error;
   }
 }
 
 async function logout() {
   await post('/api/auth/logout');
-  document.getElementById('auth').style.display = 'block';
+  document.getElementById('auth').style.display = 'flex';
   document.getElementById('app').style.display = 'none';
-}
-
-async function loadTasks() {
-  const tasks = await get('/api/tasks');
-  const container = document.getElementById('tasks-list');
-  const configs = await loadGridConfigs();
-  const visibleColumns = configs.tasks;
-  createDataGrid(container, tasks, (row) => editTask(row), async (row) => {
-    if (confirm('Delete task ' + row.name + '?')) {
-      const result = await del('/api/tasks/' + row.id);
-      if (result.success) {
-        loadTasks();
-      } else {
-        alert('Error deleting task');
-      }
-    }
-  }, visibleColumns);
 }
 
 async function loadJobs() {
   const jobs = await get('/api/jobs');
   const container = document.getElementById('jobs-list');
+  const noDataMsg = document.getElementById('jobs-no-data');
   const configs = await loadGridConfigs();
   const visibleColumns = configs.jobs;
-  createDataGrid(container, jobs, (row) => viewResult(row.id), async (row) => {
-    if (confirm('Delete job ' + row.id + '?')) {
-      const result = await del('/api/jobs/' + row.id);
-      if (result.success) {
-        loadJobs();
-      } else {
-        alert('Error deleting job');
-      }
-    }
-  }, visibleColumns);
+  
+  if (jobs.length === 0) {
+    container.style.display = 'none';
+    noDataMsg.style.display = 'block';
+  } else {
+    container.style.display = 'block';
+    noDataMsg.style.display = 'none';
+    createDataGrid(container, jobs, (row) => editJob(row), async (row) => {
+      deleteJob(row);
+    }, visibleColumns);
+  }
+}
+
+function editJob(row) {
+  // Load the job data into the editor
+  currentJob = {
+    id: row.id,
+    name: row.name || '',
+    description: row.description || '',
+    owner: row.owner || null,
+    tasks: row.tasks || []
+  };
+  renderJobEditor();
+  showPage('jobs-editor-page');
 }
 
 async function viewResult(jobId) {
@@ -316,86 +364,418 @@ async function viewResult(jobId) {
   alert('Result: ' + JSON.stringify(result.result));
 }
 
-function addTask() {
-  const modal = document.getElementById('edit-task-modal');
-  const content = modal.querySelector('.modal-content');
-  content.classList.remove('modal-edit');
-  content.classList.add('modal-add');
-  document.querySelector('#edit-task-modal h3').textContent = 'Add Task';
-  document.getElementById('edit-task-id').value = '';
-  document.getElementById('edit-task-name').value = '';
-  document.getElementById('edit-task-config').value = '';
-  modal.style.display = 'flex';
+let jobToDelete = null;
+
+function deleteJob(row) {
+  jobToDelete = row;
+  document.getElementById('delete-job-name').textContent = row.name;
+  document.getElementById('delete-job-modal').style.display = 'flex';
 }
 
-function editTask(row) {
-  const modal = document.getElementById('edit-task-modal');
-  const content = modal.querySelector('.modal-content');
-  content.classList.remove('modal-add');
-  content.classList.add('modal-edit');
-  document.querySelector('#edit-task-modal h3').textContent = 'Edit Task';
-  document.getElementById('edit-task-id').value = row.id;
-  document.getElementById('edit-task-name').value = row.name;
-  document.getElementById('edit-task-config').value = JSON.stringify(row.config, null, 2);
-  modal.style.display = 'flex';
+async function confirmDeleteJob() {
+  if (jobToDelete) {
+    const result = await del('/api/jobs/' + jobToDelete.id);
+    if (result.success) {
+      closeModal();
+      loadJobs();
+      jobToDelete = null;
+    } else {
+      alert('Error deleting job');
+    }
+  }
 }
 
-async function saveTask() {
-  const id = document.getElementById('edit-task-id').value;
-  const name = document.getElementById('edit-task-name').value;
-  let config;
-  try {
-    config = JSON.parse(document.getElementById('edit-task-config').value);
-  } catch (e) {
-    document.getElementById('task-error-message').textContent = 'Invalid JSON config';
+// Job Editor - full page experience
+let currentJob = {
+  description: "",
+  owner: "",
+  name: "",
+  tasks: []
+};
+
+function addJob() {
+  newJob();
+  showPage('jobs-editor-page');
+}
+
+function closeJobEditor() {
+  showJobs();
+}
+
+function newJob() {
+  currentJob = {
+    description: "",
+    owner: "",
+    name: "",
+    tasks: []
+  };
+  renderJobEditor();
+}
+
+async function renderJobEditor() {
+  document.getElementById('jobDescription').value = currentJob.description || "";
+  document.getElementById('jobName').value = currentJob.name || "";
+  
+  // Load users and populate owner dropdown
+  const users = await get('/api/users');
+  const ownerSelect = document.getElementById('jobOwner');
+  ownerSelect.innerHTML = '<option value="">-- Select Owner --</option>';
+  users.forEach(user => {
+    const option = document.createElement('option');
+    option.value = user.id;
+    option.textContent = user.username;
+    if (currentJob.owner === user.id) option.selected = true;
+    ownerSelect.appendChild(option);
+  });
+  
+  // Set status dropdown
+  document.getElementById('jobStatus').value = currentJob.status || 'enabled';
+  
+  renderEditorTasks();
+}
+
+function renderEditorTasks() {
+  const taskListEl = document.getElementById('editorTaskList');
+  const taskStatusEl = document.getElementById('editorTaskStatus');
+  taskListEl.innerHTML = "";
+  taskStatusEl.textContent = "";
+
+  if (!currentJob.tasks || currentJob.tasks.length === 0) {
+    taskStatusEl.textContent = "No tasks defined yet. Use 'Add Task' to create one.";
     return;
   }
 
-  let result;
-  if (id) {
-    // Edit
-    result = await put('/api/tasks/' + id, { name, config });
-  } else {
-    // Add
-    result = await post('/api/tasks', { name, config });
-  }
+  currentJob.tasks.forEach((task, index) => {
+    const card = document.createElement("div");
+    card.className = "editor-task-card";
 
-  if (result.success || result.id) {
-    document.getElementById('task-error-message').textContent = '';
-    closeModal();
-    loadTasks();
-  } else {
-    document.getElementById('task-error-message').textContent = result.error || 'Error saving task';
-  }
-}
+    // Header (task name)
+    const header = document.createElement("div");
+    header.className = "editor-task-header";
 
-async function addJob() {
-  const modal = document.getElementById('edit-job-modal');
-  const content = modal.querySelector('.modal-content');
-  content.classList.add('modal-add');
-  const tasks = await get('/api/tasks');
-  const select = document.getElementById('edit-job-task');
-  select.innerHTML = '';
-  tasks.forEach(task => {
-    const option = document.createElement('option');
-    option.value = task.id;
-    option.textContent = task.name;
-    select.appendChild(option);
+    const nameInput = document.createElement("input");
+    nameInput.type = "text";
+    nameInput.value = task.name || "";
+    nameInput.addEventListener("input", () => {
+      currentJob.tasks[index].name = nameInput.value;
+    });
+
+    header.appendChild(nameInput);
+    card.appendChild(header);
+
+    // Body
+    const body = document.createElement("div");
+    body.className = "editor-task-body";
+
+    // Description
+    const descWrapper = createEditorInput("Description", task.description || "", 
+      (value) => currentJob.tasks[index].description = value, true);
+    body.appendChild(descWrapper);
+
+    // Agent
+    const agentWrapper = document.createElement("div");
+    const agentLabel = document.createElement("label");
+    agentLabel.textContent = "Agent";
+    agentWrapper.appendChild(agentLabel);
+
+    const agentSelect = document.createElement("select");
+    ["", "puppetter", "node", "python", "cmd"].forEach(optVal => {
+      const opt = document.createElement("option");
+      opt.value = optVal;
+      opt.textContent = optVal || "-- select --";
+      if (optVal === (task.agent || "")) opt.selected = true;
+      agentSelect.appendChild(opt);
+    });
+    agentSelect.addEventListener("change", () => {
+      currentJob.tasks[index].agent = agentSelect.value;
+      updateParamsPlaceholder();
+    });
+    agentWrapper.appendChild(agentSelect);
+    body.appendChild(agentWrapper);
+
+    // Parameters
+    const paramsWrapper = document.createElement("div");
+    const paramsLabel = document.createElement("label");
+    paramsLabel.textContent = "Parameters";
+    paramsWrapper.appendChild(paramsLabel);
+
+    const paramsTextarea = document.createElement("textarea");
+    paramsTextarea.rows = 2;
+    paramsTextarea.value = task.parameters || "";
+
+    const updateParamsPlaceholder = () => {
+      const agent = currentJob.tasks[index].agent;
+      if (agent === "puppetter") {
+        paramsTextarea.placeholder = "e.g., BotLupita1.json or BotLupita1.json|output_dir";
+      } else if (agent === "python") {
+        paramsTextarea.placeholder = "e.g., add(2, 2) or echo('Hello')";
+      } else if (agent === "node") {
+        paramsTextarea.placeholder = "e.g., test_script.js arg1 arg2";
+      } else if (agent === "cmd") {
+        paramsTextarea.placeholder = "e.g., ls -la or echo 'Hello'";
+      } else {
+        paramsTextarea.placeholder = "Task parameters";
+      }
+    };
+    updateParamsPlaceholder();
+
+    paramsTextarea.addEventListener("input", () => {
+      currentJob.tasks[index].parameters = paramsTextarea.value;
+    });
+
+    paramsWrapper.appendChild(paramsTextarea);
+    body.appendChild(paramsWrapper);
+
+    // Output directory
+    body.appendChild(createEditorInput("Output Directory (optional)", task.output_dir || "",
+      (value) => currentJob.tasks[index].output_dir = value, false));
+
+    // Max retries
+    const maxRetriesWrapper = document.createElement("div");
+    const maxRetriesLabel = document.createElement("label");
+    maxRetriesLabel.textContent = "Max retries";
+    maxRetriesWrapper.appendChild(maxRetriesLabel);
+
+    const maxRetriesInput = document.createElement("input");
+    maxRetriesInput.type = "number";
+    maxRetriesInput.min = "0";
+    maxRetriesInput.value = (task.max_retries != null ? task.max_retries : 0);
+    maxRetriesInput.addEventListener("input", () => {
+      currentJob.tasks[index].max_retries = parseInt(maxRetriesInput.value || "0", 10);
+    });
+    maxRetriesWrapper.appendChild(maxRetriesInput);
+    body.appendChild(maxRetriesWrapper);
+
+    card.appendChild(body);
+
+    // Actions
+    const actions = document.createElement("div");
+    actions.className = "editor-task-actions";
+
+    const upBtn = document.createElement("button");
+    upBtn.textContent = "↑";
+    upBtn.disabled = (index === 0);
+    upBtn.addEventListener("click", () => moveEditorTask(index, index - 1));
+
+    const downBtn = document.createElement("button");
+    downBtn.textContent = "↓";
+    downBtn.disabled = (index === currentJob.tasks.length - 1);
+    downBtn.addEventListener("click", () => moveEditorTask(index, index + 1));
+
+    const removeBtn = document.createElement("button");
+    removeBtn.textContent = "Remove";
+    removeBtn.addEventListener("click", () => removeEditorTask(index));
+
+    actions.appendChild(upBtn);
+    actions.appendChild(downBtn);
+    actions.appendChild(removeBtn);
+    card.appendChild(actions);
+
+    taskListEl.appendChild(card);
   });
-  modal.style.display = 'flex';
 }
 
-async function saveJob() {
-  const task_id = document.getElementById('edit-job-task').value;
-  const result = await post('/api/jobs', { task_id });
-  if (result.id) {
-    document.getElementById('job-error-message').textContent = '';
-    closeModal();
-    loadJobs();
+function createEditorInput(labelText, value, onChange, isTextarea) {
+  const wrapper = document.createElement("div");
+
+  const label = document.createElement("label");
+  label.textContent = labelText;
+  wrapper.appendChild(label);
+
+  let input;
+  if (isTextarea) {
+    input = document.createElement("textarea");
+    input.rows = 2;
   } else {
-    document.getElementById('job-error-message').textContent = result.error || 'Error creating job';
+    input = document.createElement("input");
+    input.type = "text";
+  }
+  input.value = value;
+  input.addEventListener("input", () => onChange(input.value));
+  wrapper.appendChild(input);
+
+  return wrapper;
+}
+
+function addTaskToEditor() {
+  if (!currentJob.tasks) currentJob.tasks = [];
+  currentJob.tasks.push({
+    name: "New Task " + (currentJob.tasks.length + 1),
+    description: "",
+    agent: "",
+    parameters: "",
+    output_dir: "",
+    max_retries: 0
+  });
+  renderEditorTasks();
+}
+
+function removeEditorTask(index) {
+  currentJob.tasks.splice(index, 1);
+  renderEditorTasks();
+}
+
+function moveEditorTask(fromIndex, toIndex) {
+  if (toIndex < 0 || toIndex >= currentJob.tasks.length) return;
+  const task = currentJob.tasks.splice(fromIndex, 1)[0];
+  currentJob.tasks.splice(toIndex, 0, task);
+  renderEditorTasks();
+}
+
+function updateJobFieldsFromInputs() {
+  currentJob.description = document.getElementById('jobDescription').value || "";
+  currentJob.owner = parseInt(document.getElementById('jobOwner').value) || null;
+  currentJob.name = document.getElementById('jobName').value || "";
+  currentJob.status = document.getElementById('jobStatus').value || 'enabled';
+}
+
+function validateJobEditor() {
+  const errors = [];
+
+  if (!currentJob.name || currentJob.name.trim() === "") {
+    errors.push("Job name is required");
+  }
+
+  if (!currentJob.description || currentJob.description.trim() === "") {
+    errors.push("Job description is required");
+  }
+
+  if (!currentJob.owner) {
+    errors.push("Job owner is required");
+  }
+
+  if (!currentJob.tasks || currentJob.tasks.length === 0) {
+    errors.push("Job must have at least one task");
+  } else {
+    currentJob.tasks.forEach((task, idx) => {
+      if (!task.name || task.name.trim() === "") {
+        errors.push(`Task ${idx + 1}: name is required`);
+      }
+      if (!task.agent || task.agent === "") {
+        errors.push(`Task ${idx + 1}: agent must be selected`);
+      }
+      if (!task.parameters || task.parameters.trim() === "") {
+        errors.push(`Task ${idx + 1}: parameters are required`);
+      }
+    });
+  }
+
+  return errors;
+}
+
+async function saveJobFromEditor() {
+  updateJobFieldsFromInputs();
+
+  const errors = validateJobEditor();
+  if (errors.length > 0) {
+    document.getElementById('editorTaskStatus').textContent = "Validation errors:\n" + errors.join("\n");
+    document.getElementById('editorTaskStatus').style.color = '#8B0000';
+    return;
+  }
+
+  const jobData = {
+    name: currentJob.name,
+    description: currentJob.description,
+    owner: currentJob.owner,
+    status: currentJob.status || 'enabled',
+    tasks: currentJob.tasks
+  };
+
+  let result;
+  if (currentJob.id) {
+    // Update existing job
+    result = await put(`/api/jobs/${currentJob.id}`, jobData);
+    if (result.success) {
+      document.getElementById('editorTaskStatus').textContent = 'Job updated successfully!';
+      document.getElementById('editorTaskStatus').style.color = '#070';
+      setTimeout(() => {
+        showJobs();
+      }, 1000);
+    } else {
+      document.getElementById('editorTaskStatus').textContent = result.error || 'Error updating job';
+    }
+  } else {
+    // Create new job
+    result = await post('/api/jobs', jobData);
+    if (result.id) {
+      document.getElementById('editorTaskStatus').textContent = 'Job saved successfully!';
+      document.getElementById('editorTaskStatus').style.color = '#070';
+      setTimeout(() => {
+        showJobs();
+      }, 1000);
+    } else {
+      document.getElementById('editorTaskStatus').textContent = result.error || 'Error creating job';
+    }
   }
 }
+
+function loadExampleJob() {
+  currentJob = {
+    description: "Example automation workflow",
+    owner: "user@example.com",
+    name: "example-job",
+    tasks: [
+      {
+        name: "Bot Lupita Recording",
+        description: "Run a puppeteer recording with Bot Lupita",
+        agent: "puppetter",
+        parameters: "BotLupita1.json",
+        output_dir: "output/lupita/example",
+        max_retries: 1
+      },
+      {
+        name: "Python Calculation",
+        description: "Add two numbers using Python",
+        agent: "python",
+        parameters: "add(5, 3)",
+        output_dir: "",
+        max_retries: 2
+      },
+      {
+        name: "Echo Message",
+        description: "Echo a message using Python",
+        agent: "python",
+        parameters: "echo('Hello from job runner!')",
+        output_dir: "",
+        max_retries: 0
+      },
+      {
+        name: "List Directory",
+        description: "List current directory contents",
+        agent: "cmd",
+        parameters: "ls -la",
+        output_dir: "",
+        max_retries: 1
+      }
+    ]
+  };
+  renderJobEditor();
+  document.getElementById('editorTaskStatus').textContent = "Example job loaded. You can now modify and save it.";
+  document.getElementById('editorTaskStatus').style.color = "#070";
+}
+
+// Keep job fields in sync
+document.addEventListener('DOMContentLoaded', () => {
+  const jobDesc = document.getElementById('jobDescription');
+  const jobOwner = document.getElementById('jobOwner');
+  const jobName = document.getElementById('jobName');
+  
+  if (jobDesc) {
+    jobDesc.addEventListener('input', () => {
+      currentJob.description = jobDesc.value;
+    });
+  }
+  if (jobOwner) {
+    jobOwner.addEventListener('input', () => {
+      currentJob.owner = jobOwner.value;
+    });
+  }
+  if (jobName) {
+    jobName.addEventListener('input', () => {
+      currentJob.name = jobName.value;
+    });
+  }
+});
 
 function editUser(row) {
   const modal = document.getElementById('edit-user-modal');
@@ -406,6 +786,7 @@ function editUser(row) {
   document.getElementById('edit-id').value = row.id;
   document.getElementById('edit-username').value = row.username;
   document.getElementById('edit-username').readOnly = true;
+  document.getElementById('edit-email').value = row.email || '';
   document.getElementById('password-label').style.display = 'none';
   document.getElementById('edit-name').value = row.name || '';
   document.getElementById('edit-picture').value = row.picture || '';
@@ -424,6 +805,7 @@ function addUser() {
   document.getElementById('edit-id').value = '';
   document.getElementById('edit-username').value = '';
   document.getElementById('edit-username').readOnly = false;
+  document.getElementById('edit-email').value = '';
   document.getElementById('password-label').style.display = 'block';
   document.getElementById('edit-name').value = '';
   document.getElementById('edit-picture').value = '';
@@ -441,19 +823,29 @@ function closeModal() {
 async function saveUser() {
   const id = document.getElementById('edit-id').value;
   const username = document.getElementById('edit-username').value;
+  const email = document.getElementById('edit-email').value;
   const password = document.getElementById('edit-password').value;
   const name = document.getElementById('edit-name').value;
   const picture = document.getElementById('edit-picture').value;
   const admin = document.getElementById('edit-admin').checked ? 1 : 0;
   const approved = document.getElementById('edit-approved').checked ? 1 : 0;
+  
+  // Email validation
+  if (email) {
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(email)) {
+      document.getElementById('error-message').textContent = 'Please enter a valid email address';
+      return;
+    }
+  }
 
   let result;
   if (id) {
     // Edit
-    result = await put('/api/users/' + id, { name, picture, admin, approved });
+    result = await put('/api/users/' + id, { email, name, picture, admin, approved });
   } else {
     // Add
-    result = await post('/api/users', { username, password, name, picture, admin, approved });
+    result = await post('/api/users', { username, password, email, name, picture, admin, approved });
   }
 
   if (result.success) {
@@ -478,9 +870,18 @@ async function loadGridConfigs() {
 async function loadUsers() {
   const users = await get('/api/users');
   const container = document.getElementById('users-list');
+  const noDataMsg = document.getElementById('users-no-data');
   const configs = await loadGridConfigs();
   const visibleColumns = configs.users;
-  createDataGrid(container, users, (row) => editUser(row), (row) => deleteUser(row), visibleColumns);
+  
+  if (users.length === 0) {
+    container.style.display = 'none';
+    noDataMsg.style.display = 'block';
+  } else {
+    container.style.display = 'block';
+    noDataMsg.style.display = 'none';
+    createDataGrid(container, users, (row) => editUser(row), (row) => deleteUser(row), visibleColumns);
+  }
 }
 
 let userToDelete = null;
@@ -507,17 +908,35 @@ async function confirmDeleteUser() {
 async function loadRuns() {
   const runs = await get('/api/runs');
   const container = document.getElementById('runs-list');
+  const noDataMsg = document.getElementById('runs-no-data');
   const configs = await loadGridConfigs();
   const visibleColumns = configs.runs;
-  createDataGrid(container, runs, (row) => viewResult(row.id), null, visibleColumns);
+  
+  if (runs.length === 0) {
+    container.style.display = 'none';
+    noDataMsg.style.display = 'block';
+  } else {
+    container.style.display = 'block';
+    noDataMsg.style.display = 'none';
+    createDataGrid(container, runs, (row) => viewResult(row.id), null, visibleColumns);
+  }
 }
 
 async function loadEngines() {
   const engines = await get('/api/engines');
   const container = document.getElementById('engines-list');
+  const noDataMsg = document.getElementById('engines-no-data');
   const configs = await loadGridConfigs();
   const visibleColumns = configs.engines;
-  createDataGrid(container, engines, (row) => editEngine(row), (row) => deleteEngine(row), visibleColumns);
+  
+  if (engines.length === 0) {
+    container.style.display = 'none';
+    noDataMsg.style.display = 'block';
+  } else {
+    container.style.display = 'block';
+    noDataMsg.style.display = 'none';
+    createDataGrid(container, engines, (row) => editEngine(row), (row) => deleteEngine(row), visibleColumns);
+  }
 }
 
 function addEngine() {
@@ -605,9 +1024,18 @@ async function confirmDeleteEngine() {
 async function loadSettings() {
   const settings = await get('/api/settings');
   const container = document.getElementById('settings-list');
+  const noDataMsg = document.getElementById('settings-no-data');
   const configs = await loadGridConfigs();
   const visibleColumns = configs.settings;
-  createDataGrid(container, settings, (row) => editSetting(row), (row) => deleteSetting(row), visibleColumns);
+  
+  if (settings.length === 0) {
+    container.style.display = 'none';
+    noDataMsg.style.display = 'block';
+  } else {
+    container.style.display = 'block';
+    noDataMsg.style.display = 'none';
+    createDataGrid(container, settings, (row) => editSetting(row), (row) => deleteSetting(row), visibleColumns);
+  }
 }
 
 function addSetting() {
@@ -696,8 +1124,25 @@ function createDataGrid(container, data, onEdit, onDelete, visibleColumns) {
   container.innerHTML = '';
   if (data.length === 0) return;
 
+  // Create search input
+  const searchContainer = document.createElement('div');
+  searchContainer.style.marginBottom = '10px';
+  
+  const searchInput = document.createElement('input');
+  searchInput.type = 'text';
+  searchInput.placeholder = 'Search...';
+  searchInput.style.width = '100%';
+  searchInput.style.padding = '8px 12px';
+  searchInput.style.fontSize = '13px';
+  searchInput.style.border = '1px solid #ccc';
+  searchInput.style.borderRadius = '10px';
+  searchInput.style.boxSizing = 'border-box';
+  
+  searchContainer.appendChild(searchInput);
+  container.appendChild(searchContainer);
+
   const wrapper = document.createElement('div');
-  wrapper.style.borderRadius = '20px';
+  wrapper.style.borderRadius = '10px';
   wrapper.style.overflow = 'hidden';
   wrapper.style.border = '1px solid #ccc';
 
@@ -720,9 +1165,9 @@ function createDataGrid(container, data, onEdit, onDelete, visibleColumns) {
     th.style.textAlign = 'center';
     
     // Add priority classes for responsive collapse
-    if (['id', 'username', 'key', 'value'].includes(key)) {
+    if (['id', 'username', 'key', 'value', 'name', 'modified_date'].includes(key)) {
       th.classList.add('col-priority-1'); // Always visible
-    } else if (['admin', 'approved', 'status', 'name', 'task_name'].includes(key)) {
+    } else if (['admin', 'approved', 'status', 'created_by'].includes(key)) {
       th.classList.add('col-priority-2'); // Hide on medium screens
     } else {
       th.classList.add('col-priority-3'); // Hide first
@@ -748,6 +1193,24 @@ function createDataGrid(container, data, onEdit, onDelete, visibleColumns) {
     keys.forEach((key, index) => {
       const td = document.createElement('td');
       let value = row[key];
+      
+      // For owner column, display the username instead of ID
+      if (key === 'owner' && row.ownerUsername) {
+        value = row.ownerUsername;
+      }
+      
+      // For status column, render as pill
+      if (key === 'status' && (value === 'enabled' || value === 'disabled')) {
+        const pill = document.createElement('span');
+        pill.className = `status-pill ${value}`;
+        pill.textContent = value.charAt(0).toUpperCase() + value.slice(1);
+        td.appendChild(pill);
+        td.style.padding = index === 0 ? '8px 4px 8px 9px' : '8px 4px';
+        td.style.textAlign = 'center';
+        tr.appendChild(td);
+        return;
+      }
+      
       if (typeof value === 'boolean' || (['admin', 'approved'].includes(key.toLowerCase()) && typeof value === 'number')) {
         value = value ? 'Yes' : 'No';
       } else if (typeof value === 'number' && ['created_date', 'modified_date'].includes(key.toLowerCase())) {
@@ -767,9 +1230,9 @@ function createDataGrid(container, data, onEdit, onDelete, visibleColumns) {
       td.style.textAlign = 'left';
       
       // Add priority classes for responsive collapse
-      if (['id', 'username', 'key', 'value'].includes(key)) {
+      if (['id', 'username', 'key', 'value', 'name', 'modified_date'].includes(key)) {
         td.classList.add('col-priority-1'); // Always visible
-      } else if (['admin', 'approved', 'status', 'name', 'task_name'].includes(key)) {
+      } else if (['admin', 'approved', 'status', 'created_by'].includes(key)) {
         td.classList.add('col-priority-2'); // Hide on medium screens
       } else {
         td.classList.add('col-priority-3'); // Hide first
@@ -805,4 +1268,26 @@ function createDataGrid(container, data, onEdit, onDelete, visibleColumns) {
   table.appendChild(tbody);
   wrapper.appendChild(table);
   container.appendChild(wrapper);
+  
+  // Add search functionality
+  searchInput.addEventListener('input', (e) => {
+    const searchTerm = e.target.value.toLowerCase();
+    const rows = tbody.querySelectorAll('tr');
+    
+    rows.forEach(row => {
+      const cells = row.querySelectorAll('td');
+      let matchFound = false;
+      
+      // Search through all cells except the actions column
+      for (let i = 0; i < cells.length - 1; i++) {
+        const cellText = cells[i].textContent.toLowerCase();
+        if (cellText.includes(searchTerm)) {
+          matchFound = true;
+          break;
+        }
+      }
+      
+      row.style.display = matchFound ? '' : 'none';
+    });
+  });
 }

@@ -1,8 +1,7 @@
 {
   "users": ["id", "username", "admin", "approved", "created_date", "modified_date", "modified_by"],
-  "tasks": ["id", "name", "config", "created_date", "modified_date", "modified_by"],
-  "jobs": ["id", "task_name", "status", "created_at", "created_date", "modified_date", "modified_by"],
-  "runs": ["id", "task_name", "created_at"],
+  "jobs": ["id", "name", "status", "owner", "created_date", "modified_date"],
+  "runs": ["id", "name", "created_at"],
   "engines": ["id", "name", "description"],
   "settings": ["id", "key", "value"]
 }
