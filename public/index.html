@@ -91,16 +91,24 @@
           </svg>
           <span>Settings</span>
         </a></li>
+        <li id="logs-menu-item" style="display: none;"><a href="#" onclick="showLogs()">
+          <svg class="menu-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="3" y="3" width="18" height="18" rx="2" stroke="white" stroke-width="2"/>
+            <path d="M7 8h.01M7 12h.01M7 16h.01M10 8h7M10 12h7M10 16h7" stroke="white" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+          <span>Server Logs</span>
+        </a></li>
       </ul>
     </div>
     <div class="main-content">
       <button onclick="logout()" class="logout-btn">Logout</button>
       <div id="dashboard" class="page">
-        <div class="labels-section">
-          <div class="label-row">
+        <div class="charts-container">
+          <div class="chart-card" style="width: 400px; margin: 0 auto;">
+           <div class="label-row">
             <div class="label-content">
               <span class="label-value" id="total-runs-count">0</span>
-              <span class="label-text">total runs completed</span>
+              <span class="label-text">Runs Created</span>
             </div>
             <div class="label-pills">
               <button class="pill-btn active" data-chart="runs" data-days="7">7D</button>
@@ -108,9 +116,23 @@
               <button class="pill-btn" data-chart="runs" data-days="90">3M</button>
             </div>
           </div>
+           <div class="chart-header">
+            </div>
+            <canvas id="runs-status-chart" style="max-height: 150px;"></canvas>
+            <div id="runs-status-legend" style="margin-top: 15px; display: flex; flex-wrap: wrap; gap: 15px; justify-content: center; font-size: 11px;"></div>
+          </div>
+          <div class="chart-card" style="width: 400px; margin: 0 auto;">
+            <div class="chart-header">
+              <h3>Task Queue</h3>
+            </div>
+            <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px 20px;">
+              <div style="font-size: 48px; font-weight: bold; color: #333;" id="queue-count">0</div>
+              <div style="font-size: 16px; color: #666; margin-top: 10px;">tasks in queue</div>
+            </div>
+          </div>
         </div>
         <div class="charts-container">
-          <div class="chart-card">
+          <div class="chart-card" style="width: 400px; margin: 0 auto;">
             <div class="chart-header">
               <h3>Users Added</h3>
               <div class="chart-pills">
@@ -121,7 +143,7 @@
             </div>
             <canvas id="users-chart"></canvas>
           </div>
-          <div class="chart-card">
+          <div class="chart-card"style="width: 400px; margin: 0 auto;">
             <div class="chart-header">
               <h3>Jobs Added</h3>
               <div class="chart-pills">
@@ -190,7 +212,14 @@
       </div>
       <div id="runs-page" class="page" style="display: none;">
         <div class="centered-content">
-          <h3>Runs</h3>
+          <div class="page-header">
+            <h3>Runs</h3>
+            <button onclick="openAddRunModal()" class="add-btn">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M12 5v14M5 12h14" stroke="#333" stroke-width="2" stroke-linecap="round"/>
+              </svg>
+            </button>
+          </div>
           <div id="runs-list"></div>
           <div id="runs-no-data" class="no-data-message" style="display: none;">No data found. Click '+' to add a new item.</div>
         </div>
@@ -223,6 +252,15 @@
           </div>
           <div id="settings-list"></div>
           <div id="settings-no-data" class="no-data-message" style="display: none;">No data found. Click '+' to add a new item.</div>
+        </div>
+      </div>
+      <div id="logs-page" class="page" style="display: none;">
+        <div class="centered-content">
+          <div class="page-header">
+            <h3>Server Logs</h3>
+            <button onclick="refreshLogs()" style="background: #007bff; color: white; border: none; padding: 8px 16px; border-radius: 5px; cursor: pointer; font-size: 13px;">Refresh</button>
+          </div>
+          <div id="logs-terminal" style="background: #1e1e1e; color: #d4d4d4; font-family: 'Courier New', monospace; font-size: 13px; padding: 15px; border-radius: 10px; height: calc(100vh - 200px); overflow-y: auto; white-space: pre-wrap; word-wrap: break-word;"></div>
         </div>
       </div>
     </div>
@@ -363,6 +401,74 @@
       </div>
     </div>
   </div>
+
+  <!-- Result Modal -->
+  <div id="result-modal" class="modal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>Run Result</h3>
+      </div>
+      <div class="modal-body">
+        <pre id="result-content" style="background-color: #f4f4f4; padding: 10px; border-radius: 5px; overflow-x: auto; max-height: 400px;"></pre>
+      </div>
+      <div class="modal-footer">
+        <button onclick="closeModal()">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Abort Run Modal -->
+  <div id="abort-run-modal" class="modal">
+    <div class="modal-content modal-delete">
+      <div class="modal-header">
+        <h3>Abort Run</h3>
+      </div>
+      <div class="modal-body" style="text-align: center;">
+        <p style="margin: 15px 0; line-height: 1.6;">
+          <strong>Attention!</strong> You are about to abort run <strong>#<span id="abort-run-id"></span></strong> for job <strong id="abort-run-job-name"></strong>.<br><br>
+          This will set the run status to 'aborted' and mark it as finished.<br><br>
+          Continue?
+        </p>
+      </div>
+      <div class="modal-footer">
+        <button onclick="confirmAbortRun()" id="abort-run-ok-btn">Ok</button>
+        <button onclick="closeModal()" id="abort-run-cancel-btn" style="background-color: rgb(0,0,0);">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Run Modal -->
+  <div id="add-run-modal" class="modal">
+    <div class="modal-content modal-add">
+      <div class="modal-header">
+        <h3>New Run</h3>
+      </div>
+      <div id="run-error-message" class="error-message"></div>
+      <div class="modal-body">
+        <label for="run-job">Job *</label>
+        <select id="run-job" required>
+          <option value="">-- Select Job --</option>
+        </select>
+        
+        <div style="margin-top: 15px;">
+          <label style="display: flex; align-items: center; cursor: pointer;">
+            <input type="checkbox" id="schedule-later" style="margin-right: 8px;">
+            <span>Schedule for later</span>
+          </label>
+        </div>
+        
+        <div id="schedule-datetime-container" style="display: none; margin-top: 15px;">
+          <label for="schedule-datetime">Scheduled Date & Time</label>
+          <input type="datetime-local" id="schedule-datetime" style="width: 100%;">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button onclick="saveNewRun()">Ok</button>
+        <button onclick="closeModal()" style="background-color: rgb(0,0,0);">Cancel</button>
+      </div>
+    </div>
+  </div>
+
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="app.js"></script>
 </body>

@@ -46,11 +46,11 @@ router.get('/', (req, res) => {
 });
 
 router.post('/', (req, res) => {
-  const { name, description, owner, tasks } = req.body;
+  const { name, description, owner, status, tasks } = req.body;
   const now = Math.floor(Date.now() / 1000);
   
   const stmt = db.prepare('INSERT INTO jobs (user_id, name, description, owner, status, created_date, modified_date, modified_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
-  const result = stmt.run(req.session.userId, name, description, owner, 'pending', now, now, req.session.userId);
+  const result = stmt.run(req.session.userId, name, description, owner, status || 'enabled', now, now, req.session.userId);
   const jobId = result.lastInsertRowid;
   
   // Insert tasks

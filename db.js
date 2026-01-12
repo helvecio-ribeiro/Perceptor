@@ -48,6 +48,22 @@ CREATE TABLE IF NOT EXISTS settings (
   key TEXT UNIQUE,
   value TEXT
 );
+
+CREATE TABLE IF NOT EXISTS runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  job_id INTEGER,
+  start_datetime INTEGER,
+  end_datetime INTEGER,
+  last_task_id INTEGER,
+  scheduled_time INTEGER DEFAULT 0,
+  status TEXT DEFAULT 'scheduled' CHECK(status IN ('scheduled', 'started', 'running', 'aborted', 'finished', 'error')),
+  result TEXT,
+  created_date INTEGER,
+  modified_date INTEGER,
+  modified_by INTEGER,
+  FOREIGN KEY (job_id) REFERENCES jobs(id),
+  FOREIGN KEY (last_task_id) REFERENCES tasks(id)
+);
 `);
 
 try {
@@ -144,6 +160,16 @@ try {
 
 try {
   db.exec(`ALTER TABLE settings ADD COLUMN modified_by INTEGER;`);
+} catch (e) {}
+
+// Add scheduled_time to runs if missing
+try {
+  db.exec(`ALTER TABLE runs ADD COLUMN scheduled_time INTEGER DEFAULT 0;`);
+} catch (e) {}
+
+// Add last_task_executed_id to runs if missing
+try {
+  db.exec(`ALTER TABLE runs ADD COLUMN last_task_executed_id INTEGER;`);
 } catch (e) {}
 
 db.exec(`UPDATE users SET approved = 1 WHERE username = 'admin';`);

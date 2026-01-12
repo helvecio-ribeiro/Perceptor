@@ -274,18 +274,22 @@ a:hover {
 .labels-section {
   max-width: 70%;
   margin: 10px auto 20px;
-  padding: 0 20px;
-}
-
-.label-row {
+  padding: 20px;
   background: white;
   border: 1px solid #ddd;
   border-radius: 10px;
-  padding: 20px;
   box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+}
+
+.label-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  padding: 10px 0;
+}
+
+.label-row:last-child {
+  border-bottom: none;
 }
 
 .label-content {
@@ -508,7 +512,7 @@ li {
 
 .modal-content label {
   display: block;
-  margin: 10px 0 5px 0;
+  margin: 10px 0;
   font-size: 13px;
 }
 
@@ -531,7 +535,7 @@ li {
 .modal-content select {
   width: 100%;
   padding: 4px;
-  margin-top: 0;
+  margin-top: 4px;
   border-radius: 5px;
   border: 1px solid #adcbf1;
   box-sizing: border-box;
@@ -575,6 +579,30 @@ li {
 
 .status-pill.disabled {
   background-color: #808080;
+}
+
+.status-pill.run-started {
+  background-color: #007bff;
+}
+
+.status-pill.run-scheduled {
+  background-color: #808080;
+}
+
+.status-pill.run-running {
+  background-color: #0056b3;
+}
+
+.status-pill.run-aborted {
+  background-color: #ffc107;
+}
+
+.status-pill.run-finished {
+  background-color: #28a745;
+}
+
+.status-pill.run-error {
+  background-color: #dc3545;
 }
 
 .no-data-message {

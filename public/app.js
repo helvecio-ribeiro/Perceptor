@@ -92,12 +92,30 @@ function showPage(pageId) {
   const pages = document.querySelectorAll('.page');
   pages.forEach(page => page.style.display = 'none');
   document.getElementById(pageId).style.display = 'block';
+  
+  // Clear dashboard interval when navigating away
+  if (pageId !== 'dashboard' && dashboardInterval) {
+    clearInterval(dashboardInterval);
+    dashboardInterval = null;
+  }
 }
+
+let dashboardInterval = null;
 
 function showDashboard() {
   showPage('dashboard');
   loadDashboardCharts();
   setupChartPillHandlers();
+  
+  // Clear existing interval if any
+  if (dashboardInterval) {
+    clearInterval(dashboardInterval);
+  }
+  
+  // Auto-refresh every 5 minutes
+  dashboardInterval = setInterval(() => {
+    loadDashboardCharts();
+  }, 300000); // 300000ms = 5 minutes
 }
 
 let usersChart = null;
@@ -134,6 +152,17 @@ async function loadDashboardCharts() {
   await loadUsersChart(usersDays);
   await loadJobsChart(jobsDays);
   await loadRunsCount(runsDays);
+  await loadQueueStatus();
+}
+
+async function loadQueueStatus() {
+  try {
+    const queueData = await get('/api/queue/status');
+    document.getElementById('queue-count').textContent = queueData.totalTasks;
+  } catch (error) {
+    console.error('Error loading queue status:', error);
+    document.getElementById('queue-count').textContent = '0';
+  }
 }
 
 async function loadUsersChart(days) {
@@ -149,6 +178,138 @@ async function loadJobsChart(days) {
 async function loadRunsCount(days) {
   const runsData = await get(`/api/analytics/runs?days=${days}`);
   document.getElementById('total-runs-count').textContent = runsData.count;
+  
+  const statusData = await get(`/api/analytics/runs/status?days=${days}`);
+  renderRunsStatusChart(statusData, runsData.count);
+}
+
+let runsStatusChart = null;
+
+function renderRunsStatusChart(statusData, totalCount) {
+  const statusColors = {
+    scheduled: '#808080',
+    started: '#007bff',
+    running: '#0056b3',
+    aborted: '#ffc107',
+    finished: '#28a745',
+    error: '#dc3545'
+  };
+  
+  const statusOrder = ['scheduled', 'started', 'running', 'finished', 'error', 'aborted'];
+  const statusCounts = {
+    scheduled: 0,
+    started: 0,
+    running: 0,
+    finished: 0,
+    error: 0,
+    aborted: 0
+  };
+  
+  statusData.forEach(item => {
+    if (statusCounts.hasOwnProperty(item.status)) {
+      statusCounts[item.status] = item.count;
+    }
+  });
+  
+  const labels = [];
+  const data = [];
+  const colors = [];
+  
+  statusOrder.forEach(status => {
+    const count = statusCounts[status];
+    if (count > 0 || totalCount === 0) {
+      labels.push(status.charAt(0).toUpperCase() + status.slice(1));
+      data.push(count);
+      colors.push(statusColors[status]);
+    }
+  });
+  
+  const ctx = document.getElementById('runs-status-chart').getContext('2d');
+  
+  if (runsStatusChart) {
+    runsStatusChart.destroy();
+  }
+  
+  runsStatusChart = new Chart(ctx, {
+    type: 'pie',
+    data: {
+      labels: labels,
+      datasets: [{
+        data: data,
+        backgroundColor: colors,
+        borderWidth: 2,
+        borderColor: '#fff'
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: true,
+      plugins: {
+        legend: {
+          display: false
+        },
+        tooltip: {
+          callbacks: {
+            label: function(context) {
+              const label = context.label || '';
+              const value = context.parsed || 0;
+              const percentage = totalCount > 0 ? ((value / totalCount) * 100).toFixed(1) : 0;
+              return `${label}: ${value} (${percentage}%)`;
+            }
+          }
+        }
+      }
+    },
+    plugins: [{
+      afterDraw: function(chart) {
+        const ctx = chart.ctx;
+        const chartArea = chart.chartArea;
+        const meta = chart.getDatasetMeta(0);
+        
+        ctx.save();
+        ctx.font = '13px Arial';
+        ctx.fillStyle = '#fff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        
+        meta.data.forEach((arc, index) => {
+          const value = chart.data.datasets[0].data[index];
+          const percentage = totalCount > 0 ? ((value / totalCount) * 100).toFixed(0) : 0;
+          
+          if (percentage > 5) {
+            const centerPoint = arc.getCenterPoint();
+            ctx.fillText(`${percentage}%`, centerPoint.x, centerPoint.y);
+          }
+        });
+        
+        ctx.restore();
+      }
+    }]
+  });
+  
+  // Create custom legend
+  const legendContainer = document.getElementById('runs-status-legend');
+  legendContainer.innerHTML = '';
+  
+  statusOrder.forEach(status => {
+    const count = statusCounts[status];
+    const legendItem = document.createElement('div');
+    legendItem.style.display = 'flex';
+    legendItem.style.alignItems = 'center';
+    legendItem.style.gap = '5px';
+    
+    const colorBox = document.createElement('div');
+    colorBox.style.width = '8px';
+    colorBox.style.height = '8px';
+    colorBox.style.backgroundColor = statusColors[status];
+    
+    const labelText = document.createElement('span');
+    labelText.textContent = `${status.charAt(0).toUpperCase() + status.slice(1)}: ${count}`;
+    
+    legendItem.appendChild(colorBox);
+    legendItem.appendChild(labelText);
+    legendContainer.appendChild(legendItem);
+  });
 }
 
 function renderUsersChart(data) {
@@ -264,6 +425,28 @@ function showSettings() {
   loadSettings();
 }
 
+function showLogs() {
+  showPage('logs-page');
+  loadLogs();
+}
+
+async function loadLogs() {
+  try {
+    const response = await get('/api/logs');
+    const logsTerminal = document.getElementById('logs-terminal');
+    logsTerminal.textContent = response.logs || 'No logs available';
+    // Auto-scroll to bottom
+    logsTerminal.scrollTop = logsTerminal.scrollHeight;
+  } catch (error) {
+    console.error('Error loading logs:', error);
+    document.getElementById('logs-terminal').textContent = 'Error loading logs: ' + error.message;
+  }
+}
+
+function refreshLogs() {
+  loadLogs();
+}
+
 async function signup() {
   const username = document.getElementById('signup-username').value;
   const email = document.getElementById('signup-email').value;
@@ -288,7 +471,6 @@ async function signup() {
   const result = await post('/api/auth/signup', { username, email, password });
   if (result.success) {
     errorEl.textContent = '';
-    alert('Signup successful! Please wait for approval.');
     showLogin();
   } else {
     errorEl.textContent = result.error;
@@ -305,11 +487,12 @@ async function login() {
     document.getElementById('auth').style.display = 'none';
     document.getElementById('app').style.display = 'flex';
     
-    // Check if user is admin to show/hide Settings menu
+    // Check if user is admin to show/hide Settings and Logs menu
     const users = await get('/api/users');
     const currentUser = users.find(u => u.username === username);
     if (currentUser && currentUser.admin) {
       document.getElementById('settings-menu-item').style.display = 'block';
+      document.getElementById('logs-menu-item').style.display = 'block';
     }
     
     // Initialize sidebar state based on screen size
@@ -361,7 +544,7 @@ function editJob(row) {
 
 async function viewResult(jobId) {
   const result = await get(`/api/jobs/${jobId}/result`);
-  alert('Result: ' + JSON.stringify(result.result));
+  console.log('Job result:', result);
 }
 
 let jobToDelete = null;
@@ -379,8 +562,6 @@ async function confirmDeleteJob() {
       closeModal();
       loadJobs();
       jobToDelete = null;
-    } else {
-      alert('Error deleting job');
     }
   }
 }
@@ -899,26 +1080,141 @@ async function confirmDeleteUser() {
       closeModal();
       loadUsers();
       userToDelete = null;
-    } else {
-      alert('Error deleting user');
     }
   }
 }
 
 async function loadRuns() {
-  const runs = await get('/api/runs');
-  const container = document.getElementById('runs-list');
-  const noDataMsg = document.getElementById('runs-no-data');
-  const configs = await loadGridConfigs();
-  const visibleColumns = configs.runs;
-  
-  if (runs.length === 0) {
+  try {
+    const runs = await get('/api/runs');
+    console.log('Loaded runs:', runs);
+    const container = document.getElementById('runs-list');
+    const noDataMsg = document.getElementById('runs-no-data');
+    
+    // Force clear the container completely
+    container.innerHTML = '';
     container.style.display = 'none';
-    noDataMsg.style.display = 'block';
-  } else {
-    container.style.display = 'block';
-    noDataMsg.style.display = 'none';
-    createDataGrid(container, runs, (row) => viewResult(row.id), null, visibleColumns);
+    
+    const configs = await loadGridConfigs();
+    const visibleColumns = configs.runs || ['id', 'job_name', 'status', 'start_datetime', 'end_datetime', 'last_task_name'];
+    
+    if (runs.length === 0) {
+      container.style.display = 'none';
+      noDataMsg.style.display = 'block';
+    } else {
+      noDataMsg.style.display = 'none';
+      createDataGrid(container, runs, (row) => viewRunResult(row), (row) => deleteRun(row), visibleColumns);
+      container.style.display = 'block';
+    }
+  } catch (error) {
+    console.error('Error loading runs:', error);
+  }
+}
+
+function viewRunResult(row) {
+  if (!row.result) {
+    return;
+  }
+  
+  const modal = document.getElementById('result-modal');
+  document.getElementById('result-content').textContent = JSON.stringify(JSON.parse(row.result), null, 2);
+  modal.style.display = 'flex';
+}
+
+let runToAbort = null;
+
+async function deleteRun(row) {
+  runToAbort = row;
+  document.getElementById('abort-run-id').textContent = row.id;
+  document.getElementById('abort-run-job-name').textContent = row.job_name;
+  document.getElementById('abort-run-modal').style.display = 'flex';
+}
+
+async function confirmAbortRun() {
+  if (runToAbort) {
+    const now = Math.floor(Date.now() / 1000);
+    await put(`/api/runs/${runToAbort.id}`, { 
+      status: 'aborted',
+      end_datetime: now
+    });
+    runToAbort = null;
+    closeModal();
+    loadRuns();
+  }
+}
+
+async function openAddRunModal() {
+  // Load jobs for the dropdown
+  const jobs = await get('/api/jobs');
+  const jobSelect = document.getElementById('run-job');
+  jobSelect.innerHTML = '<option value="">-- Select Job --</option>';
+  
+  // Only show enabled jobs
+  jobs.filter(job => job.status === 'enabled').forEach(job => {
+    const option = document.createElement('option');
+    option.value = job.id;
+    option.textContent = job.name;
+    jobSelect.appendChild(option);
+  });
+  
+  // Reset form
+  document.getElementById('schedule-later').checked = false;
+  document.getElementById('schedule-datetime-container').style.display = 'none';
+  document.getElementById('schedule-datetime').value = '';
+  
+  // Show modal
+  const modal = document.getElementById('add-run-modal');
+  modal.style.display = 'flex';
+}
+
+// Toggle schedule datetime visibility
+document.addEventListener('DOMContentLoaded', () => {
+  const scheduleLaterCheckbox = document.getElementById('schedule-later');
+  if (scheduleLaterCheckbox) {
+    scheduleLaterCheckbox.addEventListener('change', (e) => {
+      const container = document.getElementById('schedule-datetime-container');
+      container.style.display = e.target.checked ? 'block' : 'none';
+    });
+  }
+});
+
+async function saveNewRun() {
+  const jobId = document.getElementById('run-job').value;
+  const scheduleLater = document.getElementById('schedule-later').checked;
+  const errorMsg = document.getElementById('run-error-message');
+  errorMsg.textContent = '';
+  
+  if (!jobId) {
+    errorMsg.textContent = 'Please select a job';
+    return;
+  }
+  
+  let scheduledTime = 0;
+  
+  if (scheduleLater) {
+    const datetimeValue = document.getElementById('schedule-datetime').value;
+    if (!datetimeValue) {
+      errorMsg.textContent = 'Please select a date and time';
+      return;
+    }
+    
+    // Convert datetime-local to epoch time
+    scheduledTime = Math.floor(new Date(datetimeValue).getTime() / 1000);
+  }
+  
+  const runData = {
+    job_id: parseInt(jobId),
+    scheduled_time: scheduledTime,
+    status: 'scheduled'
+  };
+  
+  try {
+    await post('/api/runs', runData);
+    closeModal();
+    await loadRuns();
+  } catch (error) {
+    console.error('Error creating run:', error);
+    errorMsg.textContent = 'Failed to create run: ' + error.message;
   }
 }
 
@@ -1015,8 +1311,6 @@ async function confirmDeleteEngine() {
       closeModal();
       loadEngines();
       engineToDelete = null;
-    } else {
-      alert('Error deleting engine');
     }
   }
 }
@@ -1114,8 +1408,6 @@ async function confirmDeleteSetting() {
       closeModal();
       loadSettings();
       settingToDelete = null;
-    } else {
-      alert('Error deleting setting');
     }
   }
 }
@@ -1154,7 +1446,7 @@ function createDataGrid(container, data, onEdit, onDelete, visibleColumns) {
   const thead = document.createElement('thead');
   const headerRow = document.createElement('tr');
   const allKeys = Object.keys(data[0]);
-  const keys = visibleColumns ? allKeys.filter(k => visibleColumns.includes(k)) : allKeys;
+  const keys = visibleColumns ? visibleColumns.filter(k => allKeys.includes(k)) : allKeys;
   keys.forEach((key, index) => {
     const th = document.createElement('th');
     // Format header: remove underscores and capitalize all words
@@ -1165,10 +1457,12 @@ function createDataGrid(container, data, onEdit, onDelete, visibleColumns) {
     th.style.textAlign = 'center';
     
     // Add priority classes for responsive collapse
-    if (['id', 'username', 'key', 'value', 'name', 'modified_date'].includes(key)) {
+    if (['id', 'username', 'key', 'value', 'name', 'modified_date', 'job_name'].includes(key)) {
       th.classList.add('col-priority-1'); // Always visible
     } else if (['admin', 'approved', 'status', 'created_by'].includes(key)) {
       th.classList.add('col-priority-2'); // Hide on medium screens
+    } else if (['last_task_name', 'start_datetime', 'end_datetime'].includes(key)) {
+      th.classList.add('col-priority-3'); // Hide first (collapsible)
     } else {
       th.classList.add('col-priority-3'); // Hide first
     }
@@ -1200,29 +1494,49 @@ function createDataGrid(container, data, onEdit, onDelete, visibleColumns) {
       }
       
       // For status column, render as pill
-      if (key === 'status' && (value === 'enabled' || value === 'disabled')) {
-        const pill = document.createElement('span');
-        pill.className = `status-pill ${value}`;
-        pill.textContent = value.charAt(0).toUpperCase() + value.slice(1);
-        td.appendChild(pill);
-        td.style.padding = index === 0 ? '8px 4px 8px 9px' : '8px 4px';
-        td.style.textAlign = 'center';
-        tr.appendChild(td);
-        return;
+      if (key === 'status') {
+        // Job status pills (enabled/disabled)
+        if (value === 'enabled' || value === 'disabled') {
+          const pill = document.createElement('span');
+          pill.className = `status-pill ${value}`;
+          pill.textContent = value.charAt(0).toUpperCase() + value.slice(1);
+          td.appendChild(pill);
+          td.style.padding = index === 0 ? '8px 4px 8px 9px' : '8px 4px';
+          td.style.textAlign = 'center';
+          tr.appendChild(td);
+          return;
+        }
+        // Run status pills (scheduled, started, running, aborted, finished, error)
+        if (['scheduled', 'started', 'running', 'aborted', 'finished', 'error'].includes(value)) {
+          const pill = document.createElement('span');
+          pill.className = `status-pill run-${value}`;
+          pill.textContent = value.charAt(0).toUpperCase() + value.slice(1);
+          td.appendChild(pill);
+          td.style.padding = index === 0 ? '8px 4px 8px 9px' : '8px 4px';
+          td.style.textAlign = 'center';
+          tr.appendChild(td);
+          return;
+        }
       }
       
       if (typeof value === 'boolean' || (['admin', 'approved'].includes(key.toLowerCase()) && typeof value === 'number')) {
         value = value ? 'Yes' : 'No';
-      } else if (typeof value === 'number' && ['created_date', 'modified_date'].includes(key.toLowerCase())) {
+      } else if (typeof value === 'number' && ['created_date', 'modified_date', 'start_datetime', 'end_datetime'].includes(key.toLowerCase())) {
         // Format epoch timestamp as yyyy-mm-dd hh:mm:ss
-        const date = new Date(value * 1000);
-        const yyyy = date.getFullYear();
-        const mm = String(date.getMonth() + 1).padStart(2, '0');
-        const dd = String(date.getDate()).padStart(2, '0');
-        const hh = String(date.getHours()).padStart(2, '0');
-        const min = String(date.getMinutes()).padStart(2, '0');
-        const ss = String(date.getSeconds()).padStart(2, '0');
-        value = `${yyyy}-${mm}-${dd} ${hh}:${min}:${ss}`;
+        if (value === 0 || !value) {
+          value = '...';
+        } else {
+          const date = new Date(value * 1000);
+          const yyyy = date.getFullYear();
+          const mm = String(date.getMonth() + 1).padStart(2, '0');
+          const dd = String(date.getDate()).padStart(2, '0');
+          const hh = String(date.getHours()).padStart(2, '0');
+          const min = String(date.getMinutes()).padStart(2, '0');
+          const ss = String(date.getSeconds()).padStart(2, '0');
+          value = `${yyyy}-${mm}-${dd} ${hh}:${min}:${ss}`;
+        }
+      } else if (['last_task_name'].includes(key.toLowerCase()) && (!value || value === '')) {
+        value = '...';
       }
       td.textContent = value;
       td.style.padding = index === 0 ? '4px 4px 4px 9px' : '4px';
@@ -1230,10 +1544,12 @@ function createDataGrid(container, data, onEdit, onDelete, visibleColumns) {
       td.style.textAlign = 'left';
       
       // Add priority classes for responsive collapse
-      if (['id', 'username', 'key', 'value', 'name', 'modified_date'].includes(key)) {
+      if (['id', 'username', 'key', 'value', 'name', 'modified_date', 'job_name'].includes(key)) {
         td.classList.add('col-priority-1'); // Always visible
       } else if (['admin', 'approved', 'status', 'created_by'].includes(key)) {
         td.classList.add('col-priority-2'); // Hide on medium screens
+      } else if (['last_task_name', 'start_datetime', 'end_datetime'].includes(key)) {
+        td.classList.add('col-priority-3'); // Hide first (collapsible)
       } else {
         td.classList.add('col-priority-3'); // Hide first
       }
