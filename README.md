@@ -2,6 +2,45 @@
 
 A full-stack web application for managing Gradient Boosting Model (GBM) jobs with nested task workflows, user management, and system configuration. Built with Node.js, Express, and SQLite.
 
+## Table of Contents
+
+- [Quick Start Guide](#quick-start-guide)
+- [Architecture Overview](#architecture-overview)
+- [Dependencies](#dependencies)
+- [Database Schema](#database-schema)
+- [Email Notifications](#email-notification-configuration)
+- [Project Structure](#project-structure)
+- [Troubleshooting](#troubleshooting)
+
+## Dependencies
+
+### Backend Dependencies
+
+All dependencies are installed via `npm install`:
+
+| Package | Version | Purpose |
+|---------|---------|---------|
+| **express** | ^4.18.2 | Web framework and API server |
+| **better-sqlite3** | ^8.7.0 | Synchronous SQLite database driver |
+| **argon2** | ^0.30.3 | Secure password hashing |
+| **express-session** | ^1.17.3 | Session management for authentication |
+| **cookie-parser** | ^1.4.6 | Parse cookies from HTTP requests |
+| **body-parser** | ^1.20.2 | Parse JSON request bodies |
+| **nodemailer** | ^7.0.12 | Email notifications for run completion |
+| **dotenv** | ^17.2.3 | Environment variable management |
+
+### System Requirements
+
+- **Node.js**: v14.0.0 or higher
+- **npm**: v6.0.0 or higher  
+- **SQLite3**: For database CLI access (optional but recommended)
+- **Git**: For cloning the repository
+
+### Optional Tools
+
+- **Mailhog** or similar SMTP testing server for email development
+- **curl** or **Postman** for API testing
+
 ## Architecture Overview
 
 ### System Components
@@ -12,6 +51,7 @@ A full-stack web application for managing Gradient Boosting Model (GBM) jobs wit
 - SQLite database with better-sqlite3 for synchronous operations
 - Argon2 password hashing for security
 - AES-256-GCM encryption for sensitive settings
+- Nodemailer for email notifications
 
 **Frontend (Vanilla JavaScript)**
 - Single-page application (SPA) with client-side routing
@@ -24,6 +64,13 @@ A full-stack web application for managing Gradient Boosting Model (GBM) jobs wit
 - Audit trail on all major tables (created_date, modified_date, modified_by)
 - Cascade delete for parent-child relationships (jobs → tasks)
 - Enum constraints for controlled vocabularies (job status)
+
+**Task Scheduler**
+- Background processing integrated into main server
+- 10-second polling for scheduled runs (configurable)
+- 5-second task queue processing
+- Automatic crash recovery on server restart
+- Configurable log sync delay (LOG_SYNC_DELAY setting) for reliable email attachments
 
 ### Application Flow
 
@@ -172,7 +219,10 @@ CREATE TABLE settings (
 - Only admin users can read/write settings
 - Key must be unique across the system
 
-### Relationships
+**Default Settings:**
+- `LOG_SYNC_DELAY`: 300 (milliseconds) - Delay before reading run logs for email attachments
+
+### Relationships### Relationships
 
 ```
 users (1) ──< (N) jobs [user_id]     # User creates many jobs
@@ -181,16 +231,214 @@ jobs  (1) ──< (N) tasks              # Job contains many tasks (cascade dele
 users (1) ──< (N) users [modified_by] # Self-referencing audit trail
 ```
 
-## Installation
+## Quick Start Guide
 
-1. Install dependencies: `npm install`
-2. Start the server: `npm start`
-3. In another terminal, start the runner: `npm run runner`
-4. Open http://localhost:3000 in your browser
+### Prerequisites
 
-## Default Admin Setup
+- **Node.js** (v14 or higher) and npm
+- **SQLite3** (for database management)
+- **Git** (to clone the repository)
 
-The system automatically approves the 'admin' user on first run. Create this user during signup to have full administrative access.
+### Installation Steps
+
+1. **Clone the repository:**
+   ```bash
+   git clone <repository-url>
+   cd "Perceptor VS"
+   ```
+
+2. **Install dependencies:**
+   ```bash
+   npm install
+   ```
+
+3. **Create the admin user:**
+   
+   The database is automatically created when you start the server, but you need to create an admin account first:
+   
+   ```bash
+   # Start the server to initialize the database
+   npm start
+   ```
+   
+   In another terminal, create the admin user using SQLite CLI:
+   ```bash
+   sqlite3 perceptor.db
+   ```
+   
+   Then run these SQL commands:
+   ```sql
+   INSERT INTO users (username, password_hash, email, admin, approved, name, created_date, modified_date)
+   VALUES (
+     'admin',
+     '$argon2id$v=19$m=65536,t=3,p=4$PLACEHOLDER',
+     'admin@gbm.com.mx',
+     1,
+     1,
+     'Administrator',
+     strftime('%s', 'now'),
+     strftime('%s', 'now')
+   );
+   
+   -- View the created user
+   SELECT * FROM users;
+   
+   -- Exit SQLite
+   .quit
+   ```
+   
+   **Note:** The password_hash above is a placeholder. You'll need to set the actual password through the UI:
+   - Stop the server (Ctrl+C)
+   - Restart: `npm start`
+   - Go to http://localhost:3000
+   - Click "Sign Up" and create a user named "admin"
+   - The system will automatically approve and grant admin privileges to this user
+
+   **Alternative (simpler):** Just start the server and sign up with username "admin" - the system auto-approves it!
+
+4. **Change the admin password (recommended):**
+   
+   After signing in with your admin account:
+   - Click on **"Users"** in the sidebar
+   - Find the admin user in the list
+   - Click the **edit icon** (pencil) next to the admin user
+   - In the edit modal, enter a new password in the **"Password"** field
+   - Leave the field empty if you don't want to change the password
+   - Click **"Update"** to save
+   
+   **Note:** The password field in the edit form only updates the password when you enter a new value. Leaving it empty keeps the current password unchanged.
+
+5. **Start the application:**
+   ```bash
+   npm start
+   ```
+   
+   This starts:
+   - Main server on port 3000 (with background task runner)
+   - Built-in SMTP server on port 1025 (for email notifications)
+   - Email web interface on port 1080 (view sent emails)
+
+6. **Access the application:**
+   ```
+   Main app:  http://localhost:3000
+   Email UI:  http://localhost:1080
+   ```
+
+### First Time Setup Checklist
+
+- [ ] Clone repository
+- [ ] Run `npm install`
+- [ ] Start server with `npm start`
+- [ ] Sign up with username "admin" (auto-approved)
+- [ ] Change admin password via Users page
+- [ ] Create at least one Engine (e.g., Python, Bash)
+- [ ] Create a Job with Tasks
+- [ ] Configure SMTP for email notifications (optional)
+
+## Email Notification Configuration
+
+The system sends email notifications to job owners when runs complete (finished, error, or aborted).
+
+### Development Mode (Default)
+
+An SMTP server is **automatically started** when you run `npm start`:
+- **SMTP Server:** `localhost:1025` (for sending emails)
+- **Web Interface:** http://localhost:1080 (to view sent emails)
+- **No configuration needed** - works out of the box!
+
+View all sent emails in the web interface at http://localhost:1080
+
+### Production Mode
+
+1. **Copy the example environment file:**
+   ```bash
+   cp .env.example .env
+   ```
+
+2. **Edit `.env` with your SMTP settings:**
+   ```
+   SMTP_HOST=smtp.your-server.com
+   SMTP_PORT=587
+   SMTP_USER=your-smtp-username
+   SMTP_PASS=your-smtp-password
+   BASE_URL=https://your-perceptor-url.com
+   ```
+
+3. **Email behavior:**
+   - Sender: `no-reply@gbm.com.mx`
+   - Recipients: Job owner's email address (from users table)
+   - Content: Run status, job name, run ID, and complete run log
+   - Link: Direct link to runs page (requires login)
+   - Triggers: Run finishes successfully, fails with error, or is manually aborted
+
+4. **Advanced Settings:**
+   - **LOG_SYNC_DELAY**: Configurable via Settings UI (default: 300ms)
+   - Purpose: Delay before reading log files to ensure they're fully written to disk
+   - Adjust this value if emails contain incomplete logs on slower filesystems
+
+## Project Structure
+
+```
+/
+├── server.js              # Express app with integrated scheduler
+├── start.js               # Conditional startup script (maildev or production)
+├── scheduler.js           # Task queue processor (5s interval)
+├── db.js                  # Database schema & migrations
+├── emailer.js             # Email notification system
+├── package.json           # Dependencies & npm scripts
+├── perceptor.db           # SQLite database (auto-created)
+├── .env                   # SMTP configuration (gitignored)
+├── logs/                  # Run logs directory (auto-created)
+│   └── run_*.log         # Per-run log files
+├── routes/
+│   ├── auth.js           # Authentication endpoints
+│   ├── users.js          # User management (admin)
+│   ├── jobs.js           # Job CRUD with nested tasks
+│   ├── engines.js        # Engine management
+│   ├── settings.js       # Encrypted settings (admin)
+│   ├── tasks.js          # Task management
+│   ├── runs.js           # Job execution history
+│   └── analytics.js      # Dashboard statistics
+├── public/
+│   ├── index.html        # SPA shell with all pages
+│   ├── app.js            # Frontend application logic
+│   ├── styles.css        # Application styles
+│   └── grid-configs.json # Column visibility configs
+└── static/               # Static assets
+```
+
+## Troubleshooting
+
+### Database Issues
+
+**Reset the database:**
+```bash
+rm perceptor.db
+npm start  # Will recreate tables
+```
+
+**View database contents:**
+```bash
+sqlite3 perceptor.db
+.tables
+SELECT * FROM users;
+.quit
+```
+
+### Port Already in Use
+
+If port 3000 is in use:
+```bash
+lsof -ti:3000 | xargs kill -9
+npm start
+```
+
+### Email Not Sending
+
+- Check `.env` file exists and has correct SMTP settings
+- Test SMTP connection: `telnet localhost 25` (or your SMTP host)
+- Check server logs for email errors
+- For development, use Mailhog or similar SMTP testing tool
 
 ## Frontend Architecture
 

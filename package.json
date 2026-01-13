@@ -4,19 +4,25 @@
   "description": "GBM Perceptor MVP - A web application for managing and running GBM tasks and jobs",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js",
+    "start": "node start.js",
     "dev": "node server.js",
     "runner": "node runner.js"
   },
   "dependencies": {
-    "express": "^4.18.2",
-    "better-sqlite3": "^8.7.0",
     "argon2": "^0.30.3",
-    "cookie-parser": "^1.4.6",
+    "better-sqlite3": "^8.7.0",
     "body-parser": "^1.20.2",
-    "express-session": "^1.17.3"
+    "cookie-parser": "^1.4.6",
+    "dotenv": "^17.2.3",
+    "express": "^4.18.2",
+    "express-session": "^1.17.3",
+    "nodemailer": "^7.0.12"
   },
   "keywords": [],
   "author": "",
-  "license": "ISC"
+  "license": "ISC",
+  "devDependencies": {
+    "maildev": "^2.2.1",
+    "npm-run-all": "^4.1.5"
+  }
 }

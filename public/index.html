@@ -214,11 +214,19 @@
         <div class="centered-content">
           <div class="page-header">
             <h3>Runs</h3>
-            <button onclick="openAddRunModal()" class="add-btn">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <path d="M12 5v14M5 12h14" stroke="#333" stroke-width="2" stroke-linecap="round"/>
-              </svg>
-            </button>
+            <div style="display: flex; align-items: center; gap: 10px;">
+              <button onclick="loadRuns()" style="background: transparent; border: none; padding: 8px; cursor: pointer; display: flex; align-items: center; justify-content: center;">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M23 4v6h-6M1 20v-6h6" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </button>
+              <button onclick="openAddRunModal()" class="add-btn">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M12 5v14M5 12h14" stroke="#333" stroke-width="2" stroke-linecap="round"/>
+                </svg>
+              </button>
+            </div>
           </div>
           <div id="runs-list"></div>
           <div id="runs-no-data" class="no-data-message" style="display: none;">No data found. Click '+' to add a new item.</div>
@@ -258,9 +266,17 @@
         <div class="centered-content">
           <div class="page-header">
             <h3>Server Logs</h3>
-            <button onclick="refreshLogs()" style="background: #007bff; color: white; border: none; padding: 8px 16px; border-radius: 5px; cursor: pointer; font-size: 13px;">Refresh</button>
+            <button onclick="refreshLogs()" style="background: transparent; color: white; border: none; padding: 8px; cursor: pointer; display: flex; align-items: center; justify-content: center;">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M23 4v6h-6M1 20v-6h6" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
           </div>
-          <div id="logs-terminal" style="background: #1e1e1e; color: #d4d4d4; font-family: 'Courier New', monospace; font-size: 13px; padding: 15px; border-radius: 10px; height: calc(100vh - 200px); overflow-y: auto; white-space: pre-wrap; word-wrap: break-word;"></div>
+          <div style="margin-bottom: 10px;">
+            <input id="logs-search" type="text" placeholder="Search logs..." style="width: 100%; padding: 8px 12px; font-size: 13px; border: 1px solid #ccc; border-radius: 10px; box-sizing: border-box;" oninput="highlightLogsSearch()">
+          </div>
+          <div id="logs-terminal" style="background: #1e1e1e; color: #d4d4d4; font-family: 'Courier New', monospace; font-size: 13px; padding: 15px; border-radius: 10px; height: calc(100vh - 250px); overflow-y: auto; white-space: pre-wrap; word-wrap: break-word;"></div>
         </div>
       </div>
     </div>
@@ -372,6 +388,7 @@
         <label>ID <input id="edit-engine-id" readonly></label>
         <label>Name <input id="edit-engine-name"></label>
         <label>Description <textarea id="edit-engine-description"></textarea></label>
+        <label>Spawn <input id="edit-engine-spawn" placeholder="e.g., python3, bash (optional)"></label>
         <div id="engine-audit-fields">
           <label>Created Date <input id="edit-engine-created-date" readonly></label>
           <label>Modified Date <input id="edit-engine-modified-date" readonly></label>
@@ -410,6 +427,30 @@
       </div>
       <div class="modal-body">
         <pre id="result-content" style="background-color: #f4f4f4; padding: 10px; border-radius: 5px; overflow-x: auto; max-height: 400px;"></pre>
+      </div>
+      <div class="modal-footer">
+        <button onclick="closeModal()">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Run Logs Modal -->
+  <div id="run-logs-modal" class="modal">
+    <div class="modal-content" style="width: 90%; max-width: 1200px; height: 80vh;">
+      <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center;">
+        <h3>Run Logs - Run #<span id="run-logs-id"></span> (<span id="run-logs-job"></span>)</h3>
+        <button onclick="refreshRunLogs()" style="background: transparent; border: none; padding: 4px; cursor: pointer; display: flex; align-items: center;">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M23 4v6h-6M1 20v-6h6" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body" style="flex: 1; overflow: hidden; display: flex; flex-direction: column; padding: 0;">
+        <div style="padding: 15px 20px 10px 20px;">
+          <input id="run-logs-search" type="text" placeholder="Search logs..." style="width: 100%; padding: 8px 12px; font-size: 13px; border: 1px solid #ccc; border-radius: 10px; box-sizing: border-box;" oninput="highlightRunLogsSearch()">
+        </div>
+        <div id="run-logs-terminal" style="background: #1e1e1e; color: #d4d4d4; font-family: 'Courier New', monospace; font-size: 13px; padding: 15px 20px; flex: 1; overflow-y: auto; white-space: pre-wrap; word-wrap: break-word; margin: 0 20px 20px 20px; border-radius: 10px;"></div>
       </div>
       <div class="modal-footer">
         <button onclick="closeModal()">Close</button>

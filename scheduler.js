@@ -1,7 +1,21 @@
 const db = require('./db');
+const { spawn } = require('child_process');
+const fs = require('fs');
+const path = require('path');
+const { sendRunCompletionEmail } = require('./emailer');
+
+// Ensure logs directory exists
+const LOGS_DIR = path.join(__dirname, 'logs');
+if (!fs.existsSync(LOGS_DIR)) {
+  fs.mkdirSync(LOGS_DIR, { recursive: true });
+}
 
 // In-memory task queue
 const taskQueue = [];
+let isProcessingTask = false;
+
+// Map to store log streams for active runs
+const runLogStreams = new Map();
 
 // Recover interrupted runs on server boot
 function recoverInterruptedRuns() {
@@ -24,12 +38,18 @@ function recoverInterruptedRuns() {
   
   interruptedRuns.forEach(run => {
     try {
+      // Fetch job name
+      const job = db.prepare('SELECT name FROM jobs WHERE id = ?').get(run.job_id);
+      const jobName = job ? job.name : 'Unknown';
+      
       // Fetch all tasks for this job, ordered by task_order
       const allTasks = db.prepare(`
-        SELECT id, name, description, agent, parameters, output_dir, max_retries, task_order
-        FROM tasks
-        WHERE job_id = ?
-        ORDER BY task_order ASC
+        SELECT t.id, t.name, t.description, t.engine_id, t.parameters, t.output_dir, t.max_retries, t.task_order,
+               e.name as engine_name, e.spawn as engine_spawn
+        FROM tasks t
+        LEFT JOIN engines e ON t.engine_id = e.id
+        WHERE t.job_id = ?
+        ORDER BY t.task_order ASC
       `).all(run.job_id);
       
       let tasksToEnqueue = [];
@@ -44,24 +64,57 @@ function recoverInterruptedRuns() {
         if (lastTaskIndex >= 0 && lastTaskIndex < allTasks.length - 1) {
           tasksToEnqueue = allTasks.slice(lastTaskIndex + 1);
           console.log(`[Recovery] Run #${run.id} (status: running) - Last executed task ID: ${run.last_task_executed_id}, Enqueuing remaining ${tasksToEnqueue.length} tasks`);
+        } else if (lastTaskIndex >= 0 && lastTaskIndex === allTasks.length - 1) {
+          // All tasks were completed before crash - mark run as finished
+          const now = Math.floor(Date.now() / 1000);
+          db.prepare(`
+            UPDATE runs 
+            SET status = 'finished',
+                end_datetime = ?,
+                modified_date = ?
+            WHERE id = ?
+          `).run(now, now, run.id);
+          console.log(`[Recovery] Run #${run.id} - All tasks were completed before crash, marked as finished`);
+          notifyRunCompletion(run.id, 'finished');
+          return; // Skip enqueueing since run is complete
         } else {
           console.log(`[Recovery] Run #${run.id} (status: running) - All tasks were completed before crash`);
         }
       }
       
+      // If no tasks to enqueue, the run is already completed
+      if (tasksToEnqueue.length === 0) {
+        const now = Math.floor(Date.now() / 1000);
+        db.prepare(`
+          UPDATE runs 
+          SET status = 'finished',
+              end_datetime = ?,
+              modified_date = ?
+          WHERE id = ?
+        `).run(now, now, run.id);
+        console.log(`[Recovery] Run #${run.id} - No remaining tasks, marked as finished`);
+        notifyRunCompletion(run.id, 'finished');
+        return;
+      }
+      
       // Enqueue the tasks
+      const totalTasks = allTasks.length;
       tasksToEnqueue.forEach(task => {
         taskQueue.push({
           id: task.id,
           runId: run.id,
           jobId: run.job_id,
+          jobName: jobName,
           name: task.name,
           description: task.description,
-          agent: task.agent,
+          engine_id: task.engine_id,
+          engine_name: task.engine_name,
+          engine_spawn: task.engine_spawn,
           parameters: task.parameters,
           output_dir: task.output_dir,
           max_retries: task.max_retries,
           task_order: task.task_order,
+          totalTasks: totalTasks,
           status: 'queued',
           enqueuedAt: Date.now()
         });
@@ -89,6 +142,27 @@ function getQueueStatus() {
   };
 }
 
+// Helper function to send run completion email
+async function notifyRunCompletion(runId, status) {
+  try {
+    const run = db.prepare(`
+      SELECT r.id, r.job_id, j.name as job_name, j.owner, u.email as owner_email
+      FROM runs r
+      LEFT JOIN jobs j ON r.job_id = j.id
+      LEFT JOIN users u ON j.owner = u.id
+      WHERE r.id = ?
+    `).get(runId);
+    
+    if (run && run.owner_email) {
+      await sendRunCompletionEmail(runId, run.job_name, status, run.owner_email);
+    } else {
+      console.log(`[Email] No owner email found for run #${runId}`);
+    }
+  } catch (error) {
+    console.error(`[Email] Error sending notification for run #${runId}:`, error);
+  }
+}
+
 // Process scheduled runs
 function processScheduledRuns() {
   const now = Math.floor(Date.now() / 1000);
@@ -103,28 +177,39 @@ function processScheduledRuns() {
   
   readyRuns.forEach(run => {
     try {
+      // Fetch job name
+      const job = db.prepare('SELECT name FROM jobs WHERE id = ?').get(run.job_id);
+      const jobName = job ? job.name : 'Unknown';
+      
       // Fetch all tasks for this job, ordered by task_order
       const tasks = db.prepare(`
-        SELECT id, name, description, agent, parameters, output_dir, max_retries, task_order
-        FROM tasks
-        WHERE job_id = ?
-        ORDER BY task_order ASC
+        SELECT t.id, t.name, t.description, t.engine_id, t.parameters, t.output_dir, t.max_retries, t.task_order,
+               e.name as engine_name, e.spawn as engine_spawn
+        FROM tasks t
+        LEFT JOIN engines e ON t.engine_id = e.id
+        WHERE t.job_id = ?
+        ORDER BY t.task_order ASC
       `).all(run.job_id);
       
       if (tasks.length > 0) {
+        const totalTasks = tasks.length;
         // Enqueue tasks
         tasks.forEach(task => {
           taskQueue.push({
             id: task.id,
             runId: run.id,
             jobId: run.job_id,
+            jobName: jobName,
             name: task.name,
             description: task.description,
-            agent: task.agent,
+            engine_id: task.engine_id,
+            engine_name: task.engine_name,
+            engine_spawn: task.engine_spawn,
             parameters: task.parameters,
             output_dir: task.output_dir,
             max_retries: task.max_retries,
             task_order: task.task_order,
+            totalTasks: totalTasks,
             status: 'queued',
             enqueuedAt: Date.now()
           });
@@ -157,14 +242,345 @@ function startScheduler() {
   // Run scheduled runs check immediately on start
   processScheduledRuns();
   
-  // Then run every minute
+  // Then run every 10 seconds
   setInterval(() => {
     processScheduledRuns();
-  }, 60000); // 60000ms = 1 minute
+  }, 10000); // 10000ms = 10 seconds
+  
+  // Start task runner - processes tasks from queue
+  setInterval(() => {
+    processTaskQueue();
+  }, 5000); // Check every 5 seconds
+}
+
+// Process tasks from the queue
+async function processTaskQueue() {
+  // Prevent concurrent task processing
+  if (isProcessingTask || taskQueue.length === 0) {
+    return;
+  }
+  
+  isProcessingTask = true;
+  
+  try {
+    // Get the first task from the queue (FIFO)
+    const task = taskQueue.shift();
+    
+    console.log(`[Runner] Processing task #${task.id} (${task.name}) for run #${task.runId} (job ${task.jobName})`);
+    
+    // Check current run status
+    const run = db.prepare('SELECT status, start_datetime FROM runs WHERE id = ?').get(task.runId);
+    
+    if (!run) {
+      console.error(`[Runner] Run #${task.runId} not found. Skipping task.`);
+      isProcessingTask = false;
+      return;
+    }
+    
+    // Check if run was aborted - drop execution immediately
+    if (run.status === 'aborted') {
+      console.log(`[Runner] Run #${task.runId} was aborted. Dropping task #${task.id} execution.`);
+      // Clear remaining tasks for this run from the queue
+      for (let i = taskQueue.length - 1; i >= 0; i--) {
+        if (taskQueue[i].runId === task.runId) {
+          taskQueue.splice(i, 1);
+        }
+      }
+      isProcessingTask = false;
+      return;
+    }
+    
+    // If run is 'started', change to 'running' and set start_datetime
+    const now = Math.floor(Date.now() / 1000);
+    if (run.status === 'started') {
+      db.prepare(`
+        UPDATE runs 
+        SET status = 'running', 
+            start_datetime = ?,
+            modified_date = ?
+        WHERE id = ?
+      `).run(now, now, task.runId);
+      console.log(`[Runner] Run #${task.runId} status changed to 'running'`);
+      
+      // Create log stream for this run
+      createRunLogStream(task.runId, task.jobName);
+    }
+    
+    // Check if task has engine information
+    if (!task.engine_id) {
+      console.error(`[Runner] Task #${task.id} has no engine assigned`);
+      // Mark task as completed anyway
+      updateLastTaskExecuted(task.runId, task.id);
+      isProcessingTask = false;
+      return;
+    }
+    
+    // Check if engine has spawn information
+    if (!task.engine_spawn || task.engine_spawn.trim() === '') {
+      console.log(`[Runner] Engine '${task.engine_name}' (ID: ${task.engine_id}) has no spawn information. Task #${task.id} execution skipped.`);
+      // Mark task as completed
+      updateLastTaskExecuted(task.runId, task.id);
+      isProcessingTask = false;
+      return;
+    }
+    
+    // Execute the task using spawn
+    const result = await executeTask(task);
+    
+    // If task failed, stop processing (run already marked as error)
+    if (!result.success) {
+      console.log(`[Runner] Run #${task.runId} failed due to task #${task.id} error`);
+      isProcessingTask = false;
+      return;
+    }
+    
+    // Update last_task_executed_id
+    updateLastTaskExecuted(task.runId, task.id);
+    
+    // Check if this was the last task for this run
+    const remainingTasks = taskQueue.filter(t => t.runId === task.runId);
+    if (remainingTasks.length === 0) {
+      // No more tasks for this run - mark as finished
+      const endTime = Math.floor(Date.now() / 1000);
+      db.prepare(`
+        UPDATE runs 
+        SET status = 'finished',
+            end_datetime = ?,
+            modified_date = ?
+        WHERE id = ?
+      `).run(endTime, endTime, task.runId);
+      console.log(`[Runner] Run #${task.runId} completed successfully`);
+      
+      // Close log stream and wait for it to flush
+      await closeRunLogStream(task.runId);
+      
+      // Send completion email
+      notifyRunCompletion(task.runId, 'finished');
+    }
+    
+  } catch (error) {
+    console.error('[Runner] Error processing task:', error);
+  } finally {
+    isProcessingTask = false;
+  }
+}
+
+// Create log stream for a run
+function createRunLogStream(runId, jobName) {
+  if (runLogStreams.has(runId)) {
+    return; // Already exists
+  }
+  
+  const logFile = path.join(LOGS_DIR, `run_${runId}.log`);
+  const stream = fs.createWriteStream(logFile, { flags: 'a' });
+  
+  // Write header
+  const timestamp = new Date().toISOString();
+  stream.write(`\n${'='.repeat(80)}\n`);
+  stream.write(`Run #${runId} - Job: ${jobName}\n`);
+  stream.write(`Started: ${timestamp}\n`);
+  stream.write(`${'='.repeat(80)}\n\n`);
+  
+  runLogStreams.set(runId, stream);
+  console.log(`[Logs] Created log file for run #${runId}: ${logFile}`);
+}
+
+// Write to run log
+function writeToRunLog(runId, message) {
+  const stream = runLogStreams.get(runId);
+  if (stream && !stream.destroyed) {
+    stream.write(message + '\n');
+  }
+}
+
+// Close log stream for a run
+function closeRunLogStream(runId) {
+  return new Promise((resolve) => {
+    const stream = runLogStreams.get(runId);
+    if (stream && !stream.destroyed) {
+      const timestamp = new Date().toISOString();
+      stream.write(`\n${'='.repeat(80)}\n`);
+      stream.write(`Run #${runId} completed at: ${timestamp}\n`);
+      stream.write(`${'='.repeat(80)}\n`);
+      stream.end(() => {
+        runLogStreams.delete(runId);
+        console.log(`[Logs] Closed log file for run #${runId}`);
+        
+        // Get sync delay from settings table, default to 300ms
+        let syncDelay = 300;
+        try {
+          const setting = db.prepare("SELECT value FROM settings WHERE key = 'LOG_SYNC_DELAY'").get();
+          if (setting && setting.value) {
+            syncDelay = parseInt(setting.value, 10) || 300;
+          }
+        } catch (error) {
+          console.log('[Logs] Could not read LOG_SYNC_DELAY setting, using default 300ms');
+        }
+        
+        // Wait for file system to fully write and sync the file
+        setTimeout(resolve, syncDelay);
+      });
+    } else {
+      resolve();
+    }
+  });
+}
+
+// Execute a task using spawn
+function executeTask(task) {
+  return new Promise(async (resolve, reject) => {
+    try {
+      // Parse parameters as command arguments
+      let args = [];
+      if (task.parameters) {
+        try {
+          const params = JSON.parse(task.parameters);
+          if (Array.isArray(params)) {
+            args = params;
+          } else if (typeof params === 'string') {
+            args = params.split(' ').filter(a => a.length > 0);
+          }
+        } catch (e) {
+          // If not JSON, split by spaces
+          args = task.parameters.split(' ').filter(a => a.length > 0);
+        }
+      }
+      
+      console.log(`[Runner] Spawning ${task.engine_spawn} for task #${task.task_order + 1}/${task.totalTasks}`);
+      writeToRunLog(task.runId, `\n[Task #${task.task_order + 1}/${task.totalTasks}: ${task.name}]`);
+      writeToRunLog(task.runId, `Command: ${task.engine_spawn} ${args.join(' ')}`);
+      writeToRunLog(task.runId, `Started: ${new Date().toISOString()}\n`);
+      
+      // Spawn the process
+      const child = spawn(task.engine_spawn, args, {
+        cwd: task.output_dir || process.cwd(),
+        env: process.env
+      });
+      
+      let stdout = '';
+      let stderr = '';
+      let errorHandled = false; // Flag to prevent duplicate error handling
+      
+      // Capture stdout
+      child.stdout.on('data', (data) => {
+        const output = data.toString();
+        stdout += output;
+        console.log(`[Runner] [Task #${task.id}] ${output.trim()}`);
+        writeToRunLog(task.runId, output.trim());
+      });
+      
+      // Capture stderr
+      child.stderr.on('data', (data) => {
+        const output = data.toString();
+        stderr += output;
+        console.error(`[Runner] [Task #${task.id}] ERROR: ${output.trim()}`);
+        writeToRunLog(task.runId, `ERROR: ${output.trim()}`);
+      });
+      
+      // Handle process completion
+      child.on('close', async (code) => {
+        if (code === 0) {
+          console.log(`[Runner] Task #${task.id} completed successfully`);
+          writeToRunLog(task.runId, `\nTask #${task.id} completed successfully (exit code: 0)\n`);
+          resolve({ success: true, stdout, stderr, exitCode: code });
+        } else {
+          // Skip if error was already handled
+          if (errorHandled) {
+            return;
+          }
+          errorHandled = true;
+          
+          console.error(`[Runner] Task #${task.id} failed with exit code ${code}`);
+          writeToRunLog(task.runId, `\nTask #${task.id} FAILED with exit code: ${code}\n`);
+          
+          // Mark run as error
+          const now = Math.floor(Date.now() / 1000);
+          db.prepare(`
+            UPDATE runs 
+            SET status = 'error',
+                end_datetime = ?,
+                result = ?,
+                modified_date = ?
+            WHERE id = ?
+          `).run(now, `Task #${task.id} failed with exit code ${code}\n${stderr}`, now, task.runId);
+          
+          // Close log stream for failed run and wait for it to flush
+          await closeRunLogStream(task.runId);
+          
+          // Send error notification email
+          notifyRunCompletion(task.runId, 'error');
+          
+          // Clear remaining tasks for this run from the queue
+          for (let i = taskQueue.length - 1; i >= 0; i--) {
+            if (taskQueue[i].runId === task.runId) {
+              taskQueue.splice(i, 1);
+            }
+          }
+          
+          resolve({ success: false, stdout, stderr, exitCode: code });
+        }
+      });
+      
+      // Handle process errors
+      child.on('error', async (error) => {
+        // Skip if error was already handled
+        if (errorHandled) {
+          return;
+        }
+        errorHandled = true;
+        
+        console.error(`[Runner] Failed to start task #${task.id}:`, error);
+        writeToRunLog(task.runId, `\nFailed to spawn process: ${error.message}\n`);
+        
+        // Mark run as error
+        const now = Math.floor(Date.now() / 1000);
+        db.prepare(`
+          UPDATE runs 
+          SET status = 'error',
+              end_datetime = ?,
+              result = ?,
+              modified_date = ?
+          WHERE id = ?
+        `).run(now, `Failed to spawn process: ${error.message}`, now, task.runId);
+        
+        // Close log stream for failed run and wait for it to flush
+        await closeRunLogStream(task.runId);
+        
+        // Send error notification email
+        notifyRunCompletion(task.runId, 'error');
+        
+        // Clear remaining tasks for this run
+        for (let i = taskQueue.length - 1; i >= 0; i--) {
+          if (taskQueue[i].runId === task.runId) {
+            taskQueue.splice(i, 1);
+          }
+        }
+        
+        reject(error);
+      });
+      
+    } catch (error) {
+      console.error(`[Runner] Error executing task #${task.id}:`, error);
+      reject(error);
+    }
+  });
+}
+
+// Update last_task_executed_id for crash recovery
+function updateLastTaskExecuted(runId, taskId) {
+  const now = Math.floor(Date.now() / 1000);
+  db.prepare(`
+    UPDATE runs 
+    SET last_task_executed_id = ?,
+        modified_date = ?
+    WHERE id = ?
+  `).run(taskId, now, runId);
 }
 
 module.exports = {
   startScheduler,
   getQueueStatus,
-  taskQueue
+  taskQueue,
+  LOGS_DIR
 };
+

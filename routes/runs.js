@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../db');
+const { sendRunCompletionEmail } = require('../emailer');
 
 function requireAuth(req, res, next) {
   if (req.session.userId) next();
@@ -17,6 +18,7 @@ router.get('/', (req, res) => {
       runs.start_datetime,
       runs.end_datetime,
       runs.last_task_id,
+      runs.last_task_executed_id,
       runs.status,
       runs.result,
       runs.scheduled_time,
@@ -24,7 +26,7 @@ router.get('/', (req, res) => {
       tasks.name as last_task_name
     FROM runs
     JOIN jobs ON runs.job_id = jobs.id
-    LEFT JOIN tasks ON runs.last_task_id = tasks.id
+    LEFT JOIN tasks ON runs.last_task_executed_id = tasks.id
     WHERE jobs.user_id = ?
     ORDER BY runs.created_date DESC
   `).all(req.session.userId);
@@ -56,7 +58,7 @@ router.post('/', (req, res) => {
   res.json({ id: info.lastInsertRowid });
 });
 
-router.put('/:id', (req, res) => {
+router.put('/:id', async (req, res) => {
   const { end_datetime, last_task_id, status, result } = req.body;
   const now = Math.floor(Date.now() / 1000);
   
@@ -75,6 +77,22 @@ router.put('/:id', (req, res) => {
     req.session.userId,
     req.params.id
   );
+  
+  // If status is 'aborted', send email notification
+  if (status === 'aborted') {
+    const run = db.prepare(`
+      SELECT r.id, r.job_id, j.name as job_name, j.owner, u.email as owner_email
+      FROM runs r
+      LEFT JOIN jobs j ON r.job_id = j.id
+      LEFT JOIN users u ON j.owner = u.id
+      WHERE r.id = ?
+    `).get(req.params.id);
+    
+    if (run && run.owner_email) {
+      sendRunCompletionEmail(run.id, run.job_name, 'aborted', run.owner_email)
+        .catch(err => console.error('[Email] Error sending aborted notification:', err));
+    }
+  }
   
   res.json({ success: true });
 });

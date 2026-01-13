@@ -94,6 +94,27 @@ app.get('/api/logs', (req, res) => {
   res.json({ logs: serverLogs.join('\n') });
 });
 
+// Get logs for a specific run
+app.get('/api/runs/:id/logs', (req, res) => {
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not logged in' });
+  }
+  
+  const { id } = req.params;
+  const logFile = require('path').join(scheduler.LOGS_DIR, `run_${id}.log`);
+  
+  require('fs').readFile(logFile, 'utf8', (err, data) => {
+    if (err) {
+      if (err.code === 'ENOENT') {
+        return res.json({ logs: 'No logs available for this run yet.' });
+      }
+      console.error('Error reading run log:', err);
+      return res.status(500).json({ error: 'Failed to read log file' });
+    }
+    res.json({ logs: data });
+  });
+});
+
 https.createServer(options, app).listen(3000, '0.0.0.0', () => {
   console.log('GBM Perceptor MVP server running on https://localhost:3000');
   console.log('Also accessible via https://<your-ip>:3000');

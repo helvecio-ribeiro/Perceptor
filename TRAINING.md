@@ -1,0 +1,861 @@
+# Perceptor Training Guide for AI Assistants
+
+This document provides comprehensive context for AI assistants (like Claude 4.5) to understand and modify the Perceptor codebase effectively. Use this as training material when starting work on this project.
+
+---
+
+## Project Overview
+
+**Perceptor** is a full-stack job scheduling and task execution system built with Node.js, Express, SQLite, and vanilla JavaScript. It manages workflows where:
+- Users create **Jobs** (containers for related tasks)
+- Jobs contain **Tasks** (individual units of work executed in sequence)
+- Tasks use **Engines** (Python, Bash, etc.) to execute commands
+- The system schedules **Runs** (job executions) and logs all output
+- Email notifications are sent to job owners when runs complete
+
+**Key Philosophy:** Simple, maintainable code without heavy frameworks. Vanilla JavaScript on frontend, synchronous SQLite operations, session-based auth.
+
+---
+
+## Architecture at a Glance
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                     Browser (SPA)                           │
+│  index.html + app.js + styles.css                          │
+│  Client-side routing, dynamic grids, modal dialogs         │
+└─────────────────────┬───────────────────────────────────────┘
+                      │ HTTP/JSON API
+┌─────────────────────▼───────────────────────────────────────┐
+│                   Express Server                            │
+│  server.js (main entry point)                              │
+│  ├─ routes/ (auth, jobs, tasks, runs, etc.)               │
+│  ├─ scheduler.js (background task processor)              │
+│  ├─ emailer.js (nodemailer integration)                   │
+│  └─ db.js (SQLite schema & migrations)                    │
+└─────────────────────┬───────────────────────────────────────┘
+                      │
+┌─────────────────────▼───────────────────────────────────────┐
+│                SQLite Database                              │
+│  perceptor.db (auto-created)                               │
+│  Tables: users, jobs, tasks, engines, runs, settings       │
+└─────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## File Structure & Responsibilities
+
+### Backend Core Files
+
+#### `server.js`
+- **Purpose:** Express app initialization, middleware setup, route mounting
+- **Key Components:**
+  - Session management with `express-session`
+  - Cookie parser for auth
+  - Static file serving from `/public`
+  - API route mounting under `/api/*`
+  - Scheduler integration (runs in same process)
+- **Modification Tips:**
+  - Add new route files here: `app.use('/api/newroute', require('./routes/newroute'))`
+  - Middleware changes affect all routes
+  - Port configuration: `const PORT = process.env.PORT || 3000`
+
+#### `db.js`
+- **Purpose:** Database schema definition, migrations, initialization
+- **Key Components:**
+  - Creates all tables with `CREATE TABLE IF NOT EXISTS`
+  - Foreign key constraints enabled
+  - Migration system using `user_version` pragma
+  - Auto-approves 'admin' user on first run
+- **Modification Tips:**
+  - Always add new columns with migrations (check `user_version`)
+  - Use `INTEGER` for Unix timestamps (seconds since epoch)
+  - Use `CHECK` constraints for enums
+  - Export `db` for use in routes: `module.exports = db;`
+
+#### `scheduler.js`
+- **Purpose:** Background task queue processor and job scheduler
+- **Key Components:**
+  - `taskQueue`: In-memory array of pending tasks (FIFO)
+  - `processScheduledRuns()`: Checks for jobs to start (every 10 seconds - reduced from 60s)
+  - `processTaskQueue()`: Executes tasks from queue (every 5 seconds)
+  - `recoverInterruptedRuns()`: Resumes crashed runs on server restart
+  - `executeTask()`: Spawns child processes using `engine.spawn` command
+  - `runLogStreams`: Map of active file streams for run logs
+  - `closeRunLogStream()`: Returns Promise with configurable delay (LOG_SYNC_DELAY)
+- **Important Patterns:**
+  - Tasks have `task_order` (0-based in DB) displayed as 1-based in logs: Task #1/2, Task #2/2
+  - Run status flow: `scheduled → started → running → finished/error/aborted`
+  - Log files: `logs/run_{id}.log` (one per run)
+  - Email notifications sent at completion (finished/error/aborted) after awaiting log flush
+  - `errorHandled` flag prevents duplicate email sends on concurrent error/close events
+- **Modification Tips:**
+  - Change polling intervals: Edit `setInterval()` values (processScheduledRuns: ~220, processTaskQueue: ~250)
+  - Add new task execution logic in `executeTask()`
+  - Always `await closeRunLogStream()` before sending emails (ensures logs are flushed)
+  - Use `notifyRunCompletion()` for email alerts
+  - Event handlers in executeTask (child.on) must be async to support await calls
+
+#### `emailer.js`
+- **Purpose:** Email notification system using nodemailer
+- **Key Components:**
+  - SMTP configuration from `.env` file
+  - `sendRunCompletionEmail()`: Main function for sending notifications
+  - HTML and plain text email templates
+  - Reads run logs from `logs/` directory with configurable delay
+  - Graceful error handling for SMTP connection failures
+- **Configuration:**
+  - Environment variables: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `BASE_URL`
+  - Default sender: `no-reply@gbm.com.mx`
+  - Development: Conditional maildev startup via `start.js` when `SMTP_HOST=localhost`
+  - Production: Uses external SMTP server (e.g., Gmail)
+  - Maildev web UI: http://localhost:1080 (development only)
+- **Modification Tips:**
+  - Update email templates in `htmlBody` and `textBody`
+  - Add new email types by creating similar functions
+  - View sent emails in development at http://localhost:1080
+  - Adjust LOG_SYNC_DELAY setting if emails have incomplete logs
+
+#### `start.js`
+- **Purpose:** Conditional startup script for development vs production
+- **Key Logic:**
+  - Reads `SMTP_HOST` from `.env` file
+  - If `SMTP_HOST=localhost`: Starts maildev SMTP server (port 1025) + web UI (port 1080)
+  - Otherwise: Production mode (no maildev, uses external SMTP)
+  - Spawns main server process regardless of mode
+- **Modification Tips:**
+  - Invoked via `npm start` (package.json)
+  - Add conditional services here (e.g., redis, workers)
+  - Uses `spawn()` with `inherit` to pass through stdout/stderr
+
+### Backend Routes (`routes/`)
+
+All route files follow this pattern:
+```javascript
+const express = require('express');
+const router = express.Router();
+const db = require('../db');
+
+function requireAuth(req, res, next) {
+  if (req.session.userId) next();
+  else res.status(401).json({ error: 'Not logged in' });
+}
+
+router.use(requireAuth); // Protect all routes
+
+router.get('/', (req, res) => { /* LIST */ });
+router.post('/', (req, res) => { /* CREATE */ });
+router.put('/:id', (req, res) => { /* UPDATE */ });
+router.delete('/:id', (req, res) => { /* DELETE */ });
+
+module.exports = router;
+```
+
+#### `routes/auth.js`
+- No `requireAuth` middleware (public endpoints)
+- `POST /signup`: Creates user (pending approval unless username is 'admin')
+- `POST /login`: Validates credentials, creates session
+- `POST /logout`: Destroys session
+- `GET /me`: Returns current user info
+- Uses Argon2 for password hashing
+
+#### `routes/jobs.js`
+- Jobs with nested tasks
+- `GET /`: Returns jobs with task count via LEFT JOIN
+- `GET /:id`: Returns job with all tasks (ordered by `task_order`)
+- `POST /`: Creates job (sets `owner` to current user)
+- `PUT /:id`: Updates job
+- `DELETE /:id`: Deletes job (cascades to tasks)
+
+#### `routes/tasks.js`
+- Task management within jobs
+- Always includes `engine_id` (foreign key to engines table)
+- Uses LEFT JOIN to get `engine_name` and `engine_spawn`
+
+#### `routes/runs.js`
+- Run history and management
+- `GET /`: Lists runs with job name and last executed task name
+- `GET /:id/logs`: Returns log file content for a run
+- `POST /`: Creates new run (status: 'scheduled')
+- `PUT /:id`: Updates run (sends email if status changes to 'aborted')
+- `DELETE /:id`: Deletes run
+
+#### `routes/engines.js`
+- Engine configuration (Python, Bash, etc.)
+- Important fields:
+  - `name`: Display name
+  - `spawn`: Command to execute (e.g., `python3`, `bash`, `/usr/bin/node`)
+  - `description`: Optional documentation
+
+#### `routes/settings.js`
+- Admin-only encrypted settings
+- Uses AES-256-GCM encryption
+- Key/value pairs stored in database
+
+#### `routes/users.js`
+- Admin-only user management
+- Approval workflow for new users
+- Password hashing with Argon2
+
+#### `routes/analytics.js`
+- Dashboard statistics
+- Real-time counts for users, jobs, tasks, runs
+
+### Frontend Files (`public/`)
+
+#### `index.html`
+- **Purpose:** Single-page app shell with all pages pre-rendered
+- **Structure:**
+  - Auth section: Login and signup forms
+  - Main app: Sidebar navigation + content area
+  - Pages: Dashboard, Users, Jobs, Engines, Settings, Runs, Tasks
+  - Modals: Pre-defined for all CRUD operations
+  - Job Editor: Full-page interface for editing jobs with nested tasks
+- **Key IDs:**
+  - Pages: `#{page-name}-page` (e.g., `#dashboard-page`)
+  - Modals: `#{entity}-modal` (e.g., `#job-modal`)
+  - Forms: `#{entity}-form` (e.g., `#job-form`)
+  - Buttons: `#btn-{action}-{entity}` (e.g., `#btn-save-job`)
+- **Modification Tips:**
+  - Add new pages: Create hidden `<div id="new-page" class="page">`
+  - Add modals: Follow existing modal structure with close button
+  - Use `data-*` attributes for dynamic behavior
+
+#### `app.js`
+- **Purpose:** Frontend application logic (SPA routing, API client, UI rendering)
+- **Key Functions:**
+
+**Routing:**
+```javascript
+showPage(pageName)  // Hides all pages, shows requested page
+showAuth()          // Shows login/signup forms
+showApp()          // Shows main application
+```
+
+**API Client:**
+```javascript
+get(url)           // GET request
+post(url, data)    // POST request
+put(url, data)     // PUT request  
+del(url)           // DELETE request
+// All handle 401 redirects to login
+```
+
+**UI Rendering:**
+```javascript
+createDataGrid(containerId, columns, rows, actions)  // Renders responsive table
+renderJobEditor(jobId)  // Renders job editor with nested tasks
+openModal(modalId, titleColor)  // Opens modal with colored header
+closeModal()  // Closes current modal
+```
+
+**Page Loaders:**
+- `loadDashboard()`: Fetches analytics and renders charts
+- `loadUsers()`: Admin user management grid
+- `loadJobs()`: Job list with edit/delete actions
+- `loadEngines()`: Engine configuration grid
+- `loadRuns()`: Run history with status pills and log viewer
+- `loadTasks()`: Task list (filtered by job if needed)
+
+**Modification Tips:**
+- Add new pages: Create `showNewPage()` function
+- Add new modals: Create `openNewModal()` and form handlers
+- Grid columns: Edit arrays in `createDataGrid()` calls
+- Status colors: Edit `statusColors` object
+- Auto-refresh: Add `setInterval()` like runs page (line ~424)
+
+#### `styles.css`
+- **Purpose:** Application styling
+- **Key Classes:**
+  - `.page`: Hidden by default, shown via JavaScript
+  - `.modal`: Overlay with centered content
+  - `.modal-header`: Colored header (blue/green/red)
+  - `.status-pill`: Colored badges for run/job status
+  - `.data-grid`: Responsive table with priority columns
+  - `.col-priority-1/2/3`: Responsive column hiding
+- **Modification Tips:**
+  - Add new status colors in `.status-pill.{status}` classes
+  - Adjust responsive breakpoints in `@media` queries
+  - Color scheme: Primary blue `#007bff`, success green `#28a745`, danger red `#dc3545`
+
+#### `grid-configs.json`
+- **Purpose:** Stores user column visibility preferences
+- **Structure:** `{ "tableName": ["col1", "col2", ...] }`
+- **Usage:** Loaded/saved via localStorage in `app.js`
+
+---
+
+## Database Schema Details
+
+### Core Tables
+
+#### `users`
+```sql
+id INTEGER PRIMARY KEY AUTOINCREMENT
+username TEXT UNIQUE          -- Login name
+password_hash TEXT            -- Argon2 hash
+email TEXT                    -- For notifications
+admin INTEGER DEFAULT 0       -- 0=regular, 1=admin
+approved INTEGER DEFAULT 0    -- 0=pending, 1=approved
+name TEXT                     -- Display name
+picture TEXT                  -- Profile picture path (unused)
+created_date INTEGER          -- Unix timestamp
+modified_date INTEGER         -- Unix timestamp
+modified_by INTEGER           -- FK to users.id
+```
+
+#### `jobs`
+```sql
+id INTEGER PRIMARY KEY AUTOINCREMENT
+user_id INTEGER               -- Creator (FK to users)
+name TEXT                     -- Job name
+description TEXT              -- Job description
+owner INTEGER                 -- Owner (FK to users)
+status TEXT DEFAULT 'enabled' -- 'enabled' or 'disabled'
+result TEXT                   -- Execution result (JSON)
+created_date INTEGER
+modified_date INTEGER
+modified_by INTEGER
+```
+**CHECK constraint:** `status IN ('enabled', 'disabled')`
+
+#### `tasks`
+```sql
+id INTEGER PRIMARY KEY AUTOINCREMENT
+job_id INTEGER                -- FK to jobs (CASCADE DELETE)
+name TEXT                     -- Task name
+description TEXT              -- Task description
+engine_id INTEGER             -- FK to engines
+parameters TEXT               -- JSON or space-separated args
+output_dir TEXT               -- Working directory for execution
+max_retries INTEGER DEFAULT 0 -- Retry count (not implemented)
+task_order INTEGER            -- Execution sequence (1, 2, 3...)
+```
+
+#### `engines`
+```sql
+id INTEGER PRIMARY KEY AUTOINCREMENT
+name TEXT                     -- Display name (e.g., "Python 3")
+description TEXT              -- Documentation
+spawn TEXT                    -- Command to execute (e.g., "python3")
+created_date INTEGER
+modified_date INTEGER
+modified_by INTEGER
+```
+
+#### `runs`
+```sql
+id INTEGER PRIMARY KEY AUTOINCREMENT
+job_id INTEGER                -- FK to jobs
+start_datetime INTEGER        -- Unix timestamp
+end_datetime INTEGER          -- Unix timestamp
+last_task_executed_id INTEGER -- FK to tasks (last completed)
+scheduled_time INTEGER        -- Unix timestamp for scheduling
+status TEXT DEFAULT 'scheduled' -- See status flow below
+result TEXT                   -- Error message or success info
+created_date INTEGER
+modified_date INTEGER
+modified_by INTEGER
+```
+**CHECK constraint:** `status IN ('scheduled', 'started', 'running', 'aborted', 'finished', 'error')`
+
+**Status Flow:**
+```
+scheduled → started → running → finished/error/aborted
+```
+- `scheduled`: Created, waiting for scheduled_time
+- `started`: Tasks enqueued, waiting for first task to execute
+- `running`: First task executing
+- `finished`: All tasks completed successfully
+- `error`: A task failed
+- `aborted`: Manually cancelled by user
+
+#### `settings`
+```sql
+id INTEGER PRIMARY KEY AUTOINCREMENT
+key TEXT UNIQUE               -- Setting name
+value TEXT                    -- AES-256-GCM encrypted value (or plain text for some)
+iv TEXT                       -- Initialization vector for encryption
+auth_tag TEXT                 -- Authentication tag for encryption
+created_date INTEGER
+modified_date INTEGER
+modified_by INTEGER
+```
+
+**Default Settings:**
+- `LOG_SYNC_DELAY`: 300 (plain text, milliseconds) - Delay before reading run logs for emails
+- Ensures log files are fully flushed to disk before email attachments are created
+- Configurable via Settings UI for slower filesystems or network storage
+
+### Foreign Key Relationships
+
+```
+users.id → jobs.user_id (creator)
+users.id → jobs.owner (owner)
+users.id → jobs.modified_by (audit)
+jobs.id → tasks.job_id (CASCADE DELETE)
+engines.id → tasks.engine_id
+jobs.id → runs.job_id
+tasks.id → runs.last_task_executed_id
+users.id → runs.modified_by
+```
+
+---
+
+## Key Conventions & Patterns
+
+### 1. Timestamps
+- Always use **Unix epoch seconds** (not milliseconds)
+- JavaScript: `Math.floor(Date.now() / 1000)`
+- SQLite: `strftime('%s', 'now')`
+- Display: Convert to `YYYY-MM-DD HH:MM:SS` in frontend
+
+### 2. Audit Trail
+Most tables have:
+```sql
+created_date INTEGER
+modified_date INTEGER
+modified_by INTEGER  -- FK to users.id
+```
+Update `modified_date` and `modified_by` on every change.
+
+### 3. Session-Based Auth
+```javascript
+// In routes:
+function requireAuth(req, res, next) {
+  if (req.session.userId) next();
+  else res.status(401).json({ error: 'Not logged in' });
+}
+
+// Access current user:
+const userId = req.session.userId;
+```
+
+### 4. Error Handling
+```javascript
+// Backend:
+try {
+  // database operation
+  res.json({ success: true });
+} catch (error) {
+  console.error('Error:', error);
+  res.status(500).json({ error: error.message });
+}
+
+// Frontend:
+async function doSomething() {
+  try {
+    const data = await get('/api/endpoint');
+    // handle success
+  } catch (error) {
+    alert('Error: ' + error.message);
+  }
+}
+```
+
+### 5. Modal Workflow
+```javascript
+// Open modal with color-coded header:
+openModal('job-modal', 'blue');  // Create
+openModal('job-modal', 'green'); // Edit
+openModal('job-modal', 'red');   // Delete/Abort
+
+// Close modal:
+closeModal();
+```
+
+### 6. Grid Actions
+```javascript
+const actions = [
+  { label: 'Edit', color: 'green', handler: editJob },
+  { label: 'Delete', color: 'red', handler: deleteJob }
+];
+createDataGrid('jobs-grid', columns, rows, actions);
+```
+
+### 7. Task Execution
+```javascript
+// Tasks are executed via child_process.spawn():
+const child = spawn(engine.spawn, args, {
+  cwd: task.output_dir || process.cwd(),
+  env: process.env
+});
+```
+- stdout/stderr captured in real-time
+- Logged to console and file (`logs/run_{id}.log`)
+- Exit code 0 = success, non-zero = error
+
+---
+
+## Common Modification Scenarios
+
+### Adding a New Database Column
+
+1. **Edit `db.js`:**
+```javascript
+// Add migration
+const currentVersion = db.pragma('user_version', { simple: true });
+if (currentVersion < 6) {
+  db.exec('ALTER TABLE jobs ADD COLUMN priority INTEGER DEFAULT 0');
+  db.pragma('user_version = 6');
+}
+```
+
+2. **Update routes:**
+```javascript
+// In routes/jobs.js POST/PUT:
+const { name, description, priority } = req.body;
+db.prepare('INSERT INTO jobs (..., priority) VALUES (?, ...)').run(..., priority);
+```
+
+3. **Update frontend:**
+```javascript
+// In app.js loadJobs():
+const columns = ['id', 'name', 'description', 'priority', 'status'];
+```
+
+### Adding a New Page
+
+1. **Add HTML in `index.html`:**
+```html
+<div id="reports-page" class="page" style="display: none;">
+  <h2>Reports</h2>
+  <div id="reports-grid"></div>
+</div>
+```
+
+2. **Add sidebar link:**
+```html
+<a href="#reports" onclick="showReports()">Reports</a>
+```
+
+3. **Add loader in `app.js`:**
+```javascript
+function showReports() {
+  showPage('reports-page');
+  loadReports();
+}
+
+async function loadReports() {
+  const reports = await get('/api/reports');
+  createDataGrid('reports-grid', columns, reports, actions);
+}
+```
+
+4. **Add backend route:**
+```javascript
+// routes/reports.js
+router.get('/', (req, res) => {
+  const reports = db.prepare('SELECT * FROM reports').all();
+  res.json(reports);
+});
+```
+
+5. **Mount route in `server.js`:**
+```javascript
+app.use('/api/reports', require('./routes/reports'));
+```
+
+### Adding a New Status to Runs
+
+1. **Update CHECK constraint in `db.js`:**
+```sql
+status TEXT DEFAULT 'scheduled' 
+  CHECK(status IN ('scheduled', 'started', 'running', 'aborted', 'finished', 'error', 'paused'))
+```
+
+2. **Add color in `app.js`:**
+```javascript
+const statusColors = {
+  // ... existing colors
+  paused: '#6c757d'
+};
+```
+
+3. **Add CSS in `styles.css`:**
+```css
+.status-pill.run-paused {
+  background-color: #6c757d;
+  color: white;
+}
+```
+
+4. **Add logic in `scheduler.js`:**
+```javascript
+if (run.status === 'paused') {
+  console.log(`[Runner] Run #${task.runId} is paused. Skipping task.`);
+  return;
+}
+```
+
+### Adding Email Notifications for New Events
+
+1. **Create email function in `emailer.js`:**
+```javascript
+async function sendJobCreatedEmail(jobId, jobName, ownerEmail) {
+  // Similar to sendRunCompletionEmail()
+}
+
+module.exports = {
+  sendRunCompletionEmail,
+  sendJobCreatedEmail
+};
+```
+
+2. **Call in appropriate route:**
+```javascript
+// In routes/jobs.js POST:
+const { sendJobCreatedEmail } = require('../emailer');
+
+router.post('/', async (req, res) => {
+  // ... create job
+  const owner = db.prepare('SELECT email FROM users WHERE id = ?').get(ownerId);
+  sendJobCreatedEmail(jobId, name, owner.email).catch(console.error);
+  res.json({ success: true });
+});
+```
+
+---
+
+## Testing & Debugging
+
+### Manual Testing Workflow
+
+1. **Start server:** `npm start`
+2. **Open browser:** http://localhost:3000
+3. **Create admin:** Sign up with username "admin"
+4. **Create engine:** Add "Python 3" with spawn command `python3`
+5. **Create job:** Add job with multiple tasks
+6. **Schedule run:** Set scheduled time to near future
+7. **Monitor:** Watch server logs and check runs page
+8. **Verify logs:** Open run log viewer modal
+9. **Check email:** If SMTP configured, verify email received
+
+### Common Debugging Points
+
+**Database queries:**
+```bash
+sqlite3 perceptor.db
+.mode column
+.headers on
+SELECT * FROM runs WHERE status = 'error';
+.quit
+```
+
+**Server logs:**
+- `[Recovery]` - Crash recovery on startup
+- `[Scheduler]` - Job scheduling (10s interval)
+- `[Runner]` - Task execution (5s interval)
+- `[Email]` - Email sending status
+
+**Frontend console:**
+```javascript
+// In browser console:
+localStorage.getItem('gridConfigs')  // Check saved column configs
+sessionStorage  // Check session data
+```
+
+**Check process:**
+```bash
+ps aux | grep "node.*server.js"
+lsof -ti:3000  # Check what's using port 3000
+```
+
+### Common Issues
+
+**Port in use:**
+```bash
+lsof -ti:3000 | xargs kill -9
+npm start
+```
+
+**Database locked:**
+- Ensure only one server instance is running
+- Check for hanging SQLite connections
+- Restart server: Ctrl+C, then `npm start`
+
+**Tasks not executing:**
+- Check run status (should be 'running')
+- Verify engine `spawn` command is correct
+- Check task `engine_id` is not null
+- Look for errors in server logs
+
+**Email not sending:**
+- In development: Check http://localhost:1080 for sent emails
+- Verify maildev is running (started automatically with `npm start`)
+- In production: Verify `.env` file exists with correct SMTP settings
+- Check server logs for `[Email]` errors
+- SMTP connection failures are logged but don't stop run completion
+
+---
+
+## VS Code Integration Tips
+
+### Recommended Extensions
+- **SQLite Viewer:** View database contents directly in VS Code
+- **REST Client:** Test API endpoints without leaving editor
+- **ESLint:** Code quality for JavaScript
+- **Prettier:** Code formatting
+
+### Workspace Settings (`.vscode/settings.json`)
+```json
+{
+  "files.exclude": {
+    "node_modules": true,
+    "perceptor.db": false,
+    "logs": false
+  },
+  "search.exclude": {
+    "node_modules": true,
+    "logs": true
+  }
+}
+```
+
+### Useful VS Code Features
+
+**Multi-cursor editing:**
+- Select word → Cmd+D (Mac) / Ctrl+D (Win) to select next occurrence
+- Useful for batch renaming across files
+
+**Search across files:**
+- Cmd+Shift+F (Mac) / Ctrl+Shift+F (Win)
+- Use regex: `status = ['"].*['"]` to find all status assignments
+
+**Go to definition:**
+- Cmd+Click (Mac) / Ctrl+Click (Win) on function name
+- Navigate between frontend and backend easily
+
+**Integrated terminal:**
+- Run `npm start` directly in VS Code
+- Multiple terminals for server + manual testing
+
+---
+
+## AI Assistant Guidelines
+
+When working with this codebase:
+
+### ✅ DO:
+- Read existing patterns before implementing new features
+- Update both frontend and backend when adding features
+- Test database changes with migrations (don't break existing data)
+- Follow naming conventions (camelCase for JS, snake_case for SQL)
+- Add audit trail fields (created_date, modified_date, modified_by)
+- Log errors with context: `console.error('[Module] Error:', error)`
+- Use transactions for multi-step database operations
+- Close file streams and clean up resources
+- Send email notifications for important events
+- Update README.md when adding major features
+
+### ❌ DON'T:
+- Use frameworks (React, Vue, etc.) - keep it vanilla JS
+- Use async database operations (better-sqlite3 is synchronous)
+- Store passwords in plain text
+- Skip CHECK constraints on enum fields
+- Forget to call `requireAuth()` middleware on protected routes
+- Leave TODO comments without implementing or filing an issue
+- Break existing API contracts (versioning not implemented)
+- Use milliseconds for timestamps (always seconds)
+
+### 🔍 When Unsure:
+- Search for similar implementations in the codebase
+- Check how other routes/pages handle similar patterns
+- Look at existing migrations in `db.js`
+- Review error handling in `scheduler.js`
+- Examine modal patterns in `index.html`
+
+---
+
+## Quick Reference Commands
+
+```bash
+# Start server (includes scheduler + SMTP server)
+npm start
+
+# Database management
+sqlite3 perceptor.db
+.schema users
+SELECT * FROM runs WHERE status = 'error';
+.quit
+
+# Reset database (DESTRUCTIVE)
+rm perceptor.db logs/*.log
+npm start
+
+# Check running processes
+ps aux | grep node
+lsof -ti:3000
+
+# Git workflow
+git checkout -b feature/new-feature
+git add .
+git commit -m "Add new feature"
+git push origin feature/new-feature
+
+# Email testing (built-in)
+npm start  # Automatically starts maildev SMTP server
+# View sent emails at http://localhost:1080
+# SMTP runs on localhost:1025 (configured by default)
+```
+
+---
+
+## Recent Improvements & Bug Fixes
+
+### Performance Optimizations
+- **Scheduler Polling**: Reduced from 60s to 10s for faster job pickup
+- **Task Queue**: 5-second processing interval for responsive execution
+
+### Email System Enhancements
+- **Development Mode**: Automatic maildev startup when `SMTP_HOST=localhost`
+- **Production Mode**: External SMTP configuration via `.env` file
+- **Log Synchronization**: Configurable `LOG_SYNC_DELAY` setting (default 300ms)
+- **Duplicate Prevention**: Added `errorHandled` flag to prevent race conditions
+- **Async Event Handlers**: Made `child.on()` callbacks async for proper await support
+
+### Bug Fixes
+- **Args Hoisting**: Fixed `ReferenceError` by moving `args` declaration before usage in `executeTask()`
+- **Recovery Logic**: Added check to mark runs with 0 tasks as finished during recovery
+- **Task Numbering**: Fixed off-by-one display (now shows Task #1/2 instead of Task #0/2)
+- **Missing Log Content**: Added Promise-based stream closing with configurable delay
+- **401 Redirects**: All API functions now automatically redirect to login on unauthorized
+
+### Configuration Improvements
+- **LOG_SYNC_DELAY**: Now a database setting (configurable via Settings UI)
+- **Conditional Startup**: `start.js` conditionally starts maildev based on SMTP_HOST
+- **Environment Security**: `.env` file gitignored to prevent credential leaks
+
+---
+
+## Next Steps for Your AI Assistant
+
+After providing this document to your AI assistant (Claude 4.5):
+
+1. **Ask it to summarize the architecture** in its own words
+2. **Request it to identify key files** for specific tasks
+3. **Have it explain the data flow** for a run execution
+4. **Test with small modifications** (add a column, change a color)
+5. **Graduate to larger features** (new entity type, new page)
+
+Example prompt:
+```
+I'm working on the Perceptor project. I've shared TRAINING.md with you.
+Please summarize the architecture and tell me which files I'd need to
+modify to add a "priority" field to jobs that affects scheduling order.
+```
+
+---
+
+## Support & Resources
+
+- **README.md:** Installation and quick start
+- **JOB_EDITOR_GUIDE.md:** Detailed job editor documentation
+- **Database schema:** Run `.schema` in sqlite3 CLI
+- **API testing:** Use browser DevTools Network tab or REST Client extension
+- **Code search:** Use VS Code's "Find in Files" (Cmd+Shift+F)
+
+---
+
+*This training document is maintained alongside the codebase. Update it when making significant architectural changes.*

@@ -172,6 +172,21 @@ try {
   db.exec(`ALTER TABLE runs ADD COLUMN last_task_executed_id INTEGER;`);
 } catch (e) {}
 
+// Add spawn column to engines if missing
+try {
+  db.exec(`ALTER TABLE engines ADD COLUMN spawn TEXT;`);
+} catch (e) {}
+
+// Add engine_id column to tasks if missing
+try {
+  db.exec(`ALTER TABLE tasks ADD COLUMN engine_id INTEGER;`);
+} catch (e) {}
+
 db.exec(`UPDATE users SET approved = 1 WHERE username = 'admin';`);
+
+// Add default LOG_SYNC_DELAY setting if missing
+try {
+  db.exec(`INSERT OR IGNORE INTO settings (key, value) VALUES ('LOG_SYNC_DELAY', '300');`);
+} catch (e) {}
 
 module.exports = db;

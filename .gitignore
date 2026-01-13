@@ -4,3 +4,5 @@ perceptor.db
 .DS_Store
 server.key
 server.cert
+.env
+logs/

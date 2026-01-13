@@ -4,6 +4,10 @@ async function post(url, data) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data)
   });
+  if (res.status === 401) {
+    showAuth();
+    throw new Error('Unauthorized - please log in');
+  }
   return res.json();
 }
 
@@ -13,6 +17,10 @@ async function put(url, data) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data)
   });
+  if (res.status === 401) {
+    showAuth();
+    throw new Error('Unauthorized - please log in');
+  }
   return res.json();
 }
 
@@ -20,11 +28,19 @@ async function del(url) {
   const res = await fetch(url, {
     method: 'DELETE'
   });
+  if (res.status === 401) {
+    showAuth();
+    throw new Error('Unauthorized - please log in');
+  }
   return res.json();
 }
 
 async function get(url) {
   const res = await fetch(url);
+  if (res.status === 401) {
+    showAuth();
+    throw new Error('Unauthorized - please log in');
+  }
   return res.json();
 }
 
@@ -97,6 +113,12 @@ function showPage(pageId) {
   if (pageId !== 'dashboard' && dashboardInterval) {
     clearInterval(dashboardInterval);
     dashboardInterval = null;
+  }
+  
+  // Clear runs interval when navigating away
+  if (pageId !== 'runs-page' && window.runsInterval) {
+    clearInterval(window.runsInterval);
+    window.runsInterval = null;
   }
 }
 
@@ -408,6 +430,16 @@ function showJobs() {
 function showRuns() {
   showPage('runs-page');
   loadRuns();
+  
+  // Clear any existing runs interval
+  if (window.runsInterval) {
+    clearInterval(window.runsInterval);
+  }
+  
+  // Set up auto-refresh every minute
+  window.runsInterval = setInterval(() => {
+    loadRuns();
+  }, 60000); // 60000ms = 1 minute
 }
 
 function showUsers() {
@@ -434,13 +466,62 @@ async function loadLogs() {
   try {
     const response = await get('/api/logs');
     const logsTerminal = document.getElementById('logs-terminal');
+    logsTerminal.setAttribute('data-original-logs', response.logs || '');
     logsTerminal.textContent = response.logs || 'No logs available';
     // Auto-scroll to bottom
     logsTerminal.scrollTop = logsTerminal.scrollHeight;
+    
+    // Trigger search highlight if there's a search term
+    const searchInput = document.getElementById('logs-search');
+    if (searchInput && searchInput.value) {
+      highlightLogsSearch();
+    }
   } catch (error) {
     console.error('Error loading logs:', error);
     document.getElementById('logs-terminal').textContent = 'Error loading logs: ' + error.message;
   }
+}
+
+function highlightLogsSearch() {
+  const searchInput = document.getElementById('logs-search');
+  const logsTerminal = document.getElementById('logs-terminal');
+  const searchTerm = searchInput.value.trim();
+  
+  // Get original logs from data attribute or current text
+  let originalLogs = logsTerminal.getAttribute('data-original-logs') || logsTerminal.textContent;
+  
+  if (!searchTerm) {
+    // No search term, show original logs
+    logsTerminal.innerHTML = '';
+    logsTerminal.textContent = originalLogs;
+    return;
+  }
+  
+  // Escape HTML special characters
+  const escapeHtml = (text) => {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+  };
+  
+  // Escape regex special characters
+  const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  
+  // Create regex for case-insensitive search
+  const regex = new RegExp(escapeRegex(searchTerm), 'gi');
+  
+  // Split into lines and highlight matches
+  const lines = originalLogs.split('\n');
+  const highlightedLines = lines.map(line => {
+    if (!line) return '';
+    
+    const escapedLine = escapeHtml(line);
+    return escapedLine.replace(regex, (match) => {
+      return `<span style="background: #007bff; color: white; font-weight: bold;">${match}</span>`;
+    });
+  });
+  
+  logsTerminal.innerHTML = highlightedLines.join('\n');
 }
 
 function refreshLogs() {
@@ -653,26 +734,46 @@ function renderEditorTasks() {
       (value) => currentJob.tasks[index].description = value, true);
     body.appendChild(descWrapper);
 
-    // Agent
-    const agentWrapper = document.createElement("div");
-    const agentLabel = document.createElement("label");
-    agentLabel.textContent = "Agent";
-    agentWrapper.appendChild(agentLabel);
+    // Engine
+    const engineWrapper = document.createElement("div");
+    const engineLabel = document.createElement("label");
+    engineLabel.textContent = "Engine";
+    engineWrapper.appendChild(engineLabel);
 
-    const agentSelect = document.createElement("select");
-    ["", "puppetter", "node", "python", "cmd"].forEach(optVal => {
-      const opt = document.createElement("option");
-      opt.value = optVal;
-      opt.textContent = optVal || "-- select --";
-      if (optVal === (task.agent || "")) opt.selected = true;
-      agentSelect.appendChild(opt);
-    });
-    agentSelect.addEventListener("change", () => {
-      currentJob.tasks[index].agent = agentSelect.value;
+    const engineSelect = document.createElement("select");
+    
+    // Load engines from database
+    const loadEngineOptions = async () => {
+      try {
+        const engines = await get('/api/engines');
+        
+        // Add default empty option
+        const emptyOpt = document.createElement("option");
+        emptyOpt.value = "";
+        emptyOpt.textContent = "-- select engine --";
+        engineSelect.appendChild(emptyOpt);
+        
+        // Add engine options
+        engines.forEach(engine => {
+          const opt = document.createElement("option");
+          opt.value = engine.id;
+          opt.textContent = engine.name;
+          if (engine.id == (task.engine_id || "")) opt.selected = true;
+          engineSelect.appendChild(opt);
+        });
+      } catch (error) {
+        console.error('Failed to load engines:', error);
+      }
+    };
+    
+    loadEngineOptions();
+    
+    engineSelect.addEventListener("change", () => {
+      currentJob.tasks[index].engine_id = engineSelect.value ? parseInt(engineSelect.value) : null;
       updateParamsPlaceholder();
     });
-    agentWrapper.appendChild(agentSelect);
-    body.appendChild(agentWrapper);
+    engineWrapper.appendChild(engineSelect);
+    body.appendChild(engineWrapper);
 
     // Parameters
     const paramsWrapper = document.createElement("div");
@@ -685,18 +786,8 @@ function renderEditorTasks() {
     paramsTextarea.value = task.parameters || "";
 
     const updateParamsPlaceholder = () => {
-      const agent = currentJob.tasks[index].agent;
-      if (agent === "puppetter") {
-        paramsTextarea.placeholder = "e.g., BotLupita1.json or BotLupita1.json|output_dir";
-      } else if (agent === "python") {
-        paramsTextarea.placeholder = "e.g., add(2, 2) or echo('Hello')";
-      } else if (agent === "node") {
-        paramsTextarea.placeholder = "e.g., test_script.js arg1 arg2";
-      } else if (agent === "cmd") {
-        paramsTextarea.placeholder = "e.g., ls -la or echo 'Hello'";
-      } else {
-        paramsTextarea.placeholder = "Task parameters";
-      }
+      // Placeholder can be updated based on engine if needed
+      paramsTextarea.placeholder = "Enter command parameters or arguments";
     };
     updateParamsPlaceholder();
 
@@ -783,7 +874,7 @@ function addTaskToEditor() {
   currentJob.tasks.push({
     name: "New Task " + (currentJob.tasks.length + 1),
     description: "",
-    agent: "",
+    engine_id: null,
     parameters: "",
     output_dir: "",
     max_retries: 0
@@ -832,8 +923,8 @@ function validateJobEditor() {
       if (!task.name || task.name.trim() === "") {
         errors.push(`Task ${idx + 1}: name is required`);
       }
-      if (!task.agent || task.agent === "") {
-        errors.push(`Task ${idx + 1}: agent must be selected`);
+      if (!task.engine_id) {
+        errors.push(`Task ${idx + 1}: engine must be selected`);
       }
       if (!task.parameters || task.parameters.trim() === "") {
         errors.push(`Task ${idx + 1}: parameters are required`);
@@ -1111,14 +1202,84 @@ async function loadRuns() {
   }
 }
 
+let currentRunId = null;
+
 function viewRunResult(row) {
-  if (!row.result) {
+  currentRunId = row.id;
+  document.getElementById('run-logs-id').textContent = row.id;
+  document.getElementById('run-logs-job').textContent = row.job_name || 'Unknown';
+  
+  const modal = document.getElementById('run-logs-modal');
+  modal.style.display = 'flex';
+  
+  loadRunLogs(row.id);
+}
+
+async function loadRunLogs(runId) {
+  try {
+    const response = await get(`/api/runs/${runId}/logs`);
+    const logsTerminal = document.getElementById('run-logs-terminal');
+    logsTerminal.setAttribute('data-original-logs', response.logs || '');
+    logsTerminal.textContent = response.logs || 'No logs available for this run yet.';
+    logsTerminal.scrollTop = logsTerminal.scrollHeight;
+    
+    // Trigger search highlight if there's a search term
+    const searchInput = document.getElementById('run-logs-search');
+    if (searchInput && searchInput.value) {
+      highlightRunLogsSearch();
+    }
+  } catch (error) {
+    console.error('Error loading run logs:', error);
+    document.getElementById('run-logs-terminal').textContent = 'Error loading logs: ' + error.message;
+  }
+}
+
+function refreshRunLogs() {
+  if (currentRunId) {
+    loadRunLogs(currentRunId);
+  }
+}
+
+function highlightRunLogsSearch() {
+  const searchInput = document.getElementById('run-logs-search');
+  const logsTerminal = document.getElementById('run-logs-terminal');
+  const searchTerm = searchInput.value.trim();
+  
+  // Get original logs from data attribute or current text
+  let originalLogs = logsTerminal.getAttribute('data-original-logs') || logsTerminal.textContent;
+  
+  if (!searchTerm) {
+    // No search term, show original logs
+    logsTerminal.innerHTML = '';
+    logsTerminal.textContent = originalLogs;
     return;
   }
   
-  const modal = document.getElementById('result-modal');
-  document.getElementById('result-content').textContent = JSON.stringify(JSON.parse(row.result), null, 2);
-  modal.style.display = 'flex';
+  // Escape HTML special characters
+  const escapeHtml = (text) => {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+  };
+  
+  // Escape regex special characters
+  const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  
+  // Create regex for case-insensitive search
+  const regex = new RegExp(escapeRegex(searchTerm), 'gi');
+  
+  // Split into lines and highlight matches
+  const lines = originalLogs.split('\n');
+  const highlightedLines = lines.map(line => {
+    if (!line) return '';
+    
+    const escapedLine = escapeHtml(line);
+    return escapedLine.replace(regex, (match) => {
+      return `<span style="background: #007bff; color: white; font-weight: bold;">${match}</span>`;
+    });
+  });
+  
+  logsTerminal.innerHTML = highlightedLines.join('\n');
 }
 
 let runToAbort = null;
@@ -1244,6 +1405,7 @@ function addEngine() {
   document.getElementById('edit-engine-id').value = '';
   document.getElementById('edit-engine-name').value = '';
   document.getElementById('edit-engine-description').value = '';
+  document.getElementById('edit-engine-spawn').value = '';
   document.getElementById('engine-audit-fields').style.display = 'none';
   modal.style.display = 'flex';
 }
@@ -1257,6 +1419,7 @@ async function editEngine(row) {
   document.getElementById('edit-engine-id').value = row.id;
   document.getElementById('edit-engine-name').value = row.name;
   document.getElementById('edit-engine-description').value = row.description || '';
+  document.getElementById('edit-engine-spawn').value = row.spawn || '';
   
   // Show and populate audit fields
   document.getElementById('engine-audit-fields').style.display = 'block';
@@ -1279,12 +1442,13 @@ async function saveEngine() {
   const id = document.getElementById('edit-engine-id').value;
   const name = document.getElementById('edit-engine-name').value;
   const description = document.getElementById('edit-engine-description').value;
+  const spawn = document.getElementById('edit-engine-spawn').value;
 
   let result;
   if (id) {
-    result = await put('/api/engines/' + id, { name, description });
+    result = await put('/api/engines/' + id, { name, description, spawn });
   } else {
-    result = await post('/api/engines', { name, description });
+    result = await post('/api/engines', { name, description, spawn });
   }
 
   if (result.success || result.id) {
@@ -1521,9 +1685,9 @@ function createDataGrid(container, data, onEdit, onDelete, visibleColumns) {
       
       if (typeof value === 'boolean' || (['admin', 'approved'].includes(key.toLowerCase()) && typeof value === 'number')) {
         value = value ? 'Yes' : 'No';
-      } else if (typeof value === 'number' && ['created_date', 'modified_date', 'start_datetime', 'end_datetime'].includes(key.toLowerCase())) {
+      } else if (['created_date', 'modified_date', 'start_datetime', 'end_datetime'].includes(key.toLowerCase())) {
         // Format epoch timestamp as yyyy-mm-dd hh:mm:ss
-        if (value === 0 || !value) {
+        if (!value || value === 0 || value === null) {
           value = '...';
         } else {
           const date = new Date(value * 1000);
