@@ -349,23 +349,51 @@ users (1) ──< (N) users [modified_by] # Self-referencing audit trail
 
 Engines define how tasks are executed. Create engines via the **Engines** page in Perceptor.
 
-### Common Engines
+### Simple Engines (Direct Execution)
 
-| Engine | Spawn Command | Use Case |
-|--------|---------------|----------|
-| **Python** | `python3` or `python` | Python scripts, data processing |
-| **Bash** | `bash` | Shell scripts, system commands |
-| **Node.js** | `node` | JavaScript execution |
-| **Puppeteer** | `node` | Browser automation (see below) |
+These engines execute files directly without special handling:
 
-### Puppeteer Engine Setup
+| Engine | Spawn Command | Task Parameters Example | Use Case |
+|--------|---------------|------------------------|----------|
+| **Python** | `python3` | `script.py arg1 arg2` | Python scripts, data processing |
+| **Node.js** | `node` | `app.js --port 3000` | JavaScript execution |
 
-The Puppeteer engine allows you to replay Chrome DevTools Recorder flows with video capture.
+**How it works:**
+- Perceptor calls: `spawn("python3", ["script.py", "arg1", "arg2"])`
+- User only needs to know: Put the script path and arguments in the task parameters
 
+### Complex Engines (Wrapper-Based)
+
+These engines require wrapper scripts to handle shell syntax, quoting, or special features:
+
+#### Bash Engine (Shell Commands)
+
+**Setup:**
+1. Wrapper already exists: `scripts/bash-wrapper.sh`
+2. Create engine in UI:
+   - **Name**: `Bash`
+   - **Spawn**: `scripts/bash-wrapper.sh`
+   - **Description**: Execute shell commands with full bash syntax support
+
+**Usage:**
+- **Task Parameters**: Just write the command as you would in terminal
+- **Examples**:
+  - `ls -la | grep log`
+  - `rm ~/Downloads/*.pdf`
+  - `echo "Hello" && date`
+  - `find . -name "*.txt" | wc -l`
+
+**Why use wrapper?**
+- Direct spawn can't handle pipes (`|`), redirects (`>`), or glob patterns (`*`)
+- Wrapper abstracts this complexity - users write normal bash commands
+
+#### Puppeteer Engine (Browser Automation)
+
+**Setup:**
 1. **Install Puppeteer dependencies:**
    ```bash
    cd scripts/
-   npm install
+   npm install --legacy-peer-deps
    ```
 
 2. **Install FFmpeg** (required for video recording):

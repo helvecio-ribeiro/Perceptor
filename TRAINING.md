@@ -402,6 +402,31 @@ modified_date INTEGER
 modified_by INTEGER
 ```
 
+**Engine Configuration Guidelines:**
+
+1. **Simple Engines** (Direct execution):
+   - Spawn: Executable name (e.g., `python3`, `node`)
+   - Task Parameters: Script path and arguments (e.g., `script.py arg1 arg2`)
+   - Example: Python, Node.js, compiled binaries
+
+2. **Complex Engines** (Require wrappers):
+   - **Problem**: Shell commands with pipes/redirects can't be passed directly to spawn()
+   - **Solution**: Use wrapper scripts that abstract the complexity
+   - **Bash Commands**:
+     - Engine spawn: `scripts/bash-wrapper.sh`
+     - Task parameters: Just the command string (e.g., `ls -la | grep log`)
+     - Wrapper handles: `-c` flag, quoting, and shell syntax
+   - **Puppeteer**:
+     - Engine spawn: `scripts/puppeteer-wrapper.sh`
+     - Task parameters: JSON file path (e.g., `wikipedia-claude.json`)
+     - Wrapper handles: Node execution, path resolution, video recording
+
+**Why Wrappers?**
+- `spawn(command, args)` doesn't support shell syntax (pipes, redirects, etc.)
+- Users shouldn't need to understand spawn() limitations
+- Wrappers provide a clean interface: one parameter = one command/file
+
+
 #### `runs`
 ```sql
 id INTEGER PRIMARY KEY AUTOINCREMENT

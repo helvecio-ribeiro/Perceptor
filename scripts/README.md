@@ -1,6 +1,45 @@
-# Puppeteer Engine Setup
+# Perceptor Engine Scripts
 
-This directory contains the Puppeteer engine runner for Perceptor, which allows you to execute Chrome DevTools Recorder JSON files with video capture.
+This directory contains wrapper scripts and execution engines for Perceptor.
+
+## Available Wrappers
+
+### 1. Bash Wrapper (`bash-wrapper.sh`)
+
+**Purpose:** Execute shell commands with full bash syntax support (pipes, redirects, globs).
+
+**Engine Setup in Perceptor:**
+- **Name:** `Bash`
+- **Spawn:** `scripts/bash-wrapper.sh`
+- **Description:** Shell command execution with pipes, redirects, and full bash syntax
+
+**Task Parameters:** Just the command string (single argument)
+
+**Examples:**
+```bash
+# List files
+ls -la | grep log
+
+# Remove files with globs
+rm ~/Downloads/*.pdf
+
+# Chained commands
+echo "Starting..." && date && echo "Done"
+
+# Complex pipes
+ps aux | grep node | awk '{print $2}'
+```
+
+**Why use wrapper?**
+- Direct `spawn()` cannot handle pipes (`|`), redirects (`>`), or globs (`*`)
+- Wrapper abstracts the `-c` flag and quoting complexity
+- Users just write normal bash commands
+
+---
+
+### 2. Puppeteer Wrapper (`puppeteer-wrapper.sh`)
+
+**Purpose:** Execute Chrome DevTools Recorder flows with video capture.
 
 ## Installation
 

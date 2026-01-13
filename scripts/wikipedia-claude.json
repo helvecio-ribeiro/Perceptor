@@ -12,17 +12,6 @@
         },
         {
             "type": "navigate",
-            "url": "https://edition.cnn.com/",
-            "assertedEvents": [
-                {
-                    "type": "navigation",
-                    "url": "https://edition.cnn.com/",
-                    "title": "Breaking News, Latest News and Videos | CNN"
-                }
-            ]
-        },
-        {
-            "type": "navigate",
             "url": "https://www.wikipedia.org/",
             "assertedEvents": [
                 {
@@ -279,6 +268,7 @@
         },
         {
             "type": "waitForElement",
+            "timeout": 10000,
             "target": "main",
             "selectors": [
                 [
@@ -298,23 +288,12 @@
                     "aria/Download",
                     "aria/[role=\"generic\"]"
                 ],
-                [
-                    "span.oo-ui-labelElement-label"
-                ],
-                [
-                    "xpath///*[@id=\"mw-content-text\"]/form/div/span/span/button/span[2]"
-                ],
-                [
-                    "pierce/span.oo-ui-labelElement-label"
-                ]
+                "span.oo-ui-labelElement-label",
+                "xpath///*[@id=\"mw-content-text\"]/form/div/span/span/button/span[2]",
+                "pierce/span.oo-ui-labelElement-label"
             ],
-            "offsetY": 17.609375,
             "offsetX": 58.984375,
-            "assertedEvents": [
-                {
-                    "type": "navigation"
-                }
-            ]
+            "offsetY": 17.609375
         }
     ]
 }

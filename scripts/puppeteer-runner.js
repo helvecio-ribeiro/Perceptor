@@ -1,4 +1,5 @@
 import fs from 'fs';
+import path from 'path';
 import puppeteer from 'puppeteer';
 import { PuppeteerRunnerExtension } from '@puppeteer/replay';
 import { PuppeteerScreenRecorder } from 'puppeteer-screen-recorder';
@@ -22,14 +23,40 @@ if (args.length === 0) {
   console.error('   Example: node puppeteer-runner.js ./scripts/wikipedia-flow.json');
   process.exit(1);
 }
-const jsonPath = args[0];
+
+// Resolve the JSON file path
+let jsonPath = args[0];
+
+// Try multiple path resolutions:
+// 1. As provided (absolute or relative to cwd)
+// 2. Relative to scripts/ directory
+// 3. With scripts/ prefix added
+const possiblePaths = [
+  jsonPath,
+  path.join('scripts', jsonPath),
+  path.resolve(process.cwd(), jsonPath),
+  path.resolve(process.cwd(), 'scripts', jsonPath)
+];
+
+let resolvedPath = null;
+for (const testPath of possiblePaths) {
+  if (fs.existsSync(testPath)) {
+    resolvedPath = testPath;
+    break;
+  }
+}
+
+if (!resolvedPath) {
+  console.error(`❌ File not found: ${jsonPath}`);
+  console.error(`   Tried paths:`);
+  possiblePaths.forEach(p => console.error(`   - ${p}`));
+  process.exit(1);
+}
+
+jsonPath = resolvedPath;
 
 async function run() {
-  // Load and validate flow file
-  if (!fs.existsSync(jsonPath)) {
-    console.error(`❌ File not found: ${jsonPath}`);
-    process.exit(1);
-  }
+  // Load and validate flow file (path already validated above)
 
   console.log(`📂 Loading flow from: ${jsonPath}`);
   const raw = fs.readFileSync(jsonPath, 'utf8');
@@ -68,7 +95,7 @@ async function run() {
   // Launch browser in headless mode
   console.log('🌐 Launching Chromium (headless mode)…');
   const browser = await puppeteer.launch({
-    headless: true, // Headless mode as requested
+    headless: 'shell', // Use new headless mode (was 'true' for old mode)
     defaultViewport: null,
     args: [
       '--no-sandbox',
