@@ -15,7 +15,7 @@ This directory contains the Puppeteer engine runner for Perceptor, which allows 
    Go to the Perceptor UI → **Engines** page and create a new engine with these settings:
    
    - **Name:** `Puppeteer`
-   - **Spawn Command:** `node`
+   - **Spawn Command:** `node scripts/puppeteer-runner.js`
    - **Description:** `Chrome DevTools Recorder playback with video capture`
 
 ## Usage
@@ -38,7 +38,8 @@ Use Chrome DevTools Recorder to record browser interactions:
 3. Add a task with:
    - **Engine:** `Puppeteer`
    - **Parameters:** Path to your JSON file
-   - Example: `scripts/puppeteer-runner.js scripts/my-flow.json`
+   - Example: `scripts/my-flow.json`
+   - Note: The runner script is already in the engine's spawn command
 
 ### 3. Run the Job
 

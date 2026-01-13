@@ -23,7 +23,7 @@ brew install ffmpeg  # macOS (or apt-get install ffmpeg on Linux)
 
 In Perceptor UI → **Engines** page:
 - **Name:** Puppeteer
-- **Spawn:** node
+- **Spawn:** node scripts/puppeteer-runner.js
 - **Description:** Chrome DevTools Recorder playback
 
 ### 3. Create a Recording
@@ -38,7 +38,8 @@ In Perceptor UI → **Engines** page:
 
 In Perceptor → **Jobs** → Add Task:
 - **Engine:** Puppeteer
-- **Parameters:** `scripts/puppeteer-runner.js scripts/my-test.json`
+- **Parameters:** `scripts/my-test.json`
+- Note: The runner script is in the engine's spawn field
 
 ### 5. Run It!
 
@@ -49,11 +50,10 @@ In Perceptor → **Jobs** → Add Task:
 ## Example Task Parameters
 
 ```
-scripts/puppeteer-runner.js scripts/wikipedia-flow.json
+scripts/wikipedia-flow.json
 ```
 
-First argument: Runner script
-Second argument: Your recording JSON file
+Just the JSON file path - the engine spawn already includes `node scripts/puppeteer-runner.js`
 
 ## Output Files
 
