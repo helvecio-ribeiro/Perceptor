@@ -40,6 +40,16 @@ All dependencies are installed via `npm install`:
 
 - **Mailhog** or similar SMTP testing server for email development
 - **curl** or **Postman** for API testing
+- **FFmpeg**: Required for Puppeteer engine video recording
+
+### Optional Engines
+
+The system supports pluggable execution engines:
+
+- **Puppeteer Engine**: Chrome DevTools Recorder playback with video capture
+  - See [scripts/README.md](scripts/README.md) for setup instructions
+  - Requires: Node.js, Puppeteer, FFmpeg
+  - Records browser automation flows with MP4 output
 
 ## Architecture Overview
 
@@ -331,9 +341,59 @@ users (1) ──< (N) users [modified_by] # Self-referencing audit trail
 - [ ] Start server with `npm start`
 - [ ] Sign up with username "admin" (auto-approved)
 - [ ] Change admin password via Users page
-- [ ] Create at least one Engine (e.g., Python, Bash)
+- [ ] Create at least one Engine (e.g., Python, Bash, Node, Puppeteer)
 - [ ] Create a Job with Tasks
 - [ ] Configure SMTP for email notifications (optional)
+
+## Setting Up Execution Engines
+
+Engines define how tasks are executed. Create engines via the **Engines** page in Perceptor.
+
+### Common Engines
+
+| Engine | Spawn Command | Use Case |
+|--------|---------------|----------|
+| **Python** | `python3` or `python` | Python scripts, data processing |
+| **Bash** | `bash` | Shell scripts, system commands |
+| **Node.js** | `node` | JavaScript execution |
+| **Puppeteer** | `node` | Browser automation (see below) |
+
+### Puppeteer Engine Setup
+
+The Puppeteer engine allows you to replay Chrome DevTools Recorder flows with video capture.
+
+1. **Install Puppeteer dependencies:**
+   ```bash
+   cd scripts/
+   npm install
+   ```
+
+2. **Install FFmpeg** (required for video recording):
+   ```bash
+   # macOS
+   brew install ffmpeg
+   
+   # Ubuntu/Debian
+   sudo apt-get install ffmpeg
+   ```
+
+3. **Create Puppeteer engine in Perceptor:**
+   - Go to **Engines** page
+   - Click **New Engine**
+   - Name: `Puppeteer`
+   - Spawn: `node`
+   - Description: `Chrome DevTools Recorder playback with video`
+
+4. **Create a task using Puppeteer:**
+   - Engine: `Puppeteer`
+   - Parameters: `scripts/puppeteer-runner.js scripts/your-flow.json`
+
+5. **Record a flow:**
+   - Open Chrome DevTools (F12) → **Recorder** tab
+   - Record your browser interactions
+   - Export as JSON to `scripts/` directory
+
+**See [scripts/README.md](scripts/README.md) for detailed documentation.**
 
 ## Email Notification Configuration
 

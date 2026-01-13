@@ -451,10 +451,15 @@ function executeTask(task) {
       writeToRunLog(task.runId, `Command: ${task.engine_spawn} ${args.join(' ')}`);
       writeToRunLog(task.runId, `Started: ${new Date().toISOString()}\n`);
       
-      // Spawn the process
+      // Spawn the process with run context in environment
       const child = spawn(task.engine_spawn, args, {
         cwd: task.output_dir || process.cwd(),
-        env: process.env
+        env: {
+          ...process.env,
+          PERCEPTOR_RUN_ID: task.runId.toString(),
+          PERCEPTOR_TASK_ID: task.id.toString(),
+          PERCEPTOR_JOB_NAME: task.jobName || 'unknown'
+        }
       });
       
       let stdout = '';

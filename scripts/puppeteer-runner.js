@@ -1,0 +1,245 @@
+import fs from 'fs';
+import puppeteer from 'puppeteer';
+import { PuppeteerRunnerExtension } from '@puppeteer/replay';
+import { PuppeteerScreenRecorder } from 'puppeteer-screen-recorder';
+
+/**
+ * Puppeteer Engine Runner for Perceptor
+ * 
+ * Replays Chrome DevTools Recorder JSON files with video capture
+ * Usage: node puppeteer-runner.js <path_to_flow.json>
+ */
+
+// Simple delay helper for pacing
+function delay(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+// Parse CLI arguments
+const args = process.argv.slice(2);
+if (args.length === 0) {
+  console.error('❌ Usage: node puppeteer-runner.js <path_to_flow.json>');
+  console.error('   Example: node puppeteer-runner.js ./scripts/wikipedia-flow.json');
+  process.exit(1);
+}
+const jsonPath = args[0];
+
+async function run() {
+  // Load and validate flow file
+  if (!fs.existsSync(jsonPath)) {
+    console.error(`❌ File not found: ${jsonPath}`);
+    process.exit(1);
+  }
+
+  console.log(`📂 Loading flow from: ${jsonPath}`);
+  const raw = fs.readFileSync(jsonPath, 'utf8');
+  let recording;
+  
+  try {
+    recording = JSON.parse(raw);
+  } catch (err) {
+    console.error('❌ Invalid JSON file:', err.message);
+    process.exit(1);
+  }
+
+  const steps = Array.isArray(recording.steps) ? recording.steps : [];
+  const title = recording.title || '(no title)';
+  
+  console.log(`🔁 Loaded flow: "${title}"`);
+  console.log(`📊 Total steps: ${steps.length}`);
+
+  if (steps.length === 0) {
+    console.warn('⚠️  Warning: Flow has no steps to execute');
+  }
+
+  // Get run ID from environment (set by Perceptor scheduler)
+  const runId = process.env.PERCEPTOR_RUN_ID;
+  const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+  
+  // Determine output directory and file naming
+  const logsDir = 'logs';
+  const filePrefix = runId ? `run_${runId}` : `replay-${timestamp}`;
+  const videoFile = runId ? `${logsDir}/${filePrefix}_replay.mp4` : `replay-${timestamp}.mp4`;
+  
+  if (runId) {
+    console.log(`📋 Run ID: ${runId}`);
+  }
+
+  // Launch browser in headless mode
+  console.log('🌐 Launching Chromium (headless mode)…');
+  const browser = await puppeteer.launch({
+    headless: true, // Headless mode as requested
+    defaultViewport: null,
+    args: [
+      '--no-sandbox',
+      '--disable-setuid-sandbox',
+      '--autoplay-policy=no-user-gesture-required',
+      '--disable-dev-shm-usage', // Helps with Docker/CI environments
+    ],
+  });
+
+  const page = await browser.newPage();
+
+  // Set reasonable timeouts
+  await page.setDefaultTimeout(15000);
+  await page.setDefaultNavigationTimeout(15000);
+
+  // Set viewport - use recording viewport if available, otherwise default
+  const viewport = {
+    width: recording.viewport?.width || 1280,
+    height: recording.viewport?.height || 720,
+  };
+  await page.setViewport(viewport);
+  console.log(`🖥️  Viewport: ${viewport.width}x${viewport.height}`);
+
+  // Start screen recording
+  console.log(`🎥 Starting video recorder → ${videoFile}`);
+  const recorder = new PuppeteerScreenRecorder(page, {
+    followNewTab: true,
+    fps: 30,
+    videoFrame: {
+      width: viewport.width,
+      height: viewport.height,
+    },
+    videoCodec: 'libx264',
+    videoCrf: 18,
+    aspectRatio: '16:9',
+  });
+  
+  try {
+    await recorder.start(videoFile);
+  } catch (err) {
+    console.error('⚠️  Failed to start video recording:', err.message);
+    console.log('   Continuing without video…');
+  }
+
+  // Create extension to execute recorder steps with increased timeout
+  const extension = new PuppeteerRunnerExtension(browser, page, {
+    timeout: 30000, // 30 seconds timeout for each step
+  });
+
+  console.log('');
+  console.log('▶️  Replaying steps…');
+  console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+
+  let successCount = 0;
+  let failCount = 0;
+
+  for (let i = 0; i < steps.length; i++) {
+    const step = steps[i];
+    const stepNum = i + 1;
+
+    // Build detailed log line
+    let detail = '';
+    if (step.url) detail += ` url="${step.url}"`;
+    if (step.value !== undefined) detail += ` value=${JSON.stringify(step.value)}`;
+    if (step.selectors && step.selectors.length > 0) {
+      try {
+        // Show first selector (usually the most readable)
+        const selector = step.selectors[0];
+        if (Array.isArray(selector) && selector.length > 0) {
+          detail += ` selector="${selector[0]}"`;
+        } else if (typeof selector === 'string') {
+          detail += ` selector="${selector}"`;
+        }
+      } catch (_) {
+        // Ignore selector parse errors
+      }
+    }
+    if (step.button !== undefined) detail += ` button="${step.button}"`;
+    if (step.key) detail += ` key="${step.key}"`;
+
+    console.log(`[${stepNum}/${steps.length}] ${step.type}${detail}`);
+
+    try {
+      // Execute step using PuppeteerRunnerExtension
+      if (typeof extension.runStep === 'function') {
+        await extension.runStep(step);
+        successCount++;
+      } else {
+        // Fallback for basic step types if runStep doesn't exist
+        switch (step.type) {
+          case 'setViewport':
+            if (step.width && step.height) {
+              await page.setViewport({ width: step.width, height: step.height });
+              successCount++;
+            }
+            break;
+          case 'navigate':
+            if (step.url) {
+              await page.goto(step.url, { waitUntil: 'load' });
+              successCount++;
+            }
+            break;
+          default:
+            console.warn(
+              `    ⚠️  Unsupported step type "${step.type}" (PuppeteerRunnerExtension unavailable)`
+            );
+            failCount++;
+        }
+      }
+
+      // Small delay for video capture and visual pacing
+      await delay(250);
+
+    } catch (err) {
+      failCount++;
+      console.error(`    ❌ Step ${stepNum} failed:`, err.message);
+      
+      // Take screenshot on error for debugging
+      try {
+        const screenshotPath = runId 
+          ? `${logsDir}/${filePrefix}_error-step-${stepNum}.png`
+          : `error-step-${stepNum}-${timestamp}.png`;
+        await page.screenshot({ path: screenshotPath });
+        console.log(`    📸 Screenshot saved: ${screenshotPath}`);
+      } catch (screenshotErr) {
+        // Ignore screenshot errors
+      }
+
+      // Continue with next step instead of stopping
+      console.log(`    ⏩ Continuing to next step…`);
+    }
+  }
+
+  console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+  console.log('');
+  console.log('✅ Flow execution complete');
+  console.log(`📊 Results: ${successCount} successful, ${failCount} failed`);
+
+  // Hold browser open briefly to capture final state
+  console.log('⏳ Capturing final state (3 seconds)…');
+  await delay(3000);
+
+  // Stop recording
+  console.log('🛑 Stopping video recorder…');
+  try {
+    await recorder.stop();
+    console.log(`✅ Video saved: ${videoFile}`);
+  } catch (err) {
+    console.error('⚠️  Failed to stop recorder:', err.message);
+  }
+
+  // Close browser
+  console.log('🔒 Closing browser…');
+  await browser.close();
+
+  console.log('');
+  console.log('🏁 Done!');
+  
+  if (failCount > 0) {
+    console.log(`⚠️  ${failCount} step(s) failed - review logs above`);
+    process.exit(1); // Exit with error code if any steps failed
+  }
+}
+
+// Execute with error handling
+run().catch(err => {
+  console.error('');
+  console.error('💥 Fatal error during replay:');
+  console.error(err);
+  console.error('');
+  console.error('Stack trace:');
+  console.error(err.stack);
+  process.exit(1);
+});

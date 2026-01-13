@@ -1,0 +1,11 @@
+{
+  "name": "perceptor-puppeteer-engine",
+  "version": "1.0.0",
+  "description": "Puppeteer engine for Perceptor task execution",
+  "type": "module",
+  "dependencies": {
+    "puppeteer": "^19.0.0",
+    "@puppeteer/replay": "^2.0.0",
+    "puppeteer-screen-recorder": "^3.0.0"
+  }
+}

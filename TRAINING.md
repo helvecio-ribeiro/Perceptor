@@ -9,11 +9,15 @@ This document provides comprehensive context for AI assistants (like Claude 4.5)
 **Perceptor** is a full-stack job scheduling and task execution system built with Node.js, Express, SQLite, and vanilla JavaScript. It manages workflows where:
 - Users create **Jobs** (containers for related tasks)
 - Jobs contain **Tasks** (individual units of work executed in sequence)
-- Tasks use **Engines** (Python, Bash, etc.) to execute commands
+- Tasks use **Engines** (Python, Bash, Node, Puppeteer, etc.) to execute commands
 - The system schedules **Runs** (job executions) and logs all output
 - Email notifications are sent to job owners when runs complete
 
 **Key Philosophy:** Simple, maintainable code without heavy frameworks. Vanilla JavaScript on frontend, synchronous SQLite operations, session-based auth.
+
+**Supported Engines:**
+- **Python/Bash/Node**: Standard script execution
+- **Puppeteer**: Browser automation with video recording (Chrome DevTools Recorder playback)
 
 ---
 
@@ -182,11 +186,16 @@ module.exports = router;
 - `DELETE /:id`: Deletes run
 
 #### `routes/engines.js`
-- Engine configuration (Python, Bash, etc.)
+- Engine configuration (Python, Bash, Node, Puppeteer, etc.)
 - Important fields:
-  - `name`: Display name
-  - `spawn`: Command to execute (e.g., `python3`, `bash`, `/usr/bin/node`)
+  - `name`: Display name (e.g., "Python", "Puppeteer")
+  - `spawn`: Command to execute (e.g., `python3`, `bash`, `node`)
   - `description`: Optional documentation
+- **Puppeteer Engine:**
+  - Name: "Puppeteer"
+  - Spawn: `node`
+  - Tasks pass parameters like: `scripts/puppeteer-runner.js scripts/flow.json`
+  - See `scripts/README.md` for setup and usage
 
 #### `routes/settings.js`
 - Admin-only encrypted settings
@@ -283,6 +292,53 @@ closeModal()  // Closes current modal
 - **Purpose:** Stores user column visibility preferences
 - **Structure:** `{ "tableName": ["col1", "col2", ...] }`
 - **Usage:** Loaded/saved via localStorage in `app.js`
+
+### Engine Scripts (`scripts/`)
+
+This directory contains execution engine implementations that extend Perceptor's capabilities.
+
+#### `scripts/puppeteer-runner.js`
+- **Purpose:** Puppeteer engine for browser automation with video recording
+- **Usage:** `node scripts/puppeteer-runner.js <path_to_flow.json>`
+- **Key Features:**
+  - Replays Chrome DevTools Recorder JSON files
+  - Headless browser execution
+  - Video recording (MP4 output with timestamps)
+  - Detailed logging for debugging
+  - Error screenshots on step failure
+  - Graceful error handling (continues on failure)
+- **Dependencies:** puppeteer, @puppeteer/replay, puppeteer-screen-recorder, ffmpeg
+- **Configuration:**
+  - Headless mode: `true` (line 66)
+  - Timeouts: 15 seconds (lines 74-75)
+  - Video FPS: 30, Quality: CRF 18
+  - Step delay: 250ms for visual pacing
+- **Output:**
+  - When run via Perceptor: Files saved to `logs/run_<runId>_*`
+  - Videos: `logs/run_<runId>_replay.mp4`
+  - Error screenshots: `logs/run_<runId>_error-step-<N>.png`
+  - Grouped with corresponding `logs/run_<runId>.log` file
+  - Standalone runs: `replay-<timestamp>.mp4` and `error-step-<N>-<timestamp>.png` in project root
+- **Environment Variables:**
+  - `PERCEPTOR_RUN_ID`: Automatically set by scheduler for file naming
+  - `PERCEPTOR_TASK_ID`: Task identifier
+  - `PERCEPTOR_JOB_NAME`: Job name for context
+- **Modification Tips:**
+  - Change `headless: false` to see browser during debugging
+  - Adjust timeouts for slower pages
+  - Modify video quality via `videoCrf` (0-51, lower=better)
+  - See `scripts/README.md` for full setup guide
+
+#### `scripts/package.json`
+- Separate dependency management for engine scripts
+- Keeps main project dependencies clean
+- Install with: `cd scripts/ && npm install`
+
+#### `scripts/README.md`
+- Complete setup and usage guide for Puppeteer engine
+- Installation instructions
+- Troubleshooting tips
+- Example flows
 
 ---
 

@@ -6,3 +6,7 @@ server.key
 server.cert
 .env
 logs/
+
+# Puppeteer standalone test outputs
+replay-*.mp4
+error-*.png

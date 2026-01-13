@@ -1,0 +1,320 @@
+{
+    "title": "Wikipedia Claude",
+    "steps": [
+        {
+            "type": "setViewport",
+            "width": 866,
+            "height": 958,
+            "deviceScaleFactor": 1,
+            "isMobile": false,
+            "hasTouch": false,
+            "isLandscape": false
+        },
+        {
+            "type": "navigate",
+            "url": "https://edition.cnn.com/",
+            "assertedEvents": [
+                {
+                    "type": "navigation",
+                    "url": "https://edition.cnn.com/",
+                    "title": "Breaking News, Latest News and Videos | CNN"
+                }
+            ]
+        },
+        {
+            "type": "navigate",
+            "url": "https://www.wikipedia.org/",
+            "assertedEvents": [
+                {
+                    "type": "navigation",
+                    "url": "https://www.wikipedia.org/",
+                    "title": "Wikipedia"
+                }
+            ]
+        },
+        {
+            "type": "click",
+            "target": "main",
+            "selectors": [
+                [
+                    "aria/Search Wikipedia"
+                ],
+                [
+                    "#searchInput"
+                ],
+                [
+                    "xpath///*[@id=\"searchInput\"]"
+                ],
+                [
+                    "pierce/#searchInput"
+                ]
+            ],
+            "offsetY": 19.328125,
+            "offsetX": 227.09375
+        },
+        {
+            "type": "change",
+            "value": "antropic",
+            "selectors": [
+                [
+                    "aria/Search Wikipedia"
+                ],
+                [
+                    "#searchInput"
+                ],
+                [
+                    "xpath///*[@id=\"searchInput\"]"
+                ],
+                [
+                    "pierce/#searchInput"
+                ]
+            ],
+            "target": "main"
+        },
+        {
+            "type": "keyDown",
+            "target": "main",
+            "key": "ArrowLeft"
+        },
+        {
+            "type": "keyUp",
+            "key": "ArrowLeft",
+            "target": "main"
+        },
+        {
+            "type": "keyDown",
+            "target": "main",
+            "key": "ArrowLeft"
+        },
+        {
+            "type": "keyUp",
+            "key": "ArrowLeft",
+            "target": "main"
+        },
+        {
+            "type": "keyDown",
+            "target": "main",
+            "key": "ArrowLeft"
+        },
+        {
+            "type": "keyUp",
+            "key": "ArrowLeft",
+            "target": "main"
+        },
+        {
+            "type": "keyDown",
+            "target": "main",
+            "key": "ArrowLeft"
+        },
+        {
+            "type": "keyUp",
+            "key": "ArrowLeft",
+            "target": "main"
+        },
+        {
+            "type": "keyDown",
+            "target": "main",
+            "key": "ArrowLeft"
+        },
+        {
+            "type": "keyUp",
+            "key": "ArrowLeft",
+            "target": "main"
+        },
+        {
+            "type": "change",
+            "value": "anthropic",
+            "selectors": [
+                [
+                    "aria/Search Wikipedia"
+                ],
+                [
+                    "#searchInput"
+                ],
+                [
+                    "xpath///*[@id=\"searchInput\"]"
+                ],
+                [
+                    "pierce/#searchInput"
+                ]
+            ],
+            "target": "main"
+        },
+        {
+            "type": "keyDown",
+            "target": "main",
+            "key": "ArrowRight"
+        },
+        {
+            "type": "keyUp",
+            "key": "ArrowRight",
+            "target": "main"
+        },
+        {
+            "type": "keyDown",
+            "target": "main",
+            "key": "ArrowRight"
+        },
+        {
+            "type": "keyUp",
+            "key": "ArrowRight",
+            "target": "main"
+        },
+        {
+            "type": "keyDown",
+            "target": "main",
+            "key": "ArrowRight"
+        },
+        {
+            "type": "keyUp",
+            "key": "ArrowRight",
+            "target": "main"
+        },
+        {
+            "type": "keyDown",
+            "target": "main",
+            "key": "ArrowRight"
+        },
+        {
+            "type": "keyUp",
+            "key": "ArrowRight",
+            "target": "main"
+        },
+        {
+            "type": "keyDown",
+            "target": "main",
+            "key": "ArrowRight"
+        },
+        {
+            "type": "keyUp",
+            "key": "ArrowRight",
+            "target": "main"
+        },
+        {
+            "type": "change",
+            "value": "anthropic claude",
+            "selectors": [
+                [
+                    "aria/Search Wikipedia"
+                ],
+                [
+                    "#searchInput"
+                ],
+                [
+                    "xpath///*[@id=\"searchInput\"]"
+                ],
+                [
+                    "pierce/#searchInput"
+                ]
+            ],
+            "target": "main"
+        },
+        {
+            "type": "keyDown",
+            "target": "main",
+            "key": "Enter",
+            "assertedEvents": [
+                {
+                    "type": "navigation",
+                    "url": "https://en.wikipedia.org/wiki/Anthropic_Claude",
+                    "title": "Claude (language model) - Wikipedia"
+                }
+            ]
+        },
+        {
+            "type": "keyUp",
+            "key": "Enter",
+            "target": "main"
+        },
+        {
+            "type": "click",
+            "target": "main",
+            "selectors": [
+                [
+                    "aria/Tools"
+                ],
+                [
+                    "#vector-page-tools-dropdown-checkbox"
+                ],
+                [
+                    "xpath///*[@id=\"vector-page-tools-dropdown-checkbox\"]"
+                ],
+                [
+                    "pierce/#vector-page-tools-dropdown-checkbox"
+                ]
+            ],
+            "offsetY": 22.953125,
+            "offsetX": 20.6875
+        },
+        {
+            "type": "click",
+            "target": "main",
+            "selectors": [
+                [
+                    "aria/Download as PDF",
+                    "aria/[role=\"generic\"]"
+                ],
+                [
+                    "#coll-download-as-rl span"
+                ],
+                [
+                    "xpath///*[@id=\"coll-download-as-rl\"]/a/span"
+                ],
+                [
+                    "pierce/#coll-download-as-rl span"
+                ],
+                [
+                    "text/Download as PDF"
+                ]
+            ],
+            "offsetY": 5.296875,
+            "offsetX": 55.765625,
+            "assertedEvents": [
+                {
+                    "type": "navigation",
+                    "url": "https://en.wikipedia.org/w/index.php?title=Special:DownloadAsPdf&page=Claude_%28language_model%29&action=show-download-screen",
+                    "title": ""
+                }
+            ]
+        },
+        {
+            "type": "waitForElement",
+            "target": "main",
+            "selectors": [
+                [
+                    "aria/Download",
+                    "aria/[role=\"generic\"]"
+                ],
+                "span.oo-ui-labelElement-label",
+                "xpath///*[@id=\"mw-content-text\"]/form/div/span/span/button/span[2]",
+                "pierce/span.oo-ui-labelElement-label"
+            ]
+        },
+        {
+            "type": "click",
+            "target": "main",
+            "selectors": [
+                [
+                    "aria/Download",
+                    "aria/[role=\"generic\"]"
+                ],
+                [
+                    "span.oo-ui-labelElement-label"
+                ],
+                [
+                    "xpath///*[@id=\"mw-content-text\"]/form/div/span/span/button/span[2]"
+                ],
+                [
+                    "pierce/span.oo-ui-labelElement-label"
+                ]
+            ],
+            "offsetY": 17.609375,
+            "offsetX": 58.984375,
+            "assertedEvents": [
+                {
+                    "type": "navigation"
+                }
+            ]
+        }
+    ]
+}
