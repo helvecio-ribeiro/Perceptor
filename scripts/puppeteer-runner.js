@@ -111,6 +111,20 @@ async function run() {
   await page.setDefaultTimeout(15000);
   await page.setDefaultNavigationTimeout(15000);
 
+  // Configure download directory
+  const downloadDir = path.resolve(logsDir, 'tmp');
+  if (!fs.existsSync(downloadDir)) {
+    fs.mkdirSync(downloadDir, { recursive: true });
+  }
+  console.log(`📥 Download directory: ${downloadDir}`);
+  
+  // Tell Chromium where to save downloads
+  const cdp = await page.target().createCDPSession();
+  await cdp.send("Page.setDownloadBehavior", {
+    behavior: "allow",
+    downloadPath: downloadDir,
+  });
+
   // Set viewport - use recording viewport if available, otherwise default
   const viewport = {
     width: recording.viewport?.width || 1280,
@@ -233,6 +247,31 @@ async function run() {
   console.log('');
   console.log('✅ Flow execution complete');
   console.log(`📊 Results: ${successCount} successful, ${failCount} failed`);
+
+  // Wait for downloads to complete (check for .crdownload files)
+  console.log('⏳ Waiting for downloads to complete...');
+  const maxWaitTime = 30000; // 30 seconds max wait
+  const startWait = Date.now();
+  let downloadComplete = false;
+  
+  while (Date.now() - startWait < maxWaitTime) {
+    // Check if there are any incomplete downloads (.crdownload files)
+    const files = fs.readdirSync(downloadDir);
+    const incompleteDownloads = files.filter(f => f.endsWith('.crdownload'));
+    
+    if (incompleteDownloads.length === 0) {
+      downloadComplete = true;
+      break;
+    }
+    
+    await delay(1000); // Check every second
+  }
+  
+  if (downloadComplete) {
+    console.log('✅ Downloads completed');
+  } else {
+    console.log('⚠️  Download timeout - some files may still be downloading');
+  }
 
   // Hold browser open briefly to capture final state
   console.log('⏳ Capturing final state (3 seconds)…');

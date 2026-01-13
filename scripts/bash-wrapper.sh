@@ -1,7 +1,7 @@
 #!/bin/bash
 # Bash wrapper for Perceptor
 # Allows users to pass raw commands without worrying about -c flag or quoting
-# Usage: bash-wrapper.sh "command to execute"
+# Usage: bash-wrapper.sh command args...
 
-# Execute the command passed as the first argument
-exec bash -c "$1"
+# Execute all arguments as a single command
+exec bash -c "$*"

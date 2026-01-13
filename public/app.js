@@ -1090,6 +1090,12 @@ function addUser() {
 function closeModal() {
   const modals = document.querySelectorAll('.modal');
   modals.forEach(modal => modal.style.display = 'none');
+  
+  // Clear auto-refresh interval when closing run logs modal
+  if (autoRefreshInterval) {
+    clearInterval(autoRefreshInterval);
+    autoRefreshInterval = null;
+  }
 }
 
 async function saveUser() {
@@ -1203,6 +1209,7 @@ async function loadRuns() {
 }
 
 let currentRunId = null;
+let autoRefreshInterval = null;
 
 function viewRunResult(row) {
   currentRunId = row.id;
@@ -1211,6 +1218,12 @@ function viewRunResult(row) {
   
   const modal = document.getElementById('run-logs-modal');
   modal.style.display = 'flex';
+  
+  // Clear any existing interval
+  if (autoRefreshInterval) {
+    clearInterval(autoRefreshInterval);
+    autoRefreshInterval = null;
+  }
   
   loadRunLogs(row.id);
 }
@@ -1222,6 +1235,24 @@ async function loadRunLogs(runId) {
     logsTerminal.setAttribute('data-original-logs', response.logs || '');
     logsTerminal.textContent = response.logs || 'No logs available for this run yet.';
     logsTerminal.scrollTop = logsTerminal.scrollHeight;
+    
+    console.log(`[Run Logs] Status: ${response.status}, Interval active: ${!!autoRefreshInterval}`);
+    
+    // Set up auto-refresh if status is not finished/error/aborted
+    const activeStatuses = ['scheduled', 'started', 'running'];
+    const isActive = activeStatuses.includes(response.status);
+    
+    if (isActive && !autoRefreshInterval) {
+      console.log('[Run Logs] Starting auto-refresh (5s interval)');
+      autoRefreshInterval = setInterval(() => {
+        loadRunLogs(runId);
+      }, 5000); // Refresh every 5 seconds
+    } else if (!isActive && autoRefreshInterval) {
+      // Clear interval if status is finished/error/aborted
+      console.log(`[Run Logs] Stopping auto-refresh (status: ${response.status})`);
+      clearInterval(autoRefreshInterval);
+      autoRefreshInterval = null;
+    }
     
     // Trigger search highlight if there's a search term
     const searchInput = document.getElementById('run-logs-search');

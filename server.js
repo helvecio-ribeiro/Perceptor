@@ -101,17 +101,24 @@ app.get('/api/runs/:id/logs', (req, res) => {
   }
   
   const { id } = req.params;
+  
+  // Get run status
+  const run = db.prepare('SELECT status FROM runs WHERE id = ?').get(id);
+  if (!run) {
+    return res.status(404).json({ error: 'Run not found' });
+  }
+  
   const logFile = require('path').join(scheduler.LOGS_DIR, `run_${id}.log`);
   
   require('fs').readFile(logFile, 'utf8', (err, data) => {
     if (err) {
       if (err.code === 'ENOENT') {
-        return res.json({ logs: 'No logs available for this run yet.' });
+        return res.json({ logs: 'No logs available for this run yet.', status: run.status });
       }
       console.error('Error reading run log:', err);
       return res.status(500).json({ error: 'Failed to read log file' });
     }
-    res.json({ logs: data });
+    res.json({ logs: data, status: run.status });
   });
 });
 
