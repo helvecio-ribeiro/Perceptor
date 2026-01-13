@@ -189,12 +189,13 @@ module.exports = router;
 - Engine configuration (Python, Bash, Node, Puppeteer, etc.)
 - Important fields:
   - `name`: Display name (e.g., "Python", "Puppeteer")
-  - `spawn`: Command to execute (e.g., `python3`, `bash`, `node script.js`)
+  - `spawn`: Command to execute (e.g., `python3`, `bash`, `scripts/puppeteer-wrapper.sh`)
   - `description`: Optional documentation
 - **Puppeteer Engine:**
   - Name: "Puppeteer"
-  - Spawn: `node scripts/puppeteer-runner.js` (includes runner script)
+  - Spawn: `scripts/puppeteer-wrapper.sh` (wrapper script that calls node + runner)
   - Tasks pass parameters: `scripts/flow.json` (just the JSON file)
+  - Wrapper script internally executes: `node scripts/puppeteer-runner.js <json-file>`
   - This design allows multiple tasks to use different JSON files with same engine
   - See `scripts/README.md` for setup and usage
 

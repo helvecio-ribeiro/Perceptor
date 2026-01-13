@@ -23,7 +23,7 @@ brew install ffmpeg  # macOS (or apt-get install ffmpeg on Linux)
 
 In Perceptor UI → **Engines** page:
 - **Name:** Puppeteer
-- **Spawn:** node scripts/puppeteer-runner.js
+- **Spawn:** scripts/puppeteer-wrapper.sh
 - **Description:** Chrome DevTools Recorder playback
 
 ### 3. Create a Recording
@@ -54,7 +54,7 @@ In Perceptor → **Jobs** → Add Task:
 scripts/wikipedia-flow.json
 ```
 
-Just the JSON file path - the engine spawn already includes `node scripts/puppeteer-runner.js`
+Just the JSON file path - the wrapper script handles calling `node scripts/puppeteer-runner.js` internally.
 
 **⚠️ File Naming Requirement:**
 - Filenames must NOT contain spaces

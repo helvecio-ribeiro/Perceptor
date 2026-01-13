@@ -381,7 +381,7 @@ The Puppeteer engine allows you to replay Chrome DevTools Recorder flows with vi
    - Go to **Engines** page
    - Click **New Engine**
    - Name: `Puppeteer`
-   - Spawn: `node scripts/puppeteer-runner.js`
+   - Spawn: `scripts/puppeteer-wrapper.sh`
    - Description: `Chrome DevTools Recorder playback with video`
 
 4. **Create a task using Puppeteer:**

@@ -15,8 +15,11 @@ This directory contains the Puppeteer engine runner for Perceptor, which allows 
    Go to the Perceptor UI → **Engines** page and create a new engine with these settings:
    
    - **Name:** `Puppeteer`
-   - **Spawn Command:** `node scripts/puppeteer-runner.js`
+   - **Spawn Command:** `scripts/puppeteer-wrapper.sh`
    - **Description:** `Chrome DevTools Recorder playback with video capture`
+   
+   The wrapper script (`puppeteer-wrapper.sh`) is provided to make spawn work correctly.
+   It internally calls `node scripts/puppeteer-runner.js` with the task parameters.
 
 ## Usage
 
@@ -102,6 +105,13 @@ When run standalone (manual testing):
 - Screenshots help identify visual issues at point of failure
 
 ## Troubleshooting
+
+### Wrapper Script Not Executable
+
+If you get a permission error:
+```bash
+chmod +x scripts/puppeteer-wrapper.sh
+```
 
 ### Missing Dependencies
 
