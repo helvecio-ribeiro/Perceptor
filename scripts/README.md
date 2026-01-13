@@ -29,7 +29,13 @@ Use Chrome DevTools Recorder to record browser interactions:
 3. Click **Create a new recording**
 4. Perform your actions
 5. Click **Export** → **Export as JSON**
-6. Save to `scripts/` directory (e.g., `scripts/my-flow.json`)
+6. Save to `scripts/` directory
+7. **⚠️ Important:** Rename the file to remove spaces from the filename
+
+**File Naming Rules:**
+- ✅ Use hyphens or underscores: `wikipedia-search.json`, `login_flow.json`
+- ❌ No spaces allowed: `wikipedia search.json` will NOT work
+- Reason: Parameter parsing splits on spaces, causing errors
 
 ### 2. Create a Perceptor Job
 
@@ -140,7 +146,7 @@ chmod +x scripts/puppeteer-runner.js
 
 ## Example Flow
 
-See `Wikipedia Claude.json` for an example Chrome DevTools Recorder flow.
+See `wikipedia-claude.json` for an example Chrome DevTools Recorder flow.
 
 ## Advanced Configuration
 

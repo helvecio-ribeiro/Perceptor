@@ -393,6 +393,13 @@ The Puppeteer engine allows you to replay Chrome DevTools Recorder flows with vi
    - Open Chrome DevTools (F12) → **Recorder** tab
    - Record your browser interactions
    - Export as JSON to `scripts/` directory
+   - **⚠️ Important:** Rename files to remove spaces (e.g., `my-flow.json` not `my flow.json`)
+
+**Important Notes:**
+- **File naming:** JSON filenames must not contain spaces. Use hyphens or underscores instead.
+  - ✅ Good: `wikipedia-search.json`, `user_login.json`
+  - ❌ Bad: `wikipedia search.json`, `user login.json`
+- **Why:** The parameter parser splits on spaces, causing files with spaces to be interpreted as multiple arguments.
 
 **See [scripts/README.md](scripts/README.md) for detailed documentation.**
 

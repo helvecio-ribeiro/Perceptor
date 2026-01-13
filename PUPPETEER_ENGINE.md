@@ -32,7 +32,8 @@ In Perceptor UI → **Engines** page:
 2. Click **Create a new recording**
 3. Perform your browser actions
 4. Click **Export** → **Export as JSON**
-5. Save to `scripts/` directory (e.g., `scripts/my-test.json`)
+5. Save to `scripts/` directory
+6. **⚠️ Rename file to remove spaces:** Use `my-flow.json` not `my flow.json`
 
 ### 4. Create a Task
 
@@ -54,6 +55,11 @@ scripts/wikipedia-flow.json
 ```
 
 Just the JSON file path - the engine spawn already includes `node scripts/puppeteer-runner.js`
+
+**⚠️ File Naming Requirement:**
+- Filenames must NOT contain spaces
+- Use hyphens or underscores instead: `wikipedia-flow.json`, `login_test.json`
+- Files with spaces (e.g., `my flow.json`) will fail with parsing errors
 
 ## Output Files
 
