@@ -189,4 +189,21 @@ try {
   db.exec(`INSERT OR IGNORE INTO settings (key, value) VALUES ('LOG_SYNC_DELAY', '300');`);
 } catch (e) {}
 
+// Initialize default engines if table is empty
+const engineCount = db.prepare('SELECT COUNT(*) as count FROM engines').get();
+if (engineCount.count === 0) {
+  const now = Math.floor(Date.now() / 1000);
+  const insertEngine = db.prepare(`
+    INSERT INTO engines (name, description, spawn, created_date, modified_date)
+    VALUES (?, ?, ?, ?, ?)
+  `);
+  
+  insertEngine.run('Cmd', 'Driver to execute Shell scripts', 'scripts/bash-wrapper.sh', now, now);
+  insertEngine.run('Puppeteer', 'Driver to execute Puppeteer scripts', 'scripts/puppeteer-wrapper.sh', now, now);
+  insertEngine.run('Python', 'Driver to execute Python scripts using the default system installation', 'python3', now, now);
+  insertEngine.run('Node', 'Driver to execute Node scripts using the default system installation', 'node', now, now);
+  
+  console.log('[Database] Initialized default engines: Cmd, Puppeteer, Python, Node');
+}
+
 module.exports = db;
