@@ -1,6 +1,6 @@
 # GBM Perceptor MVP
 
-A full-stack web application for managing Gradient Boosting Model (GBM) jobs with nested task workflows, user management, and system configuration. Built with Node.js, Express, and SQLite.
+A full-stack web application for managing jobs with nested task workflows, user management, and system configuration. Built with Node.js, Express, and SQLite.
 
 ## Table of Contents
 
