@@ -501,6 +501,25 @@
         <div id="schedule-datetime-container" style="display: none; margin-top: 15px;">
           <label for="schedule-datetime">Scheduled Date & Time</label>
           <input type="datetime-local" id="schedule-datetime" style="width: 100%;">
+          
+          <div style="margin-top: 15px;">
+            <label style="display: flex; align-items: center; cursor: pointer;">
+              <input type="checkbox" id="repeat-enabled" style="margin-right: 8px;">
+              <span>Repeat this run</span>
+            </label>
+          </div>
+          
+          <div id="repeat-options-container" style="display: none; margin-top: 15px;">
+            <label for="repeat-config">Repeat every</label>
+            <div style="display: flex; gap: 10px;">
+              <input type="number" id="repeat-value" min="1" value="1" style="width: 80px;">
+              <select id="repeat-unit" style="flex: 1;">
+                <option value="hours">hour(s)</option>
+                <option value="days">day(s)</option>
+                <option value="weeks">week(s)</option>
+              </select>
+            </div>
+          </div>
         </div>
       </div>
       <div class="modal-footer">

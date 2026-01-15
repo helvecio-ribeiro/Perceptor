@@ -146,7 +146,8 @@ function getQueueStatus() {
 async function notifyRunCompletion(runId, status) {
   try {
     const run = db.prepare(`
-      SELECT r.id, r.job_id, j.name as job_name, j.owner, u.email as owner_email
+      SELECT r.id, r.job_id, r.scheduled_time, r.repeat_enabled, r.repeat_value, r.repeat_unit, 
+             j.name as job_name, j.owner, u.email as owner_email
       FROM runs r
       LEFT JOIN jobs j ON r.job_id = j.id
       LEFT JOIN users u ON j.owner = u.id
@@ -158,8 +159,71 @@ async function notifyRunCompletion(runId, status) {
     } else {
       console.log(`[Email] No owner email found for run #${runId}`);
     }
+    
+    // Check if run should repeat (only for finished runs)
+    if (status === 'finished' && run && run.repeat_enabled === 1) {
+      scheduleRepeatRun(run);
+    }
   } catch (error) {
     console.error(`[Email] Error sending notification for run #${runId}:`, error);
+  }
+}
+
+// Schedule a repeat run based on the completed run's settings
+function scheduleRepeatRun(run) {
+  try {
+    const now = Math.floor(Date.now() / 1000);
+    const scheduledTime = run.scheduled_time || now;
+    
+    // Calculate next run time based on repeat settings
+    let deltaSeconds = 0;
+    switch (run.repeat_unit) {
+      case 'hours':
+        deltaSeconds = run.repeat_value * 3600;
+        break;
+      case 'days':
+        deltaSeconds = run.repeat_value * 86400;
+        break;
+      case 'weeks':
+        deltaSeconds = run.repeat_value * 604800;
+        break;
+      default:
+        console.error(`[Repeat] Unknown repeat unit: ${run.repeat_unit}`);
+        return;
+    }
+    
+    const nextScheduledTime = scheduledTime + deltaSeconds;
+    const nextScheduledDate = new Date(nextScheduledTime * 1000).toLocaleString();
+    
+    // Create the new scheduled run
+    const stmt = db.prepare(`
+      INSERT INTO runs (job_id, scheduled_time, status, repeat_enabled, repeat_value, repeat_unit, created_date, modified_date, modified_by)
+      VALUES (?, ?, 'scheduled', ?, ?, ?, ?, ?, ?)
+    `);
+    
+    // Get the owner of the job to use as modified_by
+    const job = db.prepare('SELECT owner FROM jobs WHERE id = ?').get(run.job_id);
+    const owner = job ? job.owner : 1; // Fallback to admin if not found
+    
+    const info = stmt.run(
+      run.job_id,
+      nextScheduledTime,
+      run.repeat_enabled,
+      run.repeat_value,
+      run.repeat_unit,
+      now,
+      now,
+      owner
+    );
+    
+    const logMessage = `[Repeat] Run #${run.id} completed. Next run scheduled for ${nextScheduledDate} (Run #${info.lastInsertRowid})`;
+    console.log(logMessage);
+    
+    // Also log this in the completed run's log file
+    writeToRunLog(run.id, `\n${logMessage}`);
+    
+  } catch (error) {
+    console.error(`[Repeat] Error scheduling repeat run for run #${run.id}:`, error);
   }
 }
 

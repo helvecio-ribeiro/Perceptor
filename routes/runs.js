@@ -22,6 +22,9 @@ router.get('/', (req, res) => {
       runs.status,
       runs.result,
       runs.scheduled_time,
+      runs.repeat_enabled,
+      runs.repeat_value,
+      runs.repeat_unit,
       jobs.name as job_name,
       tasks.name as last_task_name
     FROM runs
@@ -34,12 +37,12 @@ router.get('/', (req, res) => {
 });
 
 router.post('/', (req, res) => {
-  const { job_id, start_datetime, end_datetime, last_task_id, scheduled_time, status, result } = req.body;
+  const { job_id, start_datetime, end_datetime, last_task_id, scheduled_time, status, result, repeat_enabled, repeat_value, repeat_unit } = req.body;
   const now = Math.floor(Date.now() / 1000);
   
   const stmt = db.prepare(`
-    INSERT INTO runs (job_id, start_datetime, end_datetime, last_task_id, scheduled_time, status, result, created_date, modified_date, modified_by)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO runs (job_id, start_datetime, end_datetime, last_task_id, scheduled_time, status, result, repeat_enabled, repeat_value, repeat_unit, created_date, modified_date, modified_by)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   
   const info = stmt.run(
@@ -50,6 +53,9 @@ router.post('/', (req, res) => {
     scheduled_time || 0,
     status || 'started',
     result || null,
+    repeat_enabled || 0,
+    repeat_value || 0,
+    repeat_unit || 'hours',
     now,
     now,
     req.session.userId

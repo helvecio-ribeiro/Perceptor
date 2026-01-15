@@ -1,6 +1,10 @@
 const Database = require('better-sqlite3');
 const db = new Database('perceptor.db');
 
+// Enable WAL mode for better concurrency
+db.pragma('journal_mode = WAL');
+db.pragma('busy_timeout = 5000');
+
 db.exec(`
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -180,6 +184,19 @@ try {
 // Add engine_id column to tasks if missing
 try {
   db.exec(`ALTER TABLE tasks ADD COLUMN engine_id INTEGER;`);
+} catch (e) {}
+
+// Add repeat columns to runs table
+try {
+  db.exec(`ALTER TABLE runs ADD COLUMN repeat_enabled INTEGER DEFAULT 0;`);
+} catch (e) {}
+
+try {
+  db.exec(`ALTER TABLE runs ADD COLUMN repeat_value INTEGER DEFAULT 0;`);
+} catch (e) {}
+
+try {
+  db.exec(`ALTER TABLE runs ADD COLUMN repeat_unit TEXT DEFAULT 'hours';`);
 } catch (e) {}
 
 db.exec(`UPDATE users SET approved = 1 WHERE username = 'admin';`);

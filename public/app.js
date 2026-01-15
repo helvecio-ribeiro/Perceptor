@@ -1353,6 +1353,10 @@ async function openAddRunModal() {
   document.getElementById('schedule-later').checked = false;
   document.getElementById('schedule-datetime-container').style.display = 'none';
   document.getElementById('schedule-datetime').value = '';
+  document.getElementById('repeat-enabled').checked = false;
+  document.getElementById('repeat-options-container').style.display = 'none';
+  document.getElementById('repeat-value').value = '1';
+  document.getElementById('repeat-unit').value = 'hours';
   
   // Show modal
   const modal = document.getElementById('add-run-modal');
@@ -1365,6 +1369,20 @@ document.addEventListener('DOMContentLoaded', () => {
   if (scheduleLaterCheckbox) {
     scheduleLaterCheckbox.addEventListener('change', (e) => {
       const container = document.getElementById('schedule-datetime-container');
+      container.style.display = e.target.checked ? 'block' : 'none';
+      
+      // Hide repeat options if schedule is disabled
+      if (!e.target.checked) {
+        document.getElementById('repeat-enabled').checked = false;
+        document.getElementById('repeat-options-container').style.display = 'none';
+      }
+    });
+  }
+  
+  const repeatEnabledCheckbox = document.getElementById('repeat-enabled');
+  if (repeatEnabledCheckbox) {
+    repeatEnabledCheckbox.addEventListener('change', (e) => {
+      const container = document.getElementById('repeat-options-container');
       container.style.display = e.target.checked ? 'block' : 'none';
     });
   }
@@ -1394,11 +1412,26 @@ async function saveNewRun() {
     scheduledTime = Math.floor(new Date(datetimeValue).getTime() / 1000);
   }
   
+  // Get repeat options
+  const repeatEnabled = document.getElementById('repeat-enabled').checked;
+  const repeatValue = repeatEnabled ? parseInt(document.getElementById('repeat-value').value) : 0;
+  const repeatUnit = repeatEnabled ? document.getElementById('repeat-unit').value : 'hours';
+  
+  // Validate repeat value
+  if (repeatEnabled && (!repeatValue || repeatValue < 1)) {
+    errorMsg.textContent = 'Repeat value must be at least 1';
+    return;
+  }
+  
   const runData = {
     job_id: parseInt(jobId),
     scheduled_time: scheduledTime,
-    status: 'scheduled'
+    status: 'scheduled',
+    repeat_enabled: repeatEnabled ? 1 : 0,
+    repeat_value: repeatValue,
+    repeat_unit: repeatUnit
   };
+
   
   try {
     await post('/api/runs', runData);
@@ -1716,6 +1749,38 @@ function createDataGrid(container, data, onEdit, onDelete, visibleColumns) {
       
       if (typeof value === 'boolean' || (['admin', 'approved'].includes(key.toLowerCase()) && typeof value === 'number')) {
         value = value ? 'Yes' : 'No';
+      } else if (key.toLowerCase() === 'scheduled_time') {
+        // Format epoch timestamp for scheduled time and add repeat indicator
+        if (!value || value === 0 || value === null) {
+          value = '...';
+        } else {
+          const date = new Date(value * 1000);
+          const yyyy = date.getFullYear();
+          const mm = String(date.getMonth() + 1).padStart(2, '0');
+          const dd = String(date.getDate()).padStart(2, '0');
+          const hh = String(date.getHours()).padStart(2, '0');
+          const min = String(date.getMinutes()).padStart(2, '0');
+          const ss = String(date.getSeconds()).padStart(2, '0');
+          value = `${yyyy}-${mm}-${dd} ${hh}:${min}:${ss}`;
+          
+          // Add repeat indicator if enabled
+          if (row.repeat_enabled === 1 && row.repeat_value && row.repeat_unit) {
+            const repeatIcon = document.createElement('span');
+            repeatIcon.innerHTML = ' 🔄';
+            repeatIcon.title = `Repeats every ${row.repeat_value} ${row.repeat_unit}`;
+            repeatIcon.style.cursor = 'help';
+            td.textContent = value;
+            td.appendChild(repeatIcon);
+            td.style.padding = index === 0 ? '4px 4px 4px 9px' : '4px';
+            td.style.lineHeight = '1.2';
+            td.style.textAlign = 'left';
+            
+            // Add priority class
+            td.classList.add('col-priority-3');
+            tr.appendChild(td);
+            return;
+          }
+        }
       } else if (['created_date', 'modified_date', 'start_datetime', 'end_datetime'].includes(key.toLowerCase())) {
         // Format epoch timestamp as yyyy-mm-dd hh:mm:ss
         if (!value || value === 0 || value === null) {
@@ -1767,10 +1832,22 @@ function createDataGrid(container, data, onEdit, onDelete, visibleColumns) {
     editBtn.style.cursor = 'pointer';
     const deleteBtn = document.createElement('button');
     deleteBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M3 6h18" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 11v6" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 11v6" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-    deleteBtn.onclick = () => onDelete(row);
     deleteBtn.style.background = 'none';
     deleteBtn.style.border = 'none';
-    deleteBtn.style.cursor = 'pointer';
+    
+    // For runs, only enable delete for non-terminal statuses
+    const inactiveStatuses = ['finished', 'error', 'aborted'];
+    if (row.status && inactiveStatuses.includes(row.status)) {
+      // Disable delete for inactive runs - gray out the icon
+      deleteBtn.style.opacity = '0.3';
+      deleteBtn.style.cursor = 'not-allowed';
+      deleteBtn.onclick = null;
+      deleteBtn.title = 'Cannot delete completed runs';
+    } else {
+      // Enable delete for active runs or non-run items
+      deleteBtn.style.cursor = 'pointer';
+      deleteBtn.onclick = () => onDelete(row);
+    }
     actionsTd.appendChild(editBtn);
     actionsTd.appendChild(deleteBtn);
     tr.appendChild(actionsTd);

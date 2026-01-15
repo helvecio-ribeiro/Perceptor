@@ -111,18 +111,43 @@ async function run() {
   await page.setDefaultTimeout(15000);
   await page.setDefaultNavigationTimeout(15000);
 
-  // Configure download directory
-  const downloadDir = path.resolve(logsDir, 'tmp');
+  // Configure download directory - use absolute path
+  const downloadDir = path.resolve(process.cwd(), logsDir, 'tmp');
   if (!fs.existsSync(downloadDir)) {
     fs.mkdirSync(downloadDir, { recursive: true });
   }
-  console.log(`📥 Download directory: ${downloadDir}`);
+  console.log(`📥 Download directory (absolute): ${downloadDir}`);
   
   // Tell Chromium where to save downloads
   const cdp = await page.target().createCDPSession();
+  
+  // Enable download tracking
+  await cdp.send('Browser.setDownloadBehavior', {
+    behavior: 'allow',
+    downloadPath: downloadDir,
+    eventsEnabled: true,
+  });
+  
   await cdp.send("Page.setDownloadBehavior", {
     behavior: "allow",
     downloadPath: downloadDir,
+  });
+  
+  // Track downloads
+  let downloadStarted = false;
+  cdp.on('Browser.downloadWillBegin', (params) => {
+    downloadStarted = true;
+    console.log(`📥 Download will begin: ${params.suggestedFilename || params.url}`);
+  });
+  
+  cdp.on('Browser.downloadProgress', (params) => {
+    if (params.state === 'completed') {
+      console.log(`✅ Download completed: ${params.guid}`);
+    } else if (params.state === 'canceled') {
+      console.log(`❌ Download canceled: ${params.guid}`);
+    } else if (params.state === 'inProgress') {
+      console.log(`⏬ Download in progress: ${params.receivedBytes}/${params.totalBytes} bytes`);
+    }
   });
 
   // Set viewport - use recording viewport if available, otherwise default
@@ -254,17 +279,41 @@ async function run() {
   const startWait = Date.now();
   let downloadComplete = false;
   
+  // First, give downloads a moment to start
+  await delay(2000);
+  
+  // Count initial files in download directory
+  let initialFiles = [];
+  try {
+    initialFiles = fs.readdirSync(downloadDir);
+    console.log(`📂 Initial files in download directory: ${initialFiles.length}`);
+  } catch (e) {
+    console.log(`⚠️  Could not read download directory: ${e.message}`);
+  }
+  
   while (Date.now() - startWait < maxWaitTime) {
     // Check if there are any incomplete downloads (.crdownload files)
     const files = fs.readdirSync(downloadDir);
-    const incompleteDownloads = files.filter(f => f.endsWith('.crdownload'));
+    const incompleteDownloads = files.filter(f => f.endsWith('.crdownload') || f.endsWith('.tmp'));
     
     if (incompleteDownloads.length === 0) {
       downloadComplete = true;
       break;
     }
     
+    console.log(`⏳ Waiting for ${incompleteDownloads.length} download(s) to complete...`);
     await delay(1000); // Check every second
+  }
+  
+  // Final verification - list downloaded files
+  let finalFiles = [];
+  try {
+    finalFiles = fs.readdirSync(downloadDir);
+    const downloadedFiles = finalFiles.filter(f => !initialFiles.includes(f));
+    console.log(`📥 Downloaded files (${downloadedFiles.length}): ${downloadedFiles.join(', ') || 'none'}`);
+    console.log(`📂 Total files in ${downloadDir}: ${finalFiles.length}`);
+  } catch (e) {
+    console.log(`⚠️  Could not verify downloads: ${e.message}`);
   }
   
   if (downloadComplete) {
