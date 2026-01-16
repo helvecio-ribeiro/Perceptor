@@ -387,7 +387,9 @@ description TEXT              -- Task description
 engine_id INTEGER             -- FK to engines
 parameters TEXT               -- JSON or space-separated args
 output_dir TEXT               -- Working directory for execution
-max_retries INTEGER DEFAULT 0 -- Retry count (not implemented)
+max_retries INTEGER DEFAULT 0 -- Retry attempts after initial failure (0-10)
+                              -- Total attempts = 1 + max_retries
+                              -- Example: max_retries=3 → 4 total attempts
 task_order INTEGER            -- Execution sequence (1, 2, 3...)
 ```
 
@@ -483,6 +485,156 @@ jobs.id → runs.job_id
 tasks.id → runs.last_task_executed_id
 users.id → runs.modified_by
 ```
+
+---
+
+## Task Retry Logic
+
+Tasks support automatic retry on failure via the `max_retries` field.
+
+### How Retry Counting Works
+
+**Important**: `max_retries` specifies **additional attempts after initial failure**, not total attempts.
+
+**Formula**: `Total Attempts = 1 (initial) + max_retries`
+
+**Examples**:
+```
+max_retries: 0 → 1 total attempt  (no retries, fail immediately)
+max_retries: 1 → 2 total attempts (initial + 1 retry)
+max_retries: 3 → 4 total attempts (initial + 3 retries)
+max_retries: 5 → 6 total attempts (initial + 5 retries)
+```
+
+### Log Output Format
+
+Retry attempts are logged as `(Attempt X/Y)` where:
+- **X** = Current attempt number (1-based)
+- **Y** = Total possible attempts (1 + max_retries)
+
+**Example Logs**:
+```
+Task #41 FAILED with exit code 1 (Attempt 1/4)  ← Initial failure
+Retrying task in 5 seconds...
+Task #41 FAILED with exit code 1 (Attempt 2/4)  ← First retry
+Retrying task in 5 seconds...
+Task #41 FAILED with exit code 1 (Attempt 3/4)  ← Second retry
+Retrying task in 5 seconds...
+Task #41 FAILED with exit code 1 (Attempt 4/4)  ← Third retry (final)
+Task #41 FAILED after 4 attempts. Run terminated.
+```
+
+In this example:
+- `max_retries: 3`
+- Total attempts: 4 (1 initial + 3 retries)
+- Task failed on all attempts → Run marked as ERROR
+
+### Retry Behavior
+
+1. **On Failure** (exit code ≠ 0):
+   - Check if `current_retry_count < max_retries`
+   - If yes: Wait 5 seconds, re-queue task with incremented counter
+   - If no: Mark run as 'error', cancel remaining tasks
+
+2. **On Success** (exit code = 0):
+   - Clear retry counter
+   - Continue to next task in job
+
+3. **On Spawn Error**:
+   - Same retry logic as failure
+   - Retries help with transient PATH or permission issues
+
+For complete documentation, see [TASK_RETRY_FEATURE.md](TASK_RETRY_FEATURE.md).
+
+---
+
+## Macro Substitution in Task Parameters
+
+Task parameters support **macro substitution** to reference encrypted settings values, preventing hardcoded credentials in scripts.
+
+### Macro Format
+
+**Pattern**: `{MACRO_NAME}`
+- Must be UPPERCASE with underscores
+- Matches setting keys in the `settings` table
+- Substituted at task execution time
+
+**Examples**:
+```
+{API_KEY}              → Value from settings.key='API_KEY'
+{DATABASE_PASSWORD}    → Value from settings.key='DATABASE_PASSWORD'
+{GBM_CREDENTIAL_1}     → Value from settings.key='GBM_CREDENTIAL_1'
+```
+
+### How It Works
+
+1. **Define Settings**: Add credentials to Settings table (Admin → Settings)
+   ```sql
+   INSERT INTO settings (key, value, encrypted) 
+   VALUES ('API_KEY', 'sk_live_abc123', 1);
+   ```
+
+2. **Reference in Task**: Use macro in task parameters
+   ```json
+   {
+     "name": "Fetch API Data",
+     "parameters": "[\"script.py\", \"--key\", \"{API_KEY}\"]"
+   }
+   ```
+
+3. **Execution**: Macro replaced before spawn
+   ```bash
+   # Task receives:
+   python3 script.py --key sk_live_abc123
+   ```
+
+### Substitution Logic (scheduler.js)
+
+```javascript
+function substituteMacros(text) {
+  // Pattern: {UPPERCASE_WITH_UNDERSCORES}
+  const macroRegex = /\{([A-Z0-9_]+)\}/g;
+  
+  // For each macro found:
+  // 1. Query: SELECT value FROM settings WHERE key = ?
+  // 2. Replace: {MACRO_NAME} → actual_value
+  // 3. Log: "Substituted {MACRO_NAME} with value from settings"
+  // 4. If not found: Leave as-is, log warning
+}
+```
+
+### Security Benefits
+
+- ✅ No credentials in job definitions or scripts
+- ✅ Centralized credential management
+- ✅ Values stored encrypted (AES-256-GCM)
+- ✅ Easy credential rotation
+- ✅ Admin-only access to settings
+
+### Common Use Cases
+
+**API Authentication**:
+```json
+{"parameters": "[\"curl\", \"-H\", \"Auth: {API_TOKEN}\", \"https://api.com\"]"}
+```
+
+**Database Connections**:
+```json
+{"parameters": "backup.sh {DB_HOST} {DB_USER} {DB_PASSWORD}"}
+```
+
+**Cloud Credentials**:
+```json
+{"parameters": "[\"aws\", \"s3\", \"cp\", \"file\", \"{S3_BUCKET}\"]"}
+```
+
+### Error Handling
+
+- **Macro Not Found**: Left as-is, warning logged
+- **Empty Value**: Replaced with empty string
+- **Database Error**: Macro not substituted, error logged
+
+For complete documentation and examples, see [MACRO_SUBSTITUTION.md](MACRO_SUBSTITUTION.md).
 
 ---
 

@@ -45,15 +45,47 @@ function requireAdmin(req, res, next) {
 }
 
 router.use(requireAuth);
+
+// Public settings endpoint - accessible to all authenticated users
+// Only allows reading specific non-sensitive settings
+const PUBLIC_SETTINGS = ['GRID_PAGE_SIZE'];
+
+router.get('/public/:key', (req, res) => {
+  const { key } = req.params;
+  
+  // Only allow access to whitelisted public settings
+  if (!PUBLIC_SETTINGS.includes(key)) {
+    return res.status(403).json({ error: 'Setting not publicly accessible' });
+  }
+  
+  const setting = db.prepare('SELECT id, key, value, created_date, modified_date FROM settings WHERE key = ?').get(key);
+  
+  if (!setting) {
+    return res.status(404).json({ error: 'Setting not found' });
+  }
+  
+  res.json({
+    ...setting,
+    value: decrypt(setting.value)
+  });
+});
+
 router.use(requireAdmin);
 
 router.get('/', (req, res) => {
-  const settings = db.prepare('SELECT id, key, value, created_date, modified_date, modified_by FROM settings').all();
+  const page = parseInt(req.query.page) || 1;
+  const pageSize = parseInt(req.query.pageSize) || 50;
+  const offset = (page - 1) * pageSize;
+  
+  // Get total count
+  const totalCount = db.prepare('SELECT COUNT(*) as count FROM settings').get().count;
+  
+  const settings = db.prepare('SELECT id, key, value, created_date, modified_date, modified_by FROM settings LIMIT ? OFFSET ?').all(pageSize, offset);
   const decryptedSettings = settings.map(s => ({
     ...s,
     value: decrypt(s.value)
   }));
-  res.json(decryptedSettings);
+  res.json({ data: decryptedSettings, total: totalCount });
 });
 
 router.post('/', (req, res) => {

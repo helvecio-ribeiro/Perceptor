@@ -2,7 +2,35 @@ const db = require('./db');
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { sendRunCompletionEmail } = require('./emailer');
+
+// Encryption configuration for settings
+const ENCRYPTION_KEY = process.env.ENCRYPTION_KEY || 'perceptor-secret-key-32-chars!!';
+const ALGORITHM = 'aes-256-gcm';
+
+// Decrypt encrypted setting values
+function decryptSetting(text) {
+  try {
+    const parts = text.split(':');
+    if (parts.length !== 3) {
+      // Not encrypted format, return as-is
+      return text;
+    }
+    const iv = Buffer.from(parts[0], 'hex');
+    const authTag = Buffer.from(parts[1], 'hex');
+    const encryptedText = parts[2];
+    const key = crypto.scryptSync(ENCRYPTION_KEY, 'salt', 32);
+    const decipher = crypto.createDecipheriv(ALGORITHM, key, iv);
+    decipher.setAuthTag(authTag);
+    let decrypted = decipher.update(encryptedText, 'hex', 'utf8');
+    decrypted += decipher.final('utf8');
+    return decrypted;
+  } catch (e) {
+    console.error('[Macros] Decryption failed:', e.message);
+    return text; // Return encrypted value if decryption fails
+  }
+}
 
 // Ensure logs directory exists
 const LOGS_DIR = path.join(__dirname, 'logs');
@@ -113,6 +141,7 @@ function recoverInterruptedRuns() {
           parameters: task.parameters,
           output_dir: task.output_dir,
           max_retries: task.max_retries,
+          current_retry_count: 0,
           task_order: task.task_order,
           totalTasks: totalTasks,
           status: 'queued',
@@ -272,6 +301,7 @@ function processScheduledRuns() {
             parameters: task.parameters,
             output_dir: task.output_dir,
             max_retries: task.max_retries,
+            current_retry_count: 0,
             task_order: task.task_order,
             totalTasks: totalTasks,
             status: 'queued',
@@ -391,7 +421,14 @@ async function processTaskQueue() {
     // Execute the task using spawn
     const result = await executeTask(task);
     
-    // If task failed, stop processing (run already marked as error)
+    // If task is being retried, don't update progress or check completion
+    if (result.retry) {
+      console.log(`[Runner] Task #${task.id} will be retried, continuing processing`);
+      isProcessingTask = false;
+      return;
+    }
+    
+    // If task failed (no retries left), stop processing (run already marked as error)
     if (!result.success) {
       console.log(`[Runner] Run #${task.runId} failed due to task #${task.id} error`);
       isProcessingTask = false;
@@ -490,6 +527,43 @@ function closeRunLogStream(runId) {
   });
 }
 
+// Substitute macro tags like {MACRO_NAME} with values from settings
+function substituteMacros(text) {
+  if (!text || typeof text !== 'string') {
+    return text;
+  }
+  
+  // Find all macro tags in the format {MACRO_NAME}
+  const macroRegex = /\{([A-Z0-9_]+)\}/g;
+  let result = text;
+  let match;
+  
+  while ((match = macroRegex.exec(text)) !== null) {
+    const macroName = match[1];
+    const macroTag = match[0]; // Full match including braces
+    
+    try {
+      // Look up the macro value in settings
+      const setting = db.prepare('SELECT value FROM settings WHERE key = ?').get(macroName);
+      
+      if (setting && setting.value) {
+        // Decrypt the setting value before substitution
+        const decryptedValue = decryptSetting(setting.value);
+        
+        // Replace the macro tag with the decrypted value
+        result = result.replace(macroTag, decryptedValue);
+        console.log(`[Macros] Substituted {${macroName}} with decrypted value from settings`);
+      } else {
+        console.warn(`[Macros] Warning: Macro {${macroName}} not found in settings, leaving as-is`);
+      }
+    } catch (error) {
+      console.error(`[Macros] Error looking up {${macroName}}:`, error.message);
+    }
+  }
+  
+  return result;
+}
+
 // Execute a task using spawn
 function executeTask(task) {
   return new Promise(async (resolve, reject) => {
@@ -497,8 +571,11 @@ function executeTask(task) {
       // Parse parameters as command arguments
       let args = [];
       if (task.parameters) {
+        // First, substitute any macros in the parameters
+        const substitutedParams = substituteMacros(task.parameters);
+        
         try {
-          const params = JSON.parse(task.parameters);
+          const params = JSON.parse(substitutedParams);
           if (Array.isArray(params)) {
             args = params;
           } else if (typeof params === 'string') {
@@ -506,7 +583,7 @@ function executeTask(task) {
           }
         } catch (e) {
           // If not JSON, split by spaces
-          args = task.parameters.split(' ').filter(a => a.length > 0);
+          args = substitutedParams.split(' ').filter(a => a.length > 0);
         }
       }
       
@@ -559,34 +636,60 @@ function executeTask(task) {
           }
           errorHandled = true;
           
-          console.error(`[Runner] Task #${task.id} failed with exit code ${code}`);
-          writeToRunLog(task.runId, `\nTask #${task.id} FAILED with exit code: ${code}\n`);
+          const currentRetry = task.current_retry_count || 0;
+          const maxRetries = task.max_retries || 0;
           
-          // Mark run as error
-          const now = Math.floor(Date.now() / 1000);
-          db.prepare(`
-            UPDATE runs 
-            SET status = 'error',
-                end_datetime = ?,
-                result = ?,
-                modified_date = ?
-            WHERE id = ?
-          `).run(now, `Task #${task.id} failed with exit code ${code}\n${stderr}`, now, task.runId);
+          console.error(`[Runner] Task #${task.id} failed with exit code ${code} (Attempt ${currentRetry + 1}/${maxRetries + 1})`);
+          writeToRunLog(task.runId, `\nTask #${task.id} FAILED with exit code: ${code} (Attempt ${currentRetry + 1}/${maxRetries + 1})\n`);
           
-          // Close log stream for failed run and wait for it to flush
-          await closeRunLogStream(task.runId);
-          
-          // Send error notification email
-          notifyRunCompletion(task.runId, 'error');
-          
-          // Clear remaining tasks for this run from the queue
-          for (let i = taskQueue.length - 1; i >= 0; i--) {
-            if (taskQueue[i].runId === task.runId) {
-              taskQueue.splice(i, 1);
+          // Check if we should retry
+          if (currentRetry < maxRetries) {
+            const nextRetry = currentRetry + 1;
+            console.log(`[Runner] Retrying task #${task.id} (attempt ${nextRetry + 1}/${maxRetries + 1}) in 5 seconds...`);
+            writeToRunLog(task.runId, `Retrying task in 5 seconds...\n`);
+            
+            // Re-enqueue the task with incremented retry count after 5 second delay
+            setTimeout(() => {
+              taskQueue.unshift({
+                ...task,
+                current_retry_count: nextRetry,
+                status: 'retry',
+                enqueuedAt: Date.now()
+              });
+              console.log(`[Runner] Task #${task.id} re-enqueued for retry ${nextRetry + 1}/${maxRetries + 1}`);
+            }, 5000);
+            
+            resolve({ success: true, retry: true, stdout, stderr, exitCode: code });
+          } else {
+            // All retries exhausted - mark run as error
+            console.error(`[Runner] Task #${task.id} failed after ${maxRetries + 1} attempts`);
+            writeToRunLog(task.runId, `\nTask #${task.id} FAILED after ${maxRetries + 1} attempts. Run terminated.\n`);
+            
+            const now = Math.floor(Date.now() / 1000);
+            db.prepare(`
+              UPDATE runs 
+              SET status = 'error',
+                  end_datetime = ?,
+                  result = ?,
+                  modified_date = ?
+              WHERE id = ?
+            `).run(now, `Task #${task.id} failed with exit code ${code} after ${maxRetries + 1} attempts\n${stderr}`, now, task.runId);
+            
+            // Close log stream for failed run and wait for it to flush
+            await closeRunLogStream(task.runId);
+            
+            // Send error notification email
+            notifyRunCompletion(task.runId, 'error');
+            
+            // Clear remaining tasks for this run from the queue
+            for (let i = taskQueue.length - 1; i >= 0; i--) {
+              if (taskQueue[i].runId === task.runId) {
+                taskQueue.splice(i, 1);
+              }
             }
+            
+            resolve({ success: false, stdout, stderr, exitCode: code });
           }
-          
-          resolve({ success: false, stdout, stderr, exitCode: code });
         }
       });
       
@@ -598,34 +701,60 @@ function executeTask(task) {
         }
         errorHandled = true;
         
-        console.error(`[Runner] Failed to start task #${task.id}:`, error);
-        writeToRunLog(task.runId, `\nFailed to spawn process: ${error.message}\n`);
+        const currentRetry = task.current_retry_count || 0;
+        const maxRetries = task.max_retries || 0;
         
-        // Mark run as error
-        const now = Math.floor(Date.now() / 1000);
-        db.prepare(`
-          UPDATE runs 
-          SET status = 'error',
-              end_datetime = ?,
-              result = ?,
-              modified_date = ?
-          WHERE id = ?
-        `).run(now, `Failed to spawn process: ${error.message}`, now, task.runId);
+        console.error(`[Runner] Failed to start task #${task.id}: ${error.message} (Attempt ${currentRetry + 1}/${maxRetries + 1})`);
+        writeToRunLog(task.runId, `\nFailed to spawn process: ${error.message} (Attempt ${currentRetry + 1}/${maxRetries + 1})\n`);
         
-        // Close log stream for failed run and wait for it to flush
-        await closeRunLogStream(task.runId);
-        
-        // Send error notification email
-        notifyRunCompletion(task.runId, 'error');
-        
-        // Clear remaining tasks for this run
-        for (let i = taskQueue.length - 1; i >= 0; i--) {
-          if (taskQueue[i].runId === task.runId) {
-            taskQueue.splice(i, 1);
+        // Check if we should retry
+        if (currentRetry < maxRetries) {
+          const nextRetry = currentRetry + 1;
+          console.log(`[Runner] Retrying task #${task.id} (attempt ${nextRetry + 1}/${maxRetries + 1}) in 5 seconds...`);
+          writeToRunLog(task.runId, `Retrying task in 5 seconds...\n`);
+          
+          // Re-enqueue the task with incremented retry count after 5 second delay
+          setTimeout(() => {
+            taskQueue.unshift({
+              ...task,
+              current_retry_count: nextRetry,
+              status: 'retry',
+              enqueuedAt: Date.now()
+            });
+            console.log(`[Runner] Task #${task.id} re-enqueued for retry ${nextRetry + 1}/${maxRetries + 1}`);
+          }, 5000);
+          
+          resolve({ success: true, retry: true, error: error.message });
+        } else {
+          // All retries exhausted - mark run as error
+          console.error(`[Runner] Task #${task.id} spawn failed after ${maxRetries + 1} attempts`);
+          writeToRunLog(task.runId, `\nTask #${task.id} spawn FAILED after ${maxRetries + 1} attempts. Run terminated.\n`);
+          
+          const now = Math.floor(Date.now() / 1000);
+          db.prepare(`
+            UPDATE runs 
+            SET status = 'error',
+                end_datetime = ?,
+                result = ?,
+                modified_date = ?
+            WHERE id = ?
+          `).run(now, `Failed to spawn process after ${maxRetries + 1} attempts: ${error.message}`, now, task.runId);
+          
+          // Close log stream for failed run and wait for it to flush
+          await closeRunLogStream(task.runId);
+          
+          // Send error notification email
+          notifyRunCompletion(task.runId, 'error');
+          
+          // Clear remaining tasks for this run
+          for (let i = taskQueue.length - 1; i >= 0; i--) {
+            if (taskQueue[i].runId === task.runId) {
+              taskQueue.splice(i, 1);
+            }
           }
+          
+          reject(error);
         }
-        
-        reject(error);
       });
       
     } catch (error) {

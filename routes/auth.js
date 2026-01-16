@@ -23,7 +23,7 @@ router.post('/signup', async (req, res) => {
 
 router.post('/login', async (req, res) => {
   const { username, password } = req.body;
-  const user = db.prepare('SELECT * FROM users WHERE username = ?').get(username);
+  const user = db.prepare('SELECT * FROM users WHERE LOWER(username) = LOWER(?)').get(username);
   if (user && await argon2.verify(user.password_hash, password)) {
     if (user.approved !== 1) {
       return res.status(403).json({ error: 'Account not approved' });

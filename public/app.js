@@ -1,3 +1,58 @@
+// Global current user state
+let currentUser = null;
+
+// Global grid page size (will be loaded from settings)
+let gridPageSize = 50;
+
+// Pagination state for each grid
+let jobsPage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 };
+let runsPage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 };
+let usersPage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 };
+let enginesPage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 };
+let settingsPage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 };
+
+// Load grid page size from settings
+async function loadGridPageSize() {
+  try {
+    const setting = await get('/api/settings/public/GRID_PAGE_SIZE');
+    if (setting && setting.value) {
+      const size = parseInt(setting.value);
+      if (size > 0 && size <= 500) {
+        gridPageSize = size;
+      }
+    }
+  } catch (error) {
+    console.warn('Could not load GRID_PAGE_SIZE setting, using default:', error);
+  }
+}
+
+// Check if current user is admin
+function isAdmin() {
+  return currentUser && currentUser.admin === 1;
+}
+
+// Show restricted access modal
+function showRestrictedModal() {
+  const modal = document.getElementById('restricted-modal');
+  modal.style.display = 'flex';
+}
+
+// Close restricted modal
+function closeRestrictedModal() {
+  const modal = document.getElementById('restricted-modal');
+  modal.style.display = 'none';
+}
+
+// Require admin access - returns true if admin, shows modal if not
+function requireAdmin(action) {
+  if (!isAdmin()) {
+    console.warn(`[Access Control] ${action} requires admin privileges`);
+    showRestrictedModal();
+    return false;
+  }
+  return true;
+}
+
 async function post(url, data) {
   const res = await fetch(url, {
     method: 'POST',
@@ -568,9 +623,15 @@ async function login() {
     document.getElementById('auth').style.display = 'none';
     document.getElementById('app').style.display = 'flex';
     
-    // Check if user is admin to show/hide Settings and Logs menu
+    // Load and store current user info
     const users = await get('/api/users');
-    const currentUser = users.find(u => u.username === username);
+    const usersData = users.data || users;
+    currentUser = usersData.find(u => u.username === username);
+    
+    // Load grid page size from settings
+    await loadGridPageSize();
+    
+    // Check if user is admin to show/hide Settings and Logs menu
     if (currentUser && currentUser.admin) {
       document.getElementById('settings-menu-item').style.display = 'block';
       document.getElementById('logs-menu-item').style.display = 'block';
@@ -592,7 +653,10 @@ async function logout() {
 }
 
 async function loadJobs() {
-  const jobs = await get('/api/jobs');
+  const response = await get(`/api/jobs?page=${jobsPage.current}&pageSize=${jobsPage.pageSize}`);
+  const jobs = response.data || response; // Support both old and new format
+  jobsPage.total = response.total || jobs.length;
+  
   const container = document.getElementById('jobs-list');
   const noDataMsg = document.getElementById('jobs-no-data');
   const configs = await loadGridConfigs();
@@ -606,11 +670,13 @@ async function loadJobs() {
     noDataMsg.style.display = 'none';
     createDataGrid(container, jobs, (row) => editJob(row), async (row) => {
       deleteJob(row);
-    }, visibleColumns);
+    }, visibleColumns, jobsPage, loadJobs);
   }
 }
 
 function editJob(row) {
+  if (!requireAdmin('Editing jobs')) return;
+  
   // Load the job data into the editor
   currentJob = {
     id: row.id,
@@ -631,6 +697,8 @@ async function viewResult(jobId) {
 let jobToDelete = null;
 
 function deleteJob(row) {
+  if (!requireAdmin('Deleting jobs')) return;
+  
   jobToDelete = row;
   document.getElementById('delete-job-name').textContent = row.name;
   document.getElementById('delete-job-modal').style.display = 'flex';
@@ -656,6 +724,8 @@ let currentJob = {
 };
 
 function addJob() {
+  if (!requireAdmin('Creating jobs')) return;
+  
   newJob();
   showPage('jobs-editor-page');
 }
@@ -679,7 +749,7 @@ async function renderJobEditor() {
   document.getElementById('jobName').value = currentJob.name || "";
   
   // Load users and populate owner dropdown
-  const users = await get('/api/users');
+  const users = await get('/api/users?all=true');
   const ownerSelect = document.getElementById('jobOwner');
   ownerSelect.innerHTML = '<option value="">-- Select Owner --</option>';
   users.forEach(user => {
@@ -745,7 +815,7 @@ function renderEditorTasks() {
     // Load engines from database
     const loadEngineOptions = async () => {
       try {
-        const engines = await get('/api/engines');
+        const engines = await get('/api/engines?all=true');
         
         // Add default empty option
         const emptyOpt = document.createElement("option");
@@ -1050,6 +1120,8 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 function editUser(row) {
+  if (!requireAdmin('Editing users')) return;
+  
   const modal = document.getElementById('edit-user-modal');
   const content = modal.querySelector('.modal-content');
   content.classList.remove('modal-add');
@@ -1069,6 +1141,8 @@ function editUser(row) {
 }
 
 function addUser() {
+  if (!requireAdmin('Creating users')) return;
+  
   const modal = document.getElementById('edit-user-modal');
   const content = modal.querySelector('.modal-content');
   content.classList.remove('modal-edit');
@@ -1146,7 +1220,10 @@ async function loadGridConfigs() {
 }
 
 async function loadUsers() {
-  const users = await get('/api/users');
+  const response = await get(`/api/users?page=${usersPage.current}&pageSize=${usersPage.pageSize}`);
+  const users = response.data || response;
+  usersPage.total = response.total || users.length;
+  
   const container = document.getElementById('users-list');
   const noDataMsg = document.getElementById('users-no-data');
   const configs = await loadGridConfigs();
@@ -1158,13 +1235,15 @@ async function loadUsers() {
   } else {
     container.style.display = 'block';
     noDataMsg.style.display = 'none';
-    createDataGrid(container, users, (row) => editUser(row), (row) => deleteUser(row), visibleColumns);
+    createDataGrid(container, users, (row) => editUser(row), (row) => deleteUser(row), visibleColumns, usersPage, loadUsers);
   }
 }
 
 let userToDelete = null;
 
 function deleteUser(row) {
+  if (!requireAdmin('Deleting users')) return;
+  
   userToDelete = row;
   document.getElementById('delete-username').textContent = row.username;
   document.getElementById('delete-user-modal').style.display = 'flex';
@@ -1183,7 +1262,10 @@ async function confirmDeleteUser() {
 
 async function loadRuns() {
   try {
-    const runs = await get('/api/runs');
+    const response = await get(`/api/runs?page=${runsPage.current}&pageSize=${runsPage.pageSize}`);
+    const runs = response.data || response;
+    runsPage.total = response.total || runs.length;
+    
     console.log('Loaded runs:', runs);
     const container = document.getElementById('runs-list');
     const noDataMsg = document.getElementById('runs-no-data');
@@ -1200,7 +1282,7 @@ async function loadRuns() {
       noDataMsg.style.display = 'block';
     } else {
       noDataMsg.style.display = 'none';
-      createDataGrid(container, runs, (row) => viewRunResult(row), (row) => deleteRun(row), visibleColumns);
+      createDataGrid(container, runs, (row) => viewRunResult(row), (row) => deleteRun(row), visibleColumns, runsPage, loadRuns);
       container.style.display = 'block';
     }
   } catch (error) {
@@ -1337,7 +1419,7 @@ async function confirmAbortRun() {
 
 async function openAddRunModal() {
   // Load jobs for the dropdown
-  const jobs = await get('/api/jobs');
+  const jobs = await get('/api/jobs?all=true');
   const jobSelect = document.getElementById('run-job');
   jobSelect.innerHTML = '<option value="">-- Select Job --</option>';
   
@@ -1444,7 +1526,10 @@ async function saveNewRun() {
 }
 
 async function loadEngines() {
-  const engines = await get('/api/engines');
+  const response = await get(`/api/engines?page=${enginesPage.current}&pageSize=${enginesPage.pageSize}`);
+  const engines = response.data || response;
+  enginesPage.total = response.total || engines.length;
+  
   const container = document.getElementById('engines-list');
   const noDataMsg = document.getElementById('engines-no-data');
   const configs = await loadGridConfigs();
@@ -1456,11 +1541,13 @@ async function loadEngines() {
   } else {
     container.style.display = 'block';
     noDataMsg.style.display = 'none';
-    createDataGrid(container, engines, (row) => editEngine(row), (row) => deleteEngine(row), visibleColumns);
+    createDataGrid(container, engines, (row) => editEngine(row), (row) => deleteEngine(row), visibleColumns, enginesPage, loadEngines);
   }
 }
 
 function addEngine() {
+  if (!requireAdmin('Creating engines')) return;
+  
   const modal = document.getElementById('edit-engine-modal');
   const content = modal.querySelector('.modal-content');
   content.classList.remove('modal-edit');
@@ -1475,6 +1562,8 @@ function addEngine() {
 }
 
 async function editEngine(row) {
+  if (!requireAdmin('Editing engines')) return;
+  
   const modal = document.getElementById('edit-engine-modal');
   const content = modal.querySelector('.modal-content');
   content.classList.remove('modal-add');
@@ -1492,7 +1581,8 @@ async function editEngine(row) {
   
   // Resolve modified_by user ID to username
   if (row.modified_by) {
-    const users = await get('/api/users');
+    const usersResponse = await get('/api/users');
+    const users = usersResponse.data || usersResponse;
     const user = users.find(u => u.id === row.modified_by);
     document.getElementById('edit-engine-modified-by').value = user ? user.username : row.modified_by;
   } else {
@@ -1527,6 +1617,8 @@ async function saveEngine() {
 let engineToDelete = null;
 
 function deleteEngine(row) {
+  if (!requireAdmin('Deleting engines')) return;
+  
   engineToDelete = row;
   document.getElementById('delete-engine-name').textContent = row.name;
   document.getElementById('delete-engine-modal').style.display = 'flex';
@@ -1544,7 +1636,10 @@ async function confirmDeleteEngine() {
 }
 
 async function loadSettings() {
-  const settings = await get('/api/settings');
+  const response = await get(`/api/settings?page=${settingsPage.current}&pageSize=${settingsPage.pageSize}`);
+  const settings = response.data || response;
+  settingsPage.total = response.total || settings.length;
+  
   const container = document.getElementById('settings-list');
   const noDataMsg = document.getElementById('settings-no-data');
   const configs = await loadGridConfigs();
@@ -1556,11 +1651,13 @@ async function loadSettings() {
   } else {
     container.style.display = 'block';
     noDataMsg.style.display = 'none';
-    createDataGrid(container, settings, (row) => editSetting(row), (row) => deleteSetting(row), visibleColumns);
+    createDataGrid(container, settings, (row) => editSetting(row), (row) => deleteSetting(row), visibleColumns, settingsPage, loadSettings);
   }
 }
 
 function addSetting() {
+  if (!requireAdmin('Creating settings')) return;
+  
   const modal = document.getElementById('edit-settings-modal');
   const content = modal.querySelector('.modal-content');
   content.classList.remove('modal-edit');
@@ -1574,6 +1671,8 @@ function addSetting() {
 }
 
 async function editSetting(row) {
+  if (!requireAdmin('Editing settings')) return;
+  
   const modal = document.getElementById('edit-settings-modal');
   const content = modal.querySelector('.modal-content');
   content.classList.remove('modal-add');
@@ -1590,7 +1689,8 @@ async function editSetting(row) {
   
   // Resolve modified_by user ID to username
   if (row.modified_by) {
-    const users = await get('/api/users');
+    const usersResponse = await get('/api/users');
+    const users = usersResponse.data || usersResponse;
     const user = users.find(u => u.id === row.modified_by);
     document.getElementById('edit-settings-modified-by').value = user ? user.username : row.modified_by;
   } else {
@@ -1624,6 +1724,8 @@ async function saveSetting() {
 let settingToDelete = null;
 
 function deleteSetting(row) {
+  if (!requireAdmin('Deleting settings')) return;
+  
   settingToDelete = row;
   document.getElementById('delete-settings-key').textContent = row.key;
   document.getElementById('delete-settings-modal').style.display = 'flex';
@@ -1640,7 +1742,7 @@ async function confirmDeleteSetting() {
   }
 }
 
-function createDataGrid(container, data, onEdit, onDelete, visibleColumns) {
+function createDataGrid(container, data, onEdit, onDelete, visibleColumns, pageState, loadFunction) {
   container.innerHTML = '';
   if (data.length === 0) return;
 
@@ -1878,4 +1980,99 @@ function createDataGrid(container, data, onEdit, onDelete, visibleColumns) {
       row.style.display = matchFound ? '' : 'none';
     });
   });
+  
+  // Add pagination controls if pageState is provided
+  if (pageState && loadFunction) {
+    createPaginationControls(wrapper, pageState, loadFunction);
+  }
+}
+
+function createPaginationControls(wrapper, pageState, loadFunction) {
+  const totalPages = Math.ceil(pageState.total / pageState.pageSize);
+  
+  // Don't show pagination if only one page
+  if (totalPages <= 1) return;
+  
+  const paginationRow = document.createElement('div');
+  paginationRow.className = 'pagination-controls';
+  paginationRow.style.display = 'flex';
+  paginationRow.style.justifyContent = 'center';
+  paginationRow.style.alignItems = 'center';
+  paginationRow.style.padding = '12px';
+  paginationRow.style.backgroundColor = '#f4f4f4';
+  paginationRow.style.borderTop = '1px solid #ccc';
+  paginationRow.style.gap = '8px';
+  
+  // First page button (double triangle left)
+  const firstBtn = document.createElement('button');
+  firstBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path d="M18 17L13 12L18 7" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M11 17L6 12L11 7" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>`;
+  firstBtn.className = 'pagination-btn';
+  firstBtn.disabled = pageState.current === 1;
+  firstBtn.title = 'First page';
+  firstBtn.onclick = async () => {
+    pageState.current = 1;
+    await loadFunction();
+  };
+  
+  // Previous page button (single triangle left)
+  const prevBtn = document.createElement('button');
+  prevBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path d="M15 18L9 12L15 6" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>`;
+  prevBtn.className = 'pagination-btn';
+  prevBtn.disabled = pageState.current === 1;
+  prevBtn.title = 'Previous page';
+  prevBtn.onclick = async () => {
+    if (pageState.current > 1) {
+      pageState.current--;
+      await loadFunction();
+    }
+  };
+  
+  // Page info
+  const pageInfo = document.createElement('span');
+  pageInfo.style.padding = '0 12px';
+  pageInfo.style.fontSize = '13px';
+  pageInfo.style.color = '#333';
+  pageInfo.textContent = `Page ${pageState.current} of ${totalPages}`;
+  
+  // Next page button (single triangle right)
+  const nextBtn = document.createElement('button');
+  nextBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path d="M9 18L15 12L9 6" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>`;
+  nextBtn.className = 'pagination-btn';
+  nextBtn.disabled = pageState.current === totalPages;
+  nextBtn.title = 'Next page';
+  nextBtn.onclick = async () => {
+    if (pageState.current < totalPages) {
+      pageState.current++;
+      await loadFunction();
+    }
+  };
+  
+  // Last page button (double triangle right)
+  const lastBtn = document.createElement('button');
+  lastBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path d="M6 17L11 12L6 7" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M13 17L18 12L13 7" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>`;
+  lastBtn.className = 'pagination-btn';
+  lastBtn.disabled = pageState.current === totalPages;
+  lastBtn.title = 'Last page';
+  lastBtn.onclick = async () => {
+    pageState.current = totalPages;
+    await loadFunction();
+  };
+  
+  paginationRow.appendChild(firstBtn);
+  paginationRow.appendChild(prevBtn);
+  paginationRow.appendChild(pageInfo);
+  paginationRow.appendChild(nextBtn);
+  paginationRow.appendChild(lastBtn);
+  
+  wrapper.appendChild(paginationRow);
 }

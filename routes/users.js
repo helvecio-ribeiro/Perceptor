@@ -11,8 +11,21 @@ function requireAuth(req, res, next) {
 router.use(requireAuth);
 
 router.get('/', (req, res) => {
-  const users = db.prepare('SELECT id, username, email, name, picture, admin, approved, created_date, modified_date, modified_by FROM users').all();
-  res.json(users);
+  // Support ?all=true for dropdowns that need all results
+  if (req.query.all === 'true') {
+    const users = db.prepare('SELECT id, username, email, name, picture, admin, approved, created_date, modified_date, modified_by FROM users').all();
+    return res.json(users);
+  }
+  
+  const page = parseInt(req.query.page) || 1;
+  const pageSize = parseInt(req.query.pageSize) || 50;
+  const offset = (page - 1) * pageSize;
+  
+  // Get total count
+  const totalCount = db.prepare('SELECT COUNT(*) as count FROM users').get().count;
+  
+  const users = db.prepare('SELECT id, username, email, name, picture, admin, approved, created_date, modified_date, modified_by FROM users LIMIT ? OFFSET ?').all(pageSize, offset);
+  res.json({ data: users, total: totalCount });
 });
 
 router.post('/', async (req, res) => {

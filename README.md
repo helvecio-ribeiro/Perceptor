@@ -81,6 +81,7 @@ The system supports pluggable execution engines:
 - 5-second task queue processing
 - Automatic crash recovery on server restart
 - Configurable log sync delay (LOG_SYNC_DELAY setting) for reliable email attachments
+- **Task retry functionality**: Configurable retry attempts (0-10) with 5-second delay between retries
 
 ### Application Flow
 
@@ -88,6 +89,19 @@ The system supports pluggable execution engines:
 2. **Job Management**: Jobs contain ordered tasks → tasks define work to be done
 3. **Processing**: Background runner picks up enabled jobs → executes tasks → stores results
 4. **Monitoring**: Dashboard shows real-time statistics → users view job results
+
+### Key Features
+
+- **Recurring Runs**: Schedule jobs to repeat automatically at hourly, daily, or weekly intervals (see [REPEAT_RUNS_FEATURE.md](REPEAT_RUNS_FEATURE.md))
+- **Task Retry Logic**: Automatically retry failed tasks with configurable retry counts
+  - Note: `max_retries=3` means 4 total attempts (1 initial + 3 retries)
+  - See [TASK_RETRY_FEATURE.md](TASK_RETRY_FEATURE.md) for complete documentation
+- **Macro Substitution**: Reference encrypted settings in task parameters using `{MACRO_NAME}` format
+  - Eliminates hardcoded credentials in scripts
+  - See [MACRO_SUBSTITUTION.md](MACRO_SUBSTITUTION.md) for complete documentation
+- **Email Notifications**: Automatic notifications on run completion with log attachments
+- **Crash Recovery**: Interrupted runs automatically resume from last completed task on server restart
+- **Pluggable Engines**: Support for multiple execution engines (Bash, Python, Puppeteer, etc.)
 
 ## Project Structure
 

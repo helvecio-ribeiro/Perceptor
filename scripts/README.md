@@ -207,6 +207,56 @@ Edit `puppeteer-runner.js` to customize:
 - `videoCrf`: Video quality 0-51 (lower=better) (line 93)
 - Step delay: Change `delay(250)` value (line 166)
 
+## Test Scripts
+
+### failing-task.sh
+Tests retry logic by failing on first 2 attempts, succeeding on 3rd.
+
+**Usage:**
+```bash
+# Requires max_retries >= 2 to succeed
+bash scripts/failing-task.sh
+```
+
+**Output:**
+```
+Task execution attempt #1
+Simulating failure on attempt 1
+```
+
+See [TASK_RETRY_FEATURE.md](../TASK_RETRY_FEATURE.md) for details.
+
+### test-macros.sh
+Tests macro substitution by displaying received arguments.
+
+**Setup:**
+1. Add test setting (Admin → Settings):
+   - Key: `TEST_SECRET`
+   - Value: `MySecretValue123`
+
+2. Create job with task:
+   ```json
+   {
+     "name": "Test Macros",
+     "parameters": "[\"scripts/test-macros.sh\", \"--secret\", \"{TEST_SECRET}\", \"--key\", \"{API_KEY}\"]"
+   }
+   ```
+
+**Expected Output:**
+```
+=== Macro Substitution Test ===
+Script received the following arguments:
+Total arguments: 4
+Argument 1: --secret
+Argument 2: MySecretValue123
+Argument 3: --key
+Argument 4: {API_KEY}
+```
+
+Note: `{API_KEY}` left as-is if not defined in settings.
+
+See [MACRO_SUBSTITUTION.md](../MACRO_SUBSTITUTION.md) for details.
+
 ## Notes
 
 - Videos and screenshots are automatically organized in `logs/` directory when run via Perceptor

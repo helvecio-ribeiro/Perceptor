@@ -501,13 +501,13 @@ li {
   background: #0056b3;
 }
 
-#cancel-btn, #task-cancel-btn, #job-cancel-btn, #settings-cancel-btn, #delete-cancel-btn, #engine-cancel-btn, #delete-engine-cancel-btn, #delete-settings-cancel-btn, #delete-job-cancel-btn {
-  background-color: #000;
-  border-color: #000;
+#cancel-btn, #task-cancel-btn, #job-cancel-btn, #settings-cancel-btn, #delete-cancel-btn, #engine-cancel-btn, #delete-engine-cancel-btn, #delete-settings-cancel-btn, #delete-job-cancel-btn, #restricted-cancel-btn {
+  background-color: #333;
+  border-color: #333;
 }
 
-#cancel-btn:hover, #task-cancel-btn:hover, #job-cancel-btn:hover, #settings-cancel-btn:hover, #delete-cancel-btn:hover, #engine-cancel-btn:hover, #delete-engine-cancel-btn:hover, #delete-settings-cancel-btn:hover, #delete-job-cancel-btn:hover {
-  background-color: #333;
+#cancel-btn:hover, #task-cancel-btn:hover, #job-cancel-btn:hover, #settings-cancel-btn:hover, #delete-cancel-btn:hover, #engine-cancel-btn:hover, #delete-engine-cancel-btn:hover, #delete-settings-cancel-btn:hover, #delete-job-cancel-btn:hover, #restricted-cancel-btn:hover {
+  background-color: #555;
 }
 
 .modal-content label {
@@ -846,6 +846,51 @@ li {
   margin-top: 4px;
   font-size: 10px;
   color: #c00;
+}
+
+/* Pagination controls */
+.pagination-controls {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 12px;
+  background-color: #f4f4f4;
+  border-top: 1px solid #ccc;
+  gap: 8px;
+}
+
+.pagination-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  background-color: #333;
+  border: 1px solid #333;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.pagination-btn svg {
+  display: block;
+}
+
+.pagination-btn:hover:not(:disabled) {
+  background-color: #555;
+  border-color: #555;
+}
+
+.pagination-btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+  background-color: #666;
+  border-color: #666;
+}
+
+.pagination-btn:disabled svg path {
+  stroke: #999;
 }
 
 /* Mobile responsiveness - collapse sidebar on small screens */

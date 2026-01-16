@@ -10,8 +10,21 @@ function requireAuth(req, res, next) {
 router.use(requireAuth);
 
 router.get('/', (req, res) => {
-  const engines = db.prepare('SELECT id, name, description, spawn, created_date, modified_date, modified_by FROM engines').all();
-  res.json(engines);
+  // Support ?all=true for dropdowns that need all results
+  if (req.query.all === 'true') {
+    const engines = db.prepare('SELECT id, name, description, spawn, created_date, modified_date, modified_by FROM engines').all();
+    return res.json(engines);
+  }
+  
+  const page = parseInt(req.query.page) || 1;
+  const pageSize = parseInt(req.query.pageSize) || 50;
+  const offset = (page - 1) * pageSize;
+  
+  // Get total count
+  const totalCount = db.prepare('SELECT COUNT(*) as count FROM engines').get().count;
+  
+  const engines = db.prepare('SELECT id, name, description, spawn, created_date, modified_date, modified_by FROM engines LIMIT ? OFFSET ?').all(pageSize, offset);
+  res.json({ data: engines, total: totalCount });
 });
 
 router.post('/', (req, res) => {

@@ -11,6 +11,13 @@ function requireAuth(req, res, next) {
 router.use(requireAuth);
 
 router.get('/', (req, res) => {
+  const page = parseInt(req.query.page) || 1;
+  const pageSize = parseInt(req.query.pageSize) || 50;
+  const offset = (page - 1) * pageSize;
+  
+  // Get total count
+  const totalCount = db.prepare('SELECT COUNT(*) as count FROM runs').get().count;
+  
   const runs = db.prepare(`
     SELECT 
       runs.id,
@@ -30,10 +37,10 @@ router.get('/', (req, res) => {
     FROM runs
     JOIN jobs ON runs.job_id = jobs.id
     LEFT JOIN tasks ON runs.last_task_executed_id = tasks.id
-    WHERE jobs.user_id = ?
     ORDER BY runs.created_date DESC
-  `).all(req.session.userId);
-  res.json(runs);
+    LIMIT ? OFFSET ?
+  `).all(pageSize, offset);
+  res.json({ data: runs, total: totalCount });
 });
 
 router.post('/', (req, res) => {

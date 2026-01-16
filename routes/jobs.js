@@ -10,10 +10,57 @@ function requireAuth(req, res, next) {
 router.use(requireAuth);
 
 router.get('/', (req, res) => {
+  // Support ?all=true for dropdowns that need all results
+  if (req.query.all === 'true') {
+    const jobs = db.prepare(`
+      SELECT id, name, description, owner, status, result, created_date, modified_date, modified_by
+      FROM jobs
+    `).all();
+    
+    // Get all users for owner resolution
+    const users = db.prepare('SELECT id, username FROM users').all();
+    const userMap = {};
+    users.forEach(u => userMap[u.id] = u.username);
+    
+    // Get tasks for each job and resolve owner
+    jobs.forEach(job => {
+      // Resolve owner ID to username for display
+      job.ownerUsername = userMap[job.owner] || 'Unknown';
+      
+      job.tasks = db.prepare(`
+        SELECT t.id, t.name, t.description, t.engine_id, t.parameters, t.output_dir, t.max_retries, t.task_order,
+               e.name as engine_name
+        FROM tasks t
+        LEFT JOIN engines e ON t.engine_id = e.id
+        WHERE t.job_id = ?
+        ORDER BY t.task_order ASC
+      `).all(job.id);
+      
+      // Parse parameters if it's JSON
+      job.tasks.forEach(task => {
+        try {
+          task.parameters = JSON.parse(task.parameters);
+        } catch (e) {
+          // Keep as string if not valid JSON
+        }
+      });
+    });
+    
+    return res.json(jobs);
+  }
+  
+  const page = parseInt(req.query.page) || 1;
+  const pageSize = parseInt(req.query.pageSize) || 50;
+  const offset = (page - 1) * pageSize;
+  
+  // Get total count
+  const totalCount = db.prepare('SELECT COUNT(*) as count FROM jobs').get().count;
+  
   const jobs = db.prepare(`
     SELECT id, name, description, owner, status, result, created_date, modified_date, modified_by
     FROM jobs
-  `).all();
+    LIMIT ? OFFSET ?
+  `).all(pageSize, offset);
   
   // Get all users for owner resolution
   const users = db.prepare('SELECT id, username FROM users').all();
@@ -44,7 +91,7 @@ router.get('/', (req, res) => {
     });
   });
   
-  res.json(jobs);
+  res.json({ data: jobs, total: totalCount });
 });
 
 router.post('/', (req, res) => {
