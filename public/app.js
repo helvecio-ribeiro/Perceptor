@@ -1468,6 +1468,42 @@ document.addEventListener('DOMContentLoaded', () => {
       container.style.display = e.target.checked ? 'block' : 'none';
     });
   }
+  
+  // Setup drag-and-drop for Excel upload
+  const dropZone = document.getElementById('drop-zone');
+  if (dropZone) {
+    ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+      dropZone.addEventListener(eventName, preventDefaults, false);
+    });
+    
+    function preventDefaults(e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    
+    ['dragenter', 'dragover'].forEach(eventName => {
+      dropZone.addEventListener(eventName, () => {
+        dropZone.style.borderColor = '#4CAF50';
+        dropZone.style.background = '#e8f5e9';
+      }, false);
+    });
+    
+    ['dragleave', 'drop'].forEach(eventName => {
+      dropZone.addEventListener(eventName, () => {
+        dropZone.style.borderColor = '#ccc';
+        dropZone.style.background = '#f9f9f9';
+      }, false);
+    });
+    
+    dropZone.addEventListener('drop', (e) => {
+      const files = e.dataTransfer.files;
+      if (files.length > 0) {
+        const fileInput = document.getElementById('excel-file-input');
+        fileInput.files = files;
+        handleFileSelect({ target: fileInput });
+      }
+    }, false);
+  }
 });
 
 async function saveNewRun() {
@@ -2075,4 +2111,370 @@ function createPaginationControls(wrapper, pageState, loadFunction) {
   paginationRow.appendChild(lastBtn);
   
   wrapper.appendChild(paginationRow);
+}
+
+// ========================================
+// LAYOUTS MANAGEMENT
+// ========================================
+
+// Pagination state for layouts and dynamic tables
+let layoutsPage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 };
+let dynamicTablePage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 };
+let currentLayoutTableName = null;
+let uploadedPreviewData = null;
+
+// Show Layouts page
+function showLayouts() {
+  if (!requireAdmin('View Layouts')) return;
+  
+  document.querySelectorAll('.page').forEach(p => p.style.display = 'none');
+  document.getElementById('layouts-page').style.display = 'block';
+  
+  document.querySelectorAll('.menu-item').forEach(item => item.classList.remove('active'));
+  document.getElementById('layouts-menu-item').classList.add('active');
+  
+  layoutsPage.current = 1;
+  loadLayouts();
+}
+
+// Load layouts grid with pagination
+async function loadLayouts() {
+  try {
+    const response = await get(`/api/layouts?page=${layoutsPage.current}&pageSize=${layoutsPage.pageSize}`);
+    const data = response.data || response;
+    const total = response.total || data.length;
+    layoutsPage.total = total;
+    
+    const list = document.getElementById('layouts-list');
+    const noData = document.getElementById('layouts-no-data');
+    
+    if (data.length === 0) {
+      list.innerHTML = '';
+      noData.style.display = 'block';
+      return;
+    }
+    
+    noData.style.display = 'none';
+    
+    const wrapper = document.createElement('div');
+    
+    const grid = document.createElement('div');
+    grid.className = 'data-grid';
+    grid.innerHTML = `
+      <div class="grid-header">
+        <div>ID</div>
+        <div>Name</div>
+        <div>Description</div>
+        <div>Table Name</div>
+        <div>Created</div>
+        <div>Modified</div>
+        <div>Actions</div>
+      </div>
+    `;
+    
+    data.forEach(layout => {
+      const row = document.createElement('div');
+      row.className = 'grid-row';
+      row.innerHTML = `
+        <div>${layout.id}</div>
+        <div>${escapeHtml(layout.name)}</div>
+        <div>${escapeHtml(layout.description || '')}</div>
+        <div>${escapeHtml(layout.table_name)}</div>
+        <div>${formatDate(layout.created_date)}</div>
+        <div>${formatDate(layout.modified_date)}</div>
+        <div class="actions">
+          <button onclick="viewLayoutTable('${escapeHtml(layout.table_name)}', '${escapeHtml(layout.name)}')" title="View Data">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+          <button onclick="openDeleteLayoutModal(${layout.id}, '${escapeHtml(layout.name)}')" title="Delete">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6" stroke="#d32f2f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </div>
+      `;
+      grid.appendChild(row);
+    });
+    
+    wrapper.appendChild(grid);
+    addPaginationControls(wrapper, layoutsPage, loadLayouts);
+    list.innerHTML = '';
+    list.appendChild(wrapper);
+    
+  } catch (error) {
+    console.error('Failed to load layouts:', error);
+    showError('Failed to load layouts', 'layouts');
+  }
+}
+
+// Open upload modal
+function openUploadModal() {
+  if (!requireAdmin('Upload Excel')) return;
+  
+  document.getElementById('upload-layout-name').value = '';
+  document.getElementById('upload-description').value = '';
+  document.getElementById('excel-file-input').value = '';
+  document.getElementById('selected-file-name').textContent = '';
+  document.getElementById('upload-error-message').textContent = '';
+  uploadedPreviewData = null;
+  
+  const modal = document.getElementById('upload-modal');
+  modal.style.display = 'flex';
+}
+
+// Handle file selection
+function handleFileSelect(event) {
+  const file = event.target.files[0];
+  if (file) {
+    document.getElementById('selected-file-name').textContent = `Selected: ${file.name}`;
+  }
+}
+
+// Upload and preview Excel file
+async function uploadAndPreview() {
+  const nameInput = document.getElementById('upload-layout-name');
+  const descInput = document.getElementById('upload-description');
+  const fileInput = document.getElementById('excel-file-input');
+  const errorMsg = document.getElementById('upload-error-message');
+  
+  errorMsg.textContent = '';
+  
+  const name = nameInput.value.trim();
+  if (!name) {
+    errorMsg.textContent = 'Please enter a layout name';
+    return;
+  }
+  
+  const file = fileInput.files[0];
+  if (!file) {
+    errorMsg.textContent = 'Please select an Excel file';
+    return;
+  }
+  
+  if (file.size > 10 * 1024 * 1024) {
+    errorMsg.textContent = 'File size exceeds 10MB limit';
+    return;
+  }
+  
+  try {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('name', name);
+    formData.append('description', descInput.value.trim());
+    
+    const response = await fetch('/api/dynamic-tables/upload', {
+      method: 'POST',
+      body: formData
+    });
+    
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.error || 'Upload failed');
+    }
+    
+    uploadedPreviewData = await response.json();
+    closeModal();
+    showPreviewModal();
+    
+  } catch (error) {
+    console.error('Upload failed:', error);
+    errorMsg.textContent = error.message || 'Failed to upload file';
+  }
+}
+
+// Show preview modal with parsed data
+function showPreviewModal() {
+  if (!uploadedPreviewData) return;
+  
+  const modal = document.getElementById('preview-modal');
+  const content = document.getElementById('preview-content');
+  const errorMsg = document.getElementById('preview-error-message');
+  
+  errorMsg.textContent = '';
+  
+  const { headers, columnTypes, sampleRows } = uploadedPreviewData;
+  
+  let html = '<table style="width: 100%; border-collapse: collapse; font-size: 14px;">';
+  html += '<thead><tr style="background: #f5f5f5;">';
+  html += '<th style="padding: 8px; text-align: left; border: 1px solid #ddd;">Column</th>';
+  html += '<th style="padding: 8px; text-align: left; border: 1px solid #ddd;">Detected Type</th>';
+  html += '<th style="padding: 8px; text-align: left; border: 1px solid #ddd;">Sample Data</th>';
+  html += '</tr></thead><tbody>';
+  
+  headers.forEach((header, idx) => {
+    const samples = sampleRows.map(row => row[idx]).filter(v => v != null).slice(0, 3);
+    html += '<tr>';
+    html += `<td style="padding: 8px; border: 1px solid #ddd; font-weight: bold;">${escapeHtml(header)}</td>`;
+    html += `<td style="padding: 8px; border: 1px solid #ddd;">
+      <select id="type-${idx}" style="width: 100%; padding: 4px;">
+        <option value="TEXT" ${columnTypes[idx] === 'TEXT' ? 'selected' : ''}>TEXT</option>
+        <option value="INTEGER" ${columnTypes[idx] === 'INTEGER' ? 'selected' : ''}>INTEGER</option>
+        <option value="REAL" ${columnTypes[idx] === 'REAL' ? 'selected' : ''}>REAL</option>
+      </select>
+    </td>`;
+    html += `<td style="padding: 8px; border: 1px solid #ddd; color: #666; font-size: 12px;">${samples.map(s => escapeHtml(String(s))).join(', ')}</td>`;
+    html += '</tr>';
+  });
+  
+  html += '</tbody></table>';
+  content.innerHTML = html;
+  
+  modal.style.display = 'flex';
+}
+
+// Confirm import and create table
+async function confirmImport() {
+  if (!uploadedPreviewData) return;
+  
+  const errorMsg = document.getElementById('preview-error-message');
+  errorMsg.textContent = '';
+  
+  try {
+    const { headers, name, description, table_name } = uploadedPreviewData;
+    
+    // Collect user-selected column types
+    const columnTypes = headers.map((_, idx) => {
+      const select = document.getElementById(`type-${idx}`);
+      return select ? select.value : 'TEXT';
+    });
+    
+    const response = await fetch('/api/dynamic-tables/create-table', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name,
+        description,
+        table_name,
+        headers,
+        columnTypes,
+        rows: uploadedPreviewData.rows
+      })
+    });
+    
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.error || 'Failed to create table');
+    }
+    
+    closeModal();
+    uploadedPreviewData = null;
+    showLayouts();
+    
+  } catch (error) {
+    console.error('Failed to create table:', error);
+    errorMsg.textContent = error.message || 'Failed to create table';
+  }
+}
+
+// View layout table data
+async function viewLayoutTable(tableName, layoutName) {
+  if (!requireAdmin('View Table')) return;
+  
+  currentLayoutTableName = tableName;
+  dynamicTablePage.current = 1;
+  
+  document.querySelectorAll('.page').forEach(p => p.style.display = 'none');
+  document.getElementById('dynamic-table-page').style.display = 'block';
+  document.getElementById('dynamic-table-title').textContent = layoutName;
+  
+  loadDynamicTable();
+}
+
+// Load dynamic table data with pagination
+async function loadDynamicTable() {
+  if (!currentLayoutTableName) return;
+  
+  try {
+    const response = await get(`/api/dynamic-tables/${currentLayoutTableName}?page=${dynamicTablePage.current}&pageSize=${dynamicTablePage.pageSize}`);
+    const data = response.data || response;
+    const total = response.total || data.length;
+    dynamicTablePage.total = total;
+    
+    const list = document.getElementById('dynamic-table-list');
+    const noData = document.getElementById('dynamic-table-no-data');
+    
+    if (data.length === 0) {
+      list.innerHTML = '';
+      noData.style.display = 'block';
+      return;
+    }
+    
+    noData.style.display = 'none';
+    
+    const wrapper = document.createElement('div');
+    const grid = document.createElement('div');
+    grid.className = 'data-grid';
+    
+    // Get column names from first row
+    const columns = Object.keys(data[0]);
+    
+    // Create header
+    let headerHTML = '<div class="grid-header">';
+    columns.forEach(col => {
+      headerHTML += `<div>${escapeHtml(col)}</div>`;
+    });
+    headerHTML += '</div>';
+    grid.innerHTML = headerHTML;
+    
+    // Create rows
+    data.forEach(row => {
+      const rowDiv = document.createElement('div');
+      rowDiv.className = 'grid-row';
+      columns.forEach(col => {
+        const cell = document.createElement('div');
+        const value = row[col];
+        cell.textContent = value != null ? String(value) : '';
+        rowDiv.appendChild(cell);
+      });
+      grid.appendChild(rowDiv);
+    });
+    
+    wrapper.appendChild(grid);
+    addPaginationControls(wrapper, dynamicTablePage, loadDynamicTable);
+    list.innerHTML = '';
+    list.appendChild(wrapper);
+    
+  } catch (error) {
+    console.error('Failed to load table data:', error);
+    showError('Failed to load table data', 'dynamic-table');
+  }
+}
+
+// Open delete layout modal
+function openDeleteLayoutModal(id, name) {
+  if (!requireAdmin('Delete Layout')) return;
+  
+  document.getElementById('delete-layout-name').textContent = name;
+  document.getElementById('delete-layout-ok-btn').onclick = () => confirmDeleteLayout(id);
+  
+  const modal = document.getElementById('delete-layout-modal');
+  modal.style.display = 'flex';
+}
+
+// Confirm delete layout
+async function confirmDeleteLayout(id) {
+  if (!id) {
+    // Get id from button onclick if not passed
+    const btn = document.getElementById('delete-layout-ok-btn');
+    const onclickStr = btn.getAttribute('onclick');
+    const match = onclickStr.match(/confirmDeleteLayout\((\d+)\)/);
+    if (match) id = parseInt(match[1]);
+  }
+  
+  if (!id) {
+    console.error('No layout ID provided');
+    return;
+  }
+  
+  try {
+    await del(`/api/layouts/${id}`);
+    closeModal();
+    showLayouts();
+  } catch (error) {
+    console.error('Failed to delete layout:', error);
+    alert('Failed to delete layout: ' + (error.message || 'Unknown error'));
+  }
 }

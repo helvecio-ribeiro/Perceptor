@@ -70,6 +70,8 @@ app.use('/api/runs', require('./routes/runs'));
 app.use('/api/engines', require('./routes/engines'));
 app.use('/api/settings', require('./routes/settings'));
 app.use('/api/analytics', require('./routes/analytics'));
+app.use('/api/layouts', require('./routes/layouts'));
+app.use('/api/dynamic-tables', require('./routes/dynamic-tables'));
 
 // Queue status endpoint
 app.get('/api/queue/status', (req, res) => {

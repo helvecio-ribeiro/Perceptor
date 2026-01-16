@@ -9,6 +9,7 @@ A full-stack web application for managing jobs with nested task workflows, user 
 - [Dependencies](#dependencies)
 - [Database Schema](#database-schema)
 - [Email Notifications](#email-notification-configuration)
+- [Excel Import Feature](#excel-import-feature)
 - [Project Structure](#project-structure)
 - [Troubleshooting](#troubleshooting)
 
@@ -28,6 +29,8 @@ All dependencies are installed via `npm install`:
 | **body-parser** | ^1.20.2 | Parse JSON request bodies |
 | **nodemailer** | ^7.0.12 | Email notifications for run completion |
 | **dotenv** | ^17.2.3 | Environment variable management |
+| **xlsx** | ^0.18.5 | Excel file parsing and data extraction |
+| **multer** | ^1.4.5-lts.1 | Multipart form data handling for file uploads |
 
 ### System Requirements
 
@@ -486,6 +489,30 @@ View all sent emails in the web interface at http://localhost:1080
    - Purpose: Delay before reading log files to ensure they're fully written to disk
    - Adjust this value if emails contain incomplete logs on slower filesystems
 
+## Excel Import Feature
+
+The system includes a powerful Excel import feature that allows administrators to upload Excel files and automatically create SQLite tables from the data. This feature is available through the Layouts menu (visible to admins only).
+
+### Key Features
+- **Drag-and-drop Excel Upload**: Support for .xlsx, .xls, and .csv files (max 10MB)
+- **Automatic Type Detection**: Smart inference of column types (TEXT, INTEGER, REAL)
+- **Preview & Adjust**: Review detected schema and modify column types before import
+- **Layouts Registry**: Central tracking of all dynamically created tables
+- **Data Grid View**: Paginated viewing of imported table data
+- **Admin-Only Access**: All operations require administrator privileges
+
+### Quick Start
+1. Login as an admin user
+2. Click the Layouts menu item (grid icon with 4 squares)
+3. Click the + button to upload an Excel file
+4. Enter a layout name and optional description
+5. Drag-and-drop or browse for your Excel file
+6. Click Preview to see the detected schema
+7. Adjust column types if needed
+8. Click Create Table to import the data
+
+For complete documentation, see [EXCEL_IMPORT_FEATURE.md](EXCEL_IMPORT_FEATURE.md)
+
 ## Project Structure
 
 ```
@@ -500,6 +527,7 @@ View all sent emails in the web interface at http://localhost:1080
 ├── .env                   # SMTP configuration (gitignored)
 ├── logs/                  # Run logs directory (auto-created)
 │   └── run_*.log         # Per-run log files
+├── uploads/               # Temporary Excel upload storage (auto-created)
 ├── routes/
 │   ├── auth.js           # Authentication endpoints
 │   ├── users.js          # User management (admin)
@@ -508,7 +536,9 @@ View all sent emails in the web interface at http://localhost:1080
 │   ├── settings.js       # Encrypted settings (admin)
 │   ├── tasks.js          # Task management
 │   ├── runs.js           # Job execution history
-│   └── analytics.js      # Dashboard statistics
+│   ├── analytics.js      # Dashboard statistics
+│   ├── layouts.js        # Layout metadata CRUD (admin)
+│   └── dynamic-tables.js # Excel upload & table creation (admin)
 ├── public/
 │   ├── index.html        # SPA shell with all pages
 │   ├── app.js            # Frontend application logic
