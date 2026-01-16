@@ -14,7 +14,6 @@ function requireAdmin(req, res, next) {
 }
 
 router.use(requireAuth);
-router.use(requireAdmin);
 
 router.get('/', (req, res) => {
   // Support ?all=true for dropdowns

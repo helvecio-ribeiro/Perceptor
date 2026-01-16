@@ -2125,8 +2125,6 @@ let uploadedPreviewData = null;
 
 // Show Layouts page
 function showLayouts() {
-  if (!requireAdmin('View Layouts')) return;
-  
   document.querySelectorAll('.page').forEach(p => p.style.display = 'none');
   document.getElementById('layouts-page').style.display = 'block';
   
@@ -2212,8 +2210,6 @@ async function loadLayouts() {
 
 // Open upload modal
 function openUploadModal() {
-  if (!requireAdmin('Upload Excel')) return;
-  
   document.getElementById('upload-layout-name').value = '';
   document.getElementById('upload-description').value = '';
   document.getElementById('excel-file-input').value = '';
@@ -2371,8 +2367,6 @@ async function confirmImport() {
 
 // View layout table data
 async function viewLayoutTable(tableName, layoutName) {
-  if (!requireAdmin('View Table')) return;
-  
   currentLayoutTableName = tableName;
   dynamicTablePage.current = 1;
   
@@ -2445,8 +2439,6 @@ async function loadDynamicTable() {
 
 // Open delete layout modal
 function openDeleteLayoutModal(id, name) {
-  if (!requireAdmin('Delete Layout')) return;
-  
   document.getElementById('delete-layout-name').textContent = name;
   document.getElementById('delete-layout-ok-btn').onclick = () => confirmDeleteLayout(id);
   

@@ -32,7 +32,6 @@ function requireAdmin(req, res, next) {
 }
 
 router.use(requireAuth);
-router.use(requireAdmin);
 
 // Sanitize table/column names
 function sanitizeName(name) {
