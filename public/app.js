@@ -2301,14 +2301,15 @@ function showPreviewModal() {
   html += '</tr></thead><tbody>';
   
   headers.forEach((header, idx) => {
-    const samples = sampleRows.map(row => row[idx]).filter(v => v != null).slice(0, 3);
+    const samples = sampleRows.map(row => row[header]).filter(v => v != null).slice(0, 3);
+    const detectedType = columnTypes[header] || 'TEXT';
     html += '<tr>';
     html += `<td style="padding: 8px; border: 1px solid #ddd; font-weight: bold;">${escapeHtml(header)}</td>`;
     html += `<td style="padding: 8px; border: 1px solid #ddd;">
-      <select id="type-${idx}" style="width: 100%; padding: 4px;">
-        <option value="TEXT" ${columnTypes[idx] === 'TEXT' ? 'selected' : ''}>TEXT</option>
-        <option value="INTEGER" ${columnTypes[idx] === 'INTEGER' ? 'selected' : ''}>INTEGER</option>
-        <option value="REAL" ${columnTypes[idx] === 'REAL' ? 'selected' : ''}>REAL</option>
+      <select id="type-${idx}" data-header="${escapeHtml(header)}" style="width: 100%; padding: 4px;">
+        <option value="TEXT" ${detectedType === 'TEXT' ? 'selected' : ''}>TEXT</option>
+        <option value="INTEGER" ${detectedType === 'INTEGER' ? 'selected' : ''}>INTEGER</option>
+        <option value="REAL" ${detectedType === 'REAL' ? 'selected' : ''}>REAL</option>
       </select>
     </td>`;
     html += `<td style="padding: 8px; border: 1px solid #ddd; color: #666; font-size: 12px;">${samples.map(s => escapeHtml(String(s))).join(', ')}</td>`;

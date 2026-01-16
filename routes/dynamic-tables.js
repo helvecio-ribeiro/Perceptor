@@ -126,19 +126,34 @@ router.post('/upload', upload.single('file'), (req, res) => {
   }
   
   try {
+    const name = req.body.name;
+    const description = req.body.description || '';
+    
+    if (!name) {
+      fs.unlinkSync(req.file.path);
+      return res.status(400).json({ error: 'Layout name is required' });
+    }
+    
     const { headers, rows, columnTypes } = parseExcelFile(req.file.path);
     
     // Clean up uploaded file
     fs.unlinkSync(req.file.path);
+    
+    // Generate table name from layout name
+    const table_name = sanitizeName(name);
     
     // Count formulas (if any) - not critical for this implementation
     const hasFormulas = false; // Excel library gives computed values only
     
     res.json({
       success: true,
+      name,
+      description,
+      table_name,
       headers,
       columnTypes,
       sampleRows: rows.slice(0, 5), // First 5 rows for preview
+      rows, // Full dataset for table creation
       totalRows: rows.length,
       hasFormulas,
       data: rows // Send all data for table creation
