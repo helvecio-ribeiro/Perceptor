@@ -127,6 +127,53 @@ button:hover {
 }
 
 /* Data grid specific styles */
+.data-grid {
+  width: 100%;
+  background: white;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+}
+
+.grid-header {
+  display: flex;
+  background: #f5f5f5;
+  font-weight: bold;
+  border-bottom: 2px solid #ddd;
+}
+
+.grid-header > div {
+  flex: 1;
+  padding: 12px;
+  border-right: 1px solid #ddd;
+  font-size: 13px;
+}
+
+.grid-header > div:last-child {
+  border-right: none;
+}
+
+.grid-row {
+  display: flex;
+  border-bottom: 1px solid #eee;
+}
+
+.grid-row:hover {
+  background: #f9f9f9;
+}
+
+.grid-row > div {
+  flex: 1;
+  padding: 10px 12px;
+  border-right: 1px solid #eee;
+  font-size: 13px;
+  word-break: break-word;
+}
+
+.grid-row > div:last-child {
+  border-right: none;
+}
+
 table {
   font-size: 13px;
 }
@@ -501,12 +548,12 @@ li {
   background: #0056b3;
 }
 
-#cancel-btn, #task-cancel-btn, #job-cancel-btn, #settings-cancel-btn, #delete-cancel-btn, #engine-cancel-btn, #delete-engine-cancel-btn, #delete-settings-cancel-btn, #delete-job-cancel-btn, #restricted-cancel-btn {
+#cancel-btn, #task-cancel-btn, #job-cancel-btn, #settings-cancel-btn, #delete-cancel-btn, #engine-cancel-btn, #delete-engine-cancel-btn, #delete-settings-cancel-btn, #delete-job-cancel-btn, #restricted-cancel-btn, #upload-cancel-btn, #preview-cancel-btn, #delete-layout-cancel-btn, #dynamic-row-cancel-btn, #delete-dynamic-row-cancel-btn {
   background-color: #333;
   border-color: #333;
 }
 
-#cancel-btn:hover, #task-cancel-btn:hover, #job-cancel-btn:hover, #settings-cancel-btn:hover, #delete-cancel-btn:hover, #engine-cancel-btn:hover, #delete-engine-cancel-btn:hover, #delete-settings-cancel-btn:hover, #delete-job-cancel-btn:hover, #restricted-cancel-btn:hover {
+#cancel-btn:hover, #task-cancel-btn:hover, #job-cancel-btn:hover, #settings-cancel-btn:hover, #delete-cancel-btn:hover, #engine-cancel-btn:hover, #delete-engine-cancel-btn:hover, #delete-settings-cancel-btn:hover, #delete-job-cancel-btn:hover, #restricted-cancel-btn:hover, #upload-cancel-btn:hover, #preview-cancel-btn:hover, #delete-layout-cancel-btn:hover, #dynamic-row-cancel-btn:hover, #delete-dynamic-row-cancel-btn:hover {
   background-color: #555;
 }
 

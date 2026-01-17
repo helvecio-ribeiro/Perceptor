@@ -98,6 +98,10 @@ The system supports pluggable execution engines:
 - **Recurring Runs**: Schedule jobs to repeat automatically at hourly, daily, or weekly intervals (see [REPEAT_RUNS_FEATURE.md](REPEAT_RUNS_FEATURE.md))
 - **Task Retry Logic**: Automatically retry failed tasks with configurable retry counts
   - Note: `max_retries=3` means 4 total attempts (1 initial + 3 retries)
+- **Excel Import & Data Management**: Upload Excel/CSV files to create dynamic tables with full CRUD operations (see [EXCEL_IMPORT_FEATURE.md](EXCEL_IMPORT_FEATURE.md))
+  - Automatic type detection and schema preview
+  - Row-level add, edit, and delete operations
+  - Paginated data views with search and horizontal scrolling
   - See [TASK_RETRY_FEATURE.md](TASK_RETRY_FEATURE.md) for complete documentation
 - **Macro Substitution**: Reference encrypted settings in task parameters using `{MACRO_NAME}` format
   - Eliminates hardcoded credentials in scripts

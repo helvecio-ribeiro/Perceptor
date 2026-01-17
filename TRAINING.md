@@ -204,6 +204,36 @@ module.exports = router;
 - Uses AES-256-GCM encryption
 - Key/value pairs stored in database
 
+#### `routes/layouts.js`
+- **Purpose:** CRUD operations for layout metadata (admin-only)
+- **Key Endpoints:**
+  - `GET /api/layouts` - List all layouts (paginated)
+  - `POST /api/layouts` - Create layout record
+  - `PUT /api/layouts/:id` - Update layout name/description
+  - `DELETE /api/layouts/:id` - Drop table and delete layout record
+- **Important:** Delete operation drops the associated dynamic table
+
+#### `routes/dynamic-tables.js`
+- **Purpose:** Excel/CSV import and dynamic table management (admin-only)
+- **Key Functions:**
+  - `sanitizeName()` - SQL injection prevention for table/column names
+  - `inferColumnType()` - Auto-detect TEXT/INTEGER/REAL from data
+  - `parseExcelFile()` - Extract headers, data, and types from Excel files
+- **Key Endpoints:**
+  - `POST /api/dynamic-tables/upload` - Parse Excel file and return schema
+  - `POST /api/dynamic-tables/create-table` - Create table with confirmed schema
+  - `GET /api/dynamic-tables/:tableName` - Get table data (paginated)
+  - `POST /api/dynamic-tables/:tableName/rows` - Add new row
+  - `PUT /api/dynamic-tables/:tableName` - Update existing row
+  - `DELETE /api/dynamic-tables/:tableName/:id` - Delete row by ID
+- **Features:**
+  - File upload with multer (max 10MB, .xlsx/.xls/.csv)
+  - Automatic type inference with conservative defaults
+  - Date detection and Unix epoch conversion
+  - Boolean conversion (true/false → 1/0)
+  - NaN/Infinity handling → NULL
+  - Formula result extraction (not formula itself)
+
 #### `routes/users.js`
 - Admin-only user management
 - Approval workflow for new users

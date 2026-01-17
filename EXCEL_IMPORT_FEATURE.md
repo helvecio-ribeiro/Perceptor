@@ -18,6 +18,13 @@ The Excel Import feature allows administrators to upload Excel files (.xlsx, .xl
 4. **Table Creation**: Generate SQLite table with confirmed schema
 5. **Data Import**: Insert all rows from Excel into the new table
 
+### Row-Level Operations
+- **Add Row**: Create new records with form-based input
+- **Edit Row**: Modify existing records with pre-filled form
+- **Delete Row**: Remove individual records with confirmation
+- **Search**: Filter table rows in real-time
+- **Pagination**: Navigate large datasets efficiently
+
 ### Type Inference
 The system uses a conservative algorithm to detect column data types:
 
@@ -60,10 +67,29 @@ You can manually adjust detected types in the preview modal before creating the 
 - **Create Button**: Confirms schema and creates table
 
 ### Dynamic Table View
-- **Header**: Layout name with back button
-- **Grid**: Paginated view of all table data
+- **Header**: Layout name with "+" button and "back to layouts" link
+- **Grid**: Paginated view of all table data with horizontal scrolling
 - **Columns**: Dynamic based on Excel headers
-- **Pagination**: Standard navigation controls
+- **Actions Column**: Edit and Delete buttons for each row (sticky on right)
+- **Pagination**: Standard navigation controls with compact design
+- **Search**: Filter rows by any column value
+- **Row Operations**:
+  - **+ Button**: Opens Add Row modal
+  - **Edit Icon**: Opens Edit Row modal for selected row
+  - **Delete Icon**: Opens Delete confirmation for selected row
+
+### Row Edit Modal
+- **Title**: "Edit Row" (dark blue) or "Add Row" (dark green)
+- **Form Fields**: Auto-generated inputs for all columns
+- **Scrollable Area**: Vertical scroll for tables with many columns
+- **ID Field**: Read-only, shows existing value or "Auto-generated"
+- **OK Button**: Saves changes and reloads table
+- **Cancel Button**: Closes modal without saving
+
+### Row Delete Modal
+- **Row Info**: Shows first two column values (e.g., "1 | username")
+- **Confirmation**: Requires user confirmation before deletion
+- **Permanent**: Deleted rows cannot be recovered
 
 ## API Endpoints
 
@@ -78,9 +104,12 @@ DELETE /api/layouts/:id          # Drop table and delete layout
 
 ### Dynamic Tables
 ```
-POST   /api/dynamic-tables/upload           # Upload and parse Excel file
-POST   /api/dynamic-tables/create-table     # Create table with schema
-GET    /api/dynamic-tables/:tableName       # Get table data (paginated)
+POST   /api/dynamic-tables/upload                # Upload and parse Excel file
+POST   /api/dynamic-tables/create-table          # Create table with schema
+GET    /api/dynamic-tables/:tableName            # Get table data (paginated)
+POST   /api/dynamic-tables/:tableName/rows       # Add new row to table
+PUT    /api/dynamic-tables/:tableName            # Update existing row
+DELETE /api/dynamic-tables/:tableName/:id        # Delete row by ID
 ```
 
 ## Database Schema

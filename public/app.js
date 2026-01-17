@@ -4,6 +4,14 @@ let currentUser = null;
 // Global grid page size (will be loaded from settings)
 let gridPageSize = 50;
 
+// Utility function to escape HTML special characters
+function escapeHtml(text) {
+  if (text == null) return '';
+  const div = document.createElement('div');
+  div.textContent = String(text);
+  return div.innerHTML;
+}
+
 // Pagination state for each grid
 let jobsPage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 };
 let runsPage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 };
@@ -2023,6 +2031,18 @@ function createDataGrid(container, data, onEdit, onDelete, visibleColumns, pageS
   }
 }
 
+/**
+ * REUSABLE PAGINATION CONTROL COMPONENT
+ * 
+ * This function creates standardized pagination controls for all data grids.
+ * Any visual changes to pagination should be made here to propagate across all grids.
+ * 
+ * Used by: Jobs, Runs, Users, Engines, Settings, Layouts, Dynamic Tables
+ * 
+ * @param {HTMLElement} wrapper - Container element to append pagination controls to
+ * @param {Object} pageState - Pagination state object with { current, pageSize, total }
+ * @param {Function} loadFunction - Async function to call when page changes
+ */
 function createPaginationControls(wrapper, pageState, loadFunction) {
   const totalPages = Math.ceil(pageState.total / pageState.pageSize);
   
@@ -2034,10 +2054,10 @@ function createPaginationControls(wrapper, pageState, loadFunction) {
   paginationRow.style.display = 'flex';
   paginationRow.style.justifyContent = 'center';
   paginationRow.style.alignItems = 'center';
-  paginationRow.style.padding = '12px';
+  paginationRow.style.padding = '6px';
   paginationRow.style.backgroundColor = '#f4f4f4';
   paginationRow.style.borderTop = '1px solid #ccc';
-  paginationRow.style.gap = '8px';
+  paginationRow.style.gap = '6px';
   
   // First page button (double triangle left)
   const firstBtn = document.createElement('button');
@@ -2070,9 +2090,9 @@ function createPaginationControls(wrapper, pageState, loadFunction) {
   
   // Page info
   const pageInfo = document.createElement('span');
-  pageInfo.style.padding = '0 12px';
-  pageInfo.style.fontSize = '13px';
-  pageInfo.style.color = '#333';
+  pageInfo.style.padding = '0 8px';
+  pageInfo.style.fontSize = '11px';
+  pageInfo.style.color = '#666';
   pageInfo.textContent = `Page ${pageState.current} of ${totalPages}`;
   
   // Next page button (single triangle right)
@@ -2138,13 +2158,22 @@ function showLayouts() {
 // Load layouts grid with pagination
 async function loadLayouts() {
   try {
+    console.log('Loading layouts...');
     const response = await get(`/api/layouts?page=${layoutsPage.current}&pageSize=${layoutsPage.pageSize}`);
+    console.log('Layouts response:', response);
     const data = response.data || response;
     const total = response.total || data.length;
     layoutsPage.total = total;
     
+    console.log('Layouts data:', data, 'Total:', total);
+    
     const list = document.getElementById('layouts-list');
     const noData = document.getElementById('layouts-no-data');
+    
+    if (!list) {
+      console.error('layouts-list element not found!');
+      return;
+    }
     
     if (data.length === 0) {
       list.innerHTML = '';
@@ -2154,78 +2183,22 @@ async function loadLayouts() {
     
     noData.style.display = 'none';
     
-    const wrapper = document.createElement('div');
-    
-    const grid = document.createElement('div');
-    grid.className = 'data-grid';
-    grid.innerHTML = `
-      <div class="grid-header">
-        <div>ID</div>
-        <div>Name</div>
-        <div>Description</div>
-        <div>Table Name</div>
-        <div>Created</div>
-        <div>Modified</div>
-        <div>Actions</div>
-      </div>
-    `;
-    
-    data.forEach(layout => {
-      const row = document.createElement('div');
-      row.className = 'grid-row';
-      row.innerHTML = `
-        <div>${layout.id}</div>
-        <div>${escapeHtml(layout.name)}</div>
-        <div>${escapeHtml(layout.description || '')}</div>
-        <div>${escapeHtml(layout.table_name)}</div>
-        <div>${formatDate(layout.created_date)}</div>
-        <div>${formatDate(layout.modified_date)}</div>
-        <div class="actions">
-          <button onclick="viewLayoutTable('${escapeHtml(layout.table_name)}', '${escapeHtml(layout.name)}')" title="View Data">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-              <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-          </button>
-          <button onclick="openDeleteLayoutModal(${layout.id}, '${escapeHtml(layout.name)}')" title="Delete">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6" stroke="#d32f2f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-          </button>
-        </div>
-      `;
-      grid.appendChild(row);
-    });
-    
-    wrapper.appendChild(grid);
-    addPaginationControls(wrapper, layoutsPage, loadLayouts);
-    list.innerHTML = '';
-    list.appendChild(wrapper);
+    // Use standard createDataGrid for consistent look and feel
+    const visibleColumns = ['id', 'name', 'description', 'table_name', 'created_date', 'modified_date'];
+    createDataGrid(list, data, 
+      (row) => viewLayoutTable(row.table_name, row.name),  // onEdit -> View
+      (row) => openDeleteLayoutModal(row.id, row.name),     // onDelete
+      visibleColumns, 
+      layoutsPage, 
+      loadLayouts
+    );
     
   } catch (error) {
     console.error('Failed to load layouts:', error);
-    showError('Failed to load layouts', 'layouts');
-  }
-}
-
-// Open upload modal
-function openUploadModal() {
-  document.getElementById('upload-layout-name').value = '';
-  document.getElementById('upload-description').value = '';
-  document.getElementById('excel-file-input').value = '';
-  document.getElementById('selected-file-name').textContent = '';
-  document.getElementById('upload-error-message').textContent = '';
-  uploadedPreviewData = null;
-  
-  const modal = document.getElementById('upload-modal');
-  modal.style.display = 'flex';
-}
-
-// Handle file selection
-function handleFileSelect(event) {
-  const file = event.target.files[0];
-  if (file) {
-    document.getElementById('selected-file-name').textContent = `Selected: ${file.name}`;
+    const list = document.getElementById('layouts-list');
+    if (list) {
+      list.innerHTML = `<div style="padding: 20px; color: #d32f2f;">Failed to load layouts: ${error.message}</div>`;
+    }
   }
 }
 
@@ -2292,6 +2265,7 @@ function showPreviewModal() {
   errorMsg.textContent = '';
   
   const { headers, columnTypes, sampleRows } = uploadedPreviewData;
+  const dateColumns = uploadedPreviewData.dateColumns || [];
   
   let html = '<table style="width: 100%; border-collapse: collapse; font-size: 14px;">';
   html += '<thead><tr style="background: #f5f5f5;">';
@@ -2303,16 +2277,31 @@ function showPreviewModal() {
   headers.forEach((header, idx) => {
     const samples = sampleRows.map(row => row[header]).filter(v => v != null).slice(0, 3);
     const detectedType = columnTypes[header] || 'TEXT';
+    const isDateColumn = dateColumns.includes(header);
+    
+    // Format sample values for display
+    const formattedSamples = samples.map(s => {
+      if (typeof s === 'boolean') {
+        return `${s} (→${s ? 1 : 0})`;
+      }
+      if (isDateColumn && typeof s === 'number') {
+        // Convert Unix epoch to readable date
+        const date = new Date(s * 1000);
+        return `${date.toLocaleString()} (→${s})`;
+      }
+      return escapeHtml(String(s));
+    });
+    
     html += '<tr>';
     html += `<td style="padding: 8px; border: 1px solid #ddd; font-weight: bold;">${escapeHtml(header)}</td>`;
     html += `<td style="padding: 8px; border: 1px solid #ddd;">
       <select id="type-${idx}" data-header="${escapeHtml(header)}" style="width: 100%; padding: 4px;">
         <option value="TEXT" ${detectedType === 'TEXT' ? 'selected' : ''}>TEXT</option>
-        <option value="INTEGER" ${detectedType === 'INTEGER' ? 'selected' : ''}>INTEGER</option>
+        <option value="INTEGER" ${detectedType === 'INTEGER' ? 'selected' : ''}>INTEGER${isDateColumn ? ' (Date/Time)' : ''}</option>
         <option value="REAL" ${detectedType === 'REAL' ? 'selected' : ''}>REAL</option>
       </select>
     </td>`;
-    html += `<td style="padding: 8px; border: 1px solid #ddd; color: #666; font-size: 12px;">${samples.map(s => escapeHtml(String(s))).join(', ')}</td>`;
+    html += `<td style="padding: 8px; border: 1px solid #ddd; color: #666; font-size: 12px;">${formattedSamples.join(', ')}</td>`;
     html += '</tr>';
   });
   
@@ -2332,10 +2321,11 @@ async function confirmImport() {
   try {
     const { headers, name, description, table_name } = uploadedPreviewData;
     
-    // Collect user-selected column types
-    const columnTypes = headers.map((_, idx) => {
+    // Collect user-selected column types and build columns array
+    const columns = headers.map((header, idx) => {
       const select = document.getElementById(`type-${idx}`);
-      return select ? select.value : 'TEXT';
+      const type = select ? select.value : 'TEXT';
+      return { name: header, type };
     });
     
     const response = await fetch('/api/dynamic-tables/create-table', {
@@ -2344,10 +2334,9 @@ async function confirmImport() {
       body: JSON.stringify({
         name,
         description,
-        table_name,
-        headers,
-        columnTypes,
-        rows: uploadedPreviewData.rows
+        tableName: table_name,
+        columns,
+        data: uploadedPreviewData.rows
       })
     });
     
@@ -2398,43 +2387,380 @@ async function loadDynamicTable() {
     }
     
     noData.style.display = 'none';
+    list.innerHTML = '';
     
+    // Create search input
+    const searchContainer = document.createElement('div');
+    searchContainer.style.marginBottom = '10px';
+    
+    const searchInput = document.createElement('input');
+    searchInput.type = 'text';
+    searchInput.placeholder = 'Search...';
+    searchInput.style.width = '100%';
+    searchInput.style.padding = '8px 12px';
+    searchInput.style.fontSize = '13px';
+    searchInput.style.border = '1px solid #ccc';
+    searchInput.style.borderRadius = '10px';
+    searchInput.style.boxSizing = 'border-box';
+    
+    searchContainer.appendChild(searchInput);
+    list.appendChild(searchContainer);
+    
+    // Create container for table and pagination
+    const container = document.createElement('div');
+    
+    // Create wrapper with horizontal scrolling (for table only)
     const wrapper = document.createElement('div');
-    const grid = document.createElement('div');
-    grid.className = 'data-grid';
+    wrapper.style.borderRadius = '10px';
+    wrapper.style.overflow = 'auto';
+    wrapper.style.border = '1px solid #ccc';
+    wrapper.style.maxWidth = '100%';
+    
+    const table = document.createElement('table');
+    table.style.width = '100%';
+    table.style.borderCollapse = 'collapse';
+    table.style.minWidth = 'max-content';
     
     // Get column names from first row
     const columns = Object.keys(data[0]);
     
     // Create header
-    let headerHTML = '<div class="grid-header">';
-    columns.forEach(col => {
-      headerHTML += `<div>${escapeHtml(col)}</div>`;
+    const thead = document.createElement('thead');
+    const headerRow = document.createElement('tr');
+    columns.forEach((col, index) => {
+      const th = document.createElement('th');
+      const headerText = col.split('_').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
+      th.textContent = headerText;
+      th.style.padding = index === 0 ? '11px 4px 11px 9px' : '11px 4px';
+      th.style.backgroundColor = '#f4f4f4';
+      th.style.textAlign = 'center';
+      th.style.whiteSpace = 'nowrap';
+      headerRow.appendChild(th);
     });
-    headerHTML += '</div>';
-    grid.innerHTML = headerHTML;
     
-    // Create rows
-    data.forEach(row => {
-      const rowDiv = document.createElement('div');
-      rowDiv.className = 'grid-row';
-      columns.forEach(col => {
-        const cell = document.createElement('div');
+    // Actions header
+    const actionsTh = document.createElement('th');
+    actionsTh.textContent = 'Actions';
+    actionsTh.style.padding = '11px 8px 11px 14px';
+    actionsTh.style.backgroundColor = '#f4f4f4';
+    actionsTh.style.textAlign = 'center';
+    actionsTh.style.whiteSpace = 'nowrap';
+    actionsTh.style.position = 'sticky';
+    actionsTh.style.right = '0';
+    actionsTh.style.backgroundColor = '#f4f4f4';
+    actionsTh.style.boxShadow = '-2px 0 5px rgba(0,0,0,0.1)';
+    headerRow.appendChild(actionsTh);
+    
+    thead.appendChild(headerRow);
+    table.appendChild(thead);
+    
+    // Create body
+    const tbody = document.createElement('tbody');
+    data.forEach((row, rowIndex) => {
+      const tr = document.createElement('tr');
+      tr.style.borderBottom = '1px solid #eee';
+      
+      columns.forEach((col, colIndex) => {
+        const td = document.createElement('td');
         const value = row[col];
-        cell.textContent = value != null ? String(value) : '';
-        rowDiv.appendChild(cell);
+        
+        // Format value
+        let displayValue = '';
+        if (value == null) {
+          displayValue = '';
+        } else if (typeof value === 'number' && value > 1000000000 && value < 2000000000) {
+          // Looks like epoch timestamp
+          const date = new Date(value * 1000);
+          displayValue = date.getFullYear() + '-' + 
+            String(date.getMonth() + 1).padStart(2, '0') + '-' + 
+            String(date.getDate()).padStart(2, '0') + ' ' +
+            String(date.getHours()).padStart(2, '0') + ':' + 
+            String(date.getMinutes()).padStart(2, '0') + ':' + 
+            String(date.getSeconds()).padStart(2, '0');
+        } else {
+          displayValue = String(value);
+        }
+        
+        td.textContent = displayValue;
+        td.style.padding = colIndex === 0 ? '4px 4px 4px 9px' : '4px';
+        td.style.textAlign = 'center';
+        td.style.whiteSpace = 'nowrap';
+        td.style.lineHeight = '1.2';
+        
+        tr.appendChild(td);
       });
-      grid.appendChild(rowDiv);
+      
+      // Actions column with edit and delete buttons
+      const actionsTd = document.createElement('td');
+      actionsTd.style.padding = '4px 8px 4px 14px';
+      actionsTd.style.textAlign = 'center';
+      actionsTd.style.whiteSpace = 'nowrap';
+      actionsTd.style.position = 'sticky';
+      actionsTd.style.right = '0';
+      actionsTd.style.backgroundColor = rowIndex % 2 === 0 ? 'white' : '#fafafa';
+      actionsTd.style.boxShadow = '-2px 0 5px rgba(0,0,0,0.1)';
+      
+      // Create container for buttons to ensure horizontal layout
+      const actionsContainer = document.createElement('div');
+      actionsContainer.style.display = 'flex';
+      actionsContainer.style.justifyContent = 'center';
+      actionsContainer.style.alignItems = 'center';
+      actionsContainer.style.gap = '4px';
+      
+      // Edit button
+      const editBtn = document.createElement('button');
+      editBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>`;
+      editBtn.style.background = 'none';
+      editBtn.style.border = 'none';
+      editBtn.style.cursor = 'pointer';
+      editBtn.style.padding = '4px';
+      editBtn.style.display = 'flex';
+      editBtn.title = 'Edit';
+      editBtn.addEventListener('click', () => {
+        openEditDynamicRowModal(row);
+      });
+      
+      // Delete button
+      const deleteBtn = document.createElement('button');
+      deleteBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M3 6h18" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M10 11v6" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M14 11v6" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>`;
+      deleteBtn.style.background = 'none';
+      deleteBtn.style.border = 'none';
+      deleteBtn.style.cursor = 'pointer';
+      deleteBtn.style.padding = '4px';
+      deleteBtn.style.display = 'flex';
+      deleteBtn.title = 'Delete';
+      deleteBtn.addEventListener('click', () => {
+        openDeleteDynamicRowModal(row);
+      });
+      
+      actionsContainer.appendChild(editBtn);
+      actionsContainer.appendChild(deleteBtn);
+      actionsTd.appendChild(actionsContainer);
+      tr.appendChild(actionsTd);
+      
+      // Hover effect
+      tr.addEventListener('mouseenter', () => {
+        tr.style.backgroundColor = '#f9f9f9';
+        actionsTd.style.backgroundColor = '#f9f9f9';
+      });
+      tr.addEventListener('mouseleave', () => {
+        const bgColor = rowIndex % 2 === 0 ? 'white' : '#fafafa';
+        tr.style.backgroundColor = bgColor;
+        actionsTd.style.backgroundColor = bgColor;
+      });
+      
+      tbody.appendChild(tr);
     });
+    table.appendChild(tbody);
     
-    wrapper.appendChild(grid);
-    addPaginationControls(wrapper, dynamicTablePage, loadDynamicTable);
-    list.innerHTML = '';
-    list.appendChild(wrapper);
+    wrapper.appendChild(table);
+    container.appendChild(wrapper);
+    
+    // Add pagination controls outside the scrollable wrapper
+    createPaginationControls(container, dynamicTablePage, loadDynamicTable);
+    
+    list.appendChild(container);
+    
+    // Search functionality
+    searchInput.addEventListener('input', (e) => {
+      const searchTerm = e.target.value.toLowerCase();
+      const rows = tbody.querySelectorAll('tr');
+      
+      rows.forEach(row => {
+        const text = row.textContent.toLowerCase();
+        row.style.display = text.includes(searchTerm) ? '' : 'none';
+      });
+    });
     
   } catch (error) {
     console.error('Failed to load table data:', error);
-    showError('Failed to load table data', 'dynamic-table');
+    const list = document.getElementById('dynamic-table-list');
+    if (list) {
+      list.innerHTML = `<div style="padding: 20px; color: #d32f2f;">Failed to load table data: ${error.message}</div>`;
+    }
+  }
+}
+
+// Global variable to store the current row being edited
+let currentEditingRow = null;
+let isAddingNewRow = false;
+
+// Open add dynamic row modal
+function openAddDynamicRowModal() {
+  if (!currentLayoutTableName) return;
+  
+  isAddingNewRow = true;
+  const fieldsContainer = document.getElementById('edit-dynamic-row-fields');
+  const errorMsg = document.getElementById('dynamic-row-error-message');
+  const modalTitle = document.getElementById('dynamic-row-modal-title');
+  
+  errorMsg.textContent = '';
+  fieldsContainer.innerHTML = '';
+  modalTitle.textContent = 'Add Row';
+  modalTitle.style.color = '#2d5016'; // Dark green
+  
+  // Get columns from the first row in the table to know structure
+  // For now, create empty fields - we'll fetch table structure
+  fetch(`/api/dynamic-tables/${currentLayoutTableName}?page=1&pageSize=1`)
+    .then(res => res.json())
+    .then(result => {
+      const data = result.data || result;
+      if (data.length > 0) {
+        const sampleRow = data[0];
+        Object.keys(sampleRow).forEach(key => {
+          const label = document.createElement('label');
+          const displayName = key.split('_').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
+          
+          const input = document.createElement('input');
+          input.id = `edit-field-${key}`;
+          input.value = '';
+          
+          // Make ID field readonly and auto-filled
+          if (key.toLowerCase() === 'id') {
+            input.readOnly = true;
+            input.style.backgroundColor = '#f5f5f5';
+            input.placeholder = 'Auto-generated';
+          }
+          
+          label.textContent = displayName + ' ';
+          label.appendChild(input);
+          fieldsContainer.appendChild(label);
+        });
+      }
+    });
+  
+  // Set up OK button click handler
+  document.getElementById('dynamic-row-ok-btn').onclick = saveDynamicRow;
+  
+  const modal = document.getElementById('edit-dynamic-row-modal');
+  modal.style.display = 'flex';
+}
+
+// Open edit dynamic row modal
+function openEditDynamicRowModal(row) {
+  currentEditingRow = row;
+  isAddingNewRow = false;
+  const fieldsContainer = document.getElementById('edit-dynamic-row-fields');
+  const errorMsg = document.getElementById('dynamic-row-error-message');
+  const modalTitle = document.getElementById('dynamic-row-modal-title');
+  
+  errorMsg.textContent = '';
+  fieldsContainer.innerHTML = '';
+  modalTitle.textContent = 'Edit Row';
+  modalTitle.style.color = '#1e3a5f'; // Dark blue
+  
+  // Generate form fields for each column
+  Object.keys(row).forEach(key => {
+    const label = document.createElement('label');
+    const displayName = key.split('_').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
+    
+    const input = document.createElement('input');
+    input.id = `edit-field-${key}`;
+    input.value = row[key] != null ? row[key] : '';
+    
+    // Make ID field readonly if it exists
+    if (key.toLowerCase() === 'id') {
+      input.readOnly = true;
+      input.style.backgroundColor = '#f5f5f5';
+    }
+    
+    label.textContent = displayName + ' ';
+    label.appendChild(input);
+    fieldsContainer.appendChild(label);
+  });
+  
+  // Set up OK button click handler
+  document.getElementById('dynamic-row-ok-btn').onclick = saveDynamicRow;
+  
+  const modal = document.getElementById('edit-dynamic-row-modal');
+  modal.style.display = 'flex';
+}
+
+// Save dynamic row
+async function saveDynamicRow() {
+  if (!currentLayoutTableName) return;
+  
+  const errorMsg = document.getElementById('dynamic-row-error-message');
+  errorMsg.textContent = '';
+  
+  try {
+    // Collect values from form
+    const fieldsContainer = document.getElementById('edit-dynamic-row-fields');
+    const inputs = fieldsContainer.querySelectorAll('input');
+    const rowData = {};
+    
+    inputs.forEach(input => {
+      const key = input.id.replace('edit-field-', '');
+      // Skip ID field for add mode
+      if (isAddingNewRow && key.toLowerCase() === 'id') {
+        return;
+      }
+      rowData[key] = input.value;
+    });
+    
+    if (isAddingNewRow) {
+      // Send POST request to add new row
+      await post(`/api/dynamic-tables/${currentLayoutTableName}/rows`, rowData);
+    } else {
+      // Send PUT request to update existing row
+      await put(`/api/dynamic-tables/${currentLayoutTableName}`, rowData);
+    }
+    
+    closeModal();
+    await loadDynamicTable();
+  } catch (error) {
+    console.error('Failed to save row:', error);
+    errorMsg.textContent = error.message || 'Failed to save row';
+  }
+}
+
+// Open delete dynamic row modal
+function openDeleteDynamicRowModal(row) {
+  currentEditingRow = row;
+  
+  // Display first two column values on a single line with pipe separator
+  const columns = Object.keys(row);
+  const firstValue = columns[0] ? row[columns[0]] : '';
+  const secondValue = columns[1] ? row[columns[1]] : '';
+  
+  const infoElement = document.getElementById('delete-dynamic-row-info');
+  infoElement.innerHTML = `<strong>${escapeHtml(String(firstValue))} | ${escapeHtml(String(secondValue))}</strong>`;
+  
+  document.getElementById('delete-dynamic-row-ok-btn').onclick = confirmDeleteDynamicRow;
+  
+  const modal = document.getElementById('delete-dynamic-row-modal');
+  modal.style.display = 'flex';
+}
+
+// Confirm delete dynamic row
+async function confirmDeleteDynamicRow() {
+  if (!currentEditingRow || !currentLayoutTableName) return;
+  
+  try {
+    // Find the ID column value
+    const idKey = Object.keys(currentEditingRow).find(k => k.toLowerCase() === 'id');
+    const idValue = idKey ? currentEditingRow[idKey] : null;
+    
+    if (!idValue) {
+      alert('Cannot delete row: No ID found');
+      return;
+    }
+    
+    await del(`/api/dynamic-tables/${currentLayoutTableName}/${idValue}`);
+    
+    closeModal();
+    await loadDynamicTable();
+  } catch (error) {
+    console.error('Failed to delete row:', error);
+    alert('Failed to delete row: ' + (error.message || 'Unknown error'));
   }
 }
 

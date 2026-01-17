@@ -283,14 +283,57 @@
       </div>
       <div id="dynamic-table-page" class="page" style="display: none;">
         <div class="centered-content">
-          <div class="page-header">
-            <h3 id="dynamic-table-title"></h3>
-            <button onclick="showLayouts()" style="background: transparent; border: 1px solid #ccc; color: #333; font-size: 14px; padding: 8px 16px; border-radius: 4px;">← Back to Layouts</button>
+          <div style="margin-bottom: 20px;">
+            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 5px;">
+              <h3 id="dynamic-table-title" style="margin: 0;"></h3>
+              <button onclick="openAddDynamicRowModal()" style="background: transparent; border: none; cursor: pointer; padding: 0; display: flex; align-items: center;" title="Add new row">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 5v14M5 12h14" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+            </div>
+            <a href="#" onclick="showLayouts(); return false;" style="font-size: 11px; text-decoration: underline; color: #333; cursor: pointer;">back to layouts</a>
           </div>
           <div id="dynamic-table-list"></div>
           <div id="dynamic-table-no-data" class="no-data-message" style="display: none;">No data found in this table.</div>
         </div>
       </div>
+      
+      <!-- Dynamic Table Edit Modal -->
+      <div id="edit-dynamic-row-modal" class="modal">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h3 id="dynamic-row-modal-title">Edit Row</h3>
+            <div id="dynamic-row-error-message" class="error-message"></div>
+          </div>
+          <div class="modal-body" id="edit-dynamic-row-fields" style="max-height: 400px; overflow-y: auto;">
+            <!-- Fields will be dynamically generated -->
+          </div>
+          <div class="modal-footer">
+            <button id="dynamic-row-ok-btn">Ok</button>
+            <button onclick="closeModal()" id="dynamic-row-cancel-btn">Cancel</button>
+          </div>
+        </div>
+      </div>
+      
+      <!-- Dynamic Table Delete Modal -->
+      <div id="delete-dynamic-row-modal" class="modal">
+        <div class="modal-content modal-delete">
+          <div class="modal-header">
+            <h3>Delete Row</h3>
+          </div>
+          <div class="modal-body" style="text-align: center;">
+            <p style="margin: 15px 0; line-height: 1.6;">
+              <strong>Attention!</strong> You are about to delete this row:<br><br>
+              <span id="delete-dynamic-row-info"></span><br><br>
+              Are you sure you want to proceed?
+            </p>
+          </div>
+          <div class="modal-footer">
+            <button id="delete-dynamic-row-ok-btn">Ok</button>
+            <button onclick="closeModal()" id="delete-dynamic-row-cancel-btn">Cancel</button>
+          </div>
+        </div>
+      </div>
+      
       <div id="logs-page" class="page" style="display: none;">
         <div class="centered-content">
           <div class="page-header">
@@ -339,7 +382,7 @@
       </div>
       <div class="modal-body" style="text-align: center;">
         <p style="margin: 15px 0; line-height: 1.6;">
-          <strong>Attention!</strong> You are about to delete the following job <strong id="delete-job-name"></strong>.<br><br>
+          <strong>Attention!</strong> You are about to delete the following job: <br/><br/> <strong id="delete-job-name"></strong>.<br/><br/>
           This will also delete all associated tasks.<br><br>
           Continue?
         </p>
@@ -379,7 +422,7 @@
       </div>
       <div class="modal-body" style="text-align: center;">
         <p style="margin: 15px 0; line-height: 1.6;">
-          <strong>Attention!</strong> You are about to delete the key <strong id="delete-settings-key"></strong>.<br><br>
+          <strong>Attention!</strong> You are about to delete the key: <br/><br/> <strong id="delete-settings-key"></strong>.<br><br/>
           Continue?
         </p>
       </div>
@@ -396,7 +439,7 @@
       </div>
       <div class="modal-body" style="text-align: center;">
         <p style="margin: 15px 0; line-height: 1.6;">
-          <strong>Attention!</strong> You are about to delete the following user <strong id="delete-username"></strong>.<br><br>
+          <strong>Attention!</strong> You are about to delete the following user:<br/><br/> <strong id="delete-username"></strong>.<br/><br/>
           They will lose access to Perceptor.<br><br>
           Continue?
         </p>
@@ -437,7 +480,7 @@
       </div>
       <div class="modal-body" style="text-align: center;">
         <p style="margin: 15px 0; line-height: 1.6;">
-          <strong>Attention!</strong> You are about to delete the following engine <strong id="delete-engine-name"></strong>.<br><br>
+          <strong>Attention!</strong> You are about to delete the following engine:<br/><br/> <strong id="delete-engine-name"></strong>.<br><br/>
           Continue?
         </p>
       </div>
@@ -615,7 +658,7 @@
         <div id="preview-content" style="max-height: 400px; overflow: auto;"></div>
       </div>
       <div class="modal-footer">
-        <button onclick="confirmImport()" id="preview-ok-btn">Create Table</button>
+        <button onclick="confirmImport()" id="preview-ok-btn">Create</button>
         <button onclick="closeModal()" id="preview-cancel-btn">Cancel</button>
       </div>
     </div>
@@ -629,7 +672,7 @@
       </div>
       <div class="modal-body" style="text-align: center;">
         <p style="margin: 15px 0; line-height: 1.6;">
-          <strong>Warning!</strong> You are about to delete the layout <strong id="delete-layout-name"></strong>.<br><br>
+          <strong>Warning!</strong> You are about to delete the layout: <br/> <br/> <strong id="delete-layout-name"></strong>.<br/><br/1|>
           This will permanently delete the entire table and all its data.<br><br>
           This action cannot be undone. Continue?
         </p>

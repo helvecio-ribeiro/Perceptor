@@ -1,21 +1,37 @@
 const express = require('express');
 const https = require('https');
 const fs = require('fs');
+const path = require('path');
 const session = require('express-session');
 const bodyParser = require('body-parser');
+const rfs = require('rotating-file-stream');
 const db = require('./db');
 const scheduler = require('./scheduler');
 
 const app = express();
 
+// Create logs directory if it doesn't exist
+const logsDir = path.join(__dirname, 'logs');
+if (!fs.existsSync(logsDir)) {
+  fs.mkdirSync(logsDir, { recursive: true });
+}
+
+// Create rotating write stream for server logs
+const serverLogStream = rfs.createStream('server.log', {
+  size: '50M', // Rotate when file size exceeds 50MB
+  path: logsDir,
+  compress: 'gzip' // Compress rotated files
+});
+
 // In-memory log storage (max 1000 lines)
 const serverLogs = [];
 const MAX_LOG_LINES = 1000;
 
-// Override console.log to capture logs
+// Override console.log to capture logs and write to rotating file
 const originalConsoleLog = console.log;
 console.log = function(...args) {
-  const timestamp = new Date().toISOString();
+  const now = new Date();
+  const timestamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}:${String(now.getMilliseconds()).padStart(3, '0')}`;
   const message = args.map(arg => typeof arg === 'object' ? JSON.stringify(arg) : String(arg)).join(' ');
   const logEntry = `[${timestamp}] ${message}`;
   
@@ -24,13 +40,18 @@ console.log = function(...args) {
     serverLogs.shift(); // Remove oldest log
   }
   
-  originalConsoleLog.apply(console, args);
+  // Write to rotating log file
+  serverLogStream.write(logEntry + '\n');
+  
+  // Print to console with timestamp
+  originalConsoleLog.call(console, logEntry);
 };
 
 // Also capture console.error
 const originalConsoleError = console.error;
 console.error = function(...args) {
-  const timestamp = new Date().toISOString();
+  const now = new Date();
+  const timestamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}:${String(now.getMilliseconds()).padStart(3, '0')}`;
   const message = args.map(arg => typeof arg === 'object' ? JSON.stringify(arg) : String(arg)).join(' ');
   const logEntry = `[${timestamp}] ERROR: ${message}`;
   
@@ -39,7 +60,11 @@ console.error = function(...args) {
     serverLogs.shift();
   }
   
-  originalConsoleError.apply(console, args);
+  // Write to rotating log file
+  serverLogStream.write(logEntry + '\n');
+  
+  // Print to console with timestamp
+  originalConsoleError.call(console, logEntry);
 };
 
 // Load SSL certificate
@@ -56,6 +81,39 @@ app.use(session({
 }));
 app.use(express.static('public'));
 app.use('/static', express.static('static'));
+
+// API request logging middleware
+app.use('/api', (req, res, next) => {
+  const startTime = Date.now();
+  
+  // Capture the original res.json and res.send to log status code
+  const originalJson = res.json;
+  const originalSend = res.send;
+  let logged = false;
+  
+  const logRequest = () => {
+    if (!logged) {
+      logged = true;
+      const duration = Date.now() - startTime;
+      console.log(`API: ${req.method} ${req.originalUrl} - ${res.statusCode} (${duration}ms)`);
+    }
+  };
+  
+  res.json = function(data) {
+    logRequest();
+    return originalJson.call(this, data);
+  };
+  
+  res.send = function(data) {
+    logRequest();
+    return originalSend.call(this, data);
+  };
+  
+  // Also log on response finish (catches cases where neither json nor send is called)
+  res.on('finish', logRequest);
+  
+  next();
+});
 
 app.use('/api', (req, res, next) => {
   res.set('Cache-Control', 'no-cache');
@@ -130,4 +188,16 @@ https.createServer(options, app).listen(3000, '0.0.0.0', () => {
   
   // Start the task scheduler
   scheduler.startScheduler();
+});
+
+// Graceful shutdown
+process.on('SIGTERM', () => {
+  console.log('SIGTERM received, closing server log stream...');
+  serverLogStream.end();
+});
+
+process.on('SIGINT', () => {
+  console.log('SIGINT received, closing server log stream...');
+  serverLogStream.end();
+  process.exit(0);
 });
