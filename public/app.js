@@ -1,3 +1,49 @@
+// Show upload modal for Layouts (Excel/CSV import)
+function openUploadModal() {
+  if (!requireAdmin('Upload Excel')) return;
+  
+  document.getElementById('upload-layout-name').value = '';
+  document.getElementById('upload-description').value = '';
+  document.getElementById('excel-file-input').value = '';
+  document.getElementById('selected-file-name').textContent = '';
+  document.getElementById('upload-error-message').textContent = '';
+  uploadedPreviewData = null;
+  
+  const modal = document.getElementById('upload-modal');
+  modal.style.display = 'flex';
+}
+
+function closeUploadModal() {
+  const modal = document.getElementById('upload-layout-modal');
+  if (modal) modal.style.display = 'none';
+}
+
+async function uploadLayoutFile() {
+  const input = document.getElementById('layout-upload-input');
+  const status = document.getElementById('upload-layout-status');
+  if (!input.files || input.files.length === 0) {
+    status.textContent = 'Please select a file.';
+    return;
+  }
+  const file = input.files[0];
+  const formData = new FormData();
+  formData.append('file', file);
+  status.textContent = 'Uploading...';
+  try {
+    const res = await fetch('/api/layouts/upload', {
+      method: 'POST',
+      body: formData
+    });
+    if (!res.ok) throw new Error('Upload failed');
+    status.textContent = 'Upload successful!';
+    setTimeout(() => {
+      closeUploadModal();
+      location.reload();
+    }, 1000);
+  } catch (err) {
+    status.textContent = 'Upload failed: ' + err.message;
+  }
+}
 // Global current user state
 let currentUser = null;
 
@@ -1526,6 +1572,14 @@ document.addEventListener('DOMContentLoaded', () => {
     }, false);
   }
 });
+
+
+function handleFileSelect(event) {
+  const file = event.target.files[0];
+  if (file) {
+    document.getElementById('selected-file-name').textContent = `Selected: ${file.name}`;
+  }
+}
 
 async function saveNewRun() {
   const jobId = document.getElementById('run-job').value;
