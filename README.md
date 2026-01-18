@@ -212,7 +212,7 @@ CREATE TABLE tasks (
   description TEXT,
   agent TEXT,                      -- Processing agent name
   parameters TEXT,                 -- JSON configuration
-  output_dir TEXT,                 -- Output file path
+  output_to TEXT,                  -- Output file path (was output_dir)
   max_retries INTEGER DEFAULT 0,
   task_order INTEGER,              -- Execution sequence
   FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE
@@ -224,6 +224,7 @@ CREATE TABLE tasks (
 - task_order determines execution sequence
 - parameters stores JSON for agent configuration
 - Deleting a job automatically deletes all child tasks
+- The `output_to` field specifies the output file path for task results. If a relative file name is given, output will be written to `logs/tmp/<output_to>`. This replaces the previous `output_dir` field. All API calls and documentation now use `output_to`.
 
 #### `engines`
 Configuration for GBM processing engines.
