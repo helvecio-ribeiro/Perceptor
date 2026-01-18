@@ -85,9 +85,17 @@ This document provides comprehensive context for AI assistants (like Claude 4.5)
   - `processScheduledRuns()`: Checks for jobs to start (every 10 seconds - reduced from 60s)
   - `processTaskQueue()`: Executes tasks from queue (every 5 seconds)
   - `recoverInterruptedRuns()`: Resumes crashed runs on server restart
-  - `executeTask()`: Spawns child processes using `engine.spawn` command
+  - `executeTask()`: Spawns child processes using `engine.spawn` command (checks for Database Query engine first)
+  - `executeDatabaseQueryTask()`: Special handler for Database Query engine - makes HTTP request to CRUD API
   - `runLogStreams`: Map of active file streams for run logs
   - `closeRunLogStream()`: Returns Promise with configurable delay (LOG_SYNC_DELAY)
+- **Database Query Engine:**
+  - Special engine type that executes JSON queries against dynamic tables
+  - Parameters field contains the JSON query object
+  - Makes HTTP POST to `/api/dynamic-tables/api/query`
+  - Logs results directly to run log (row count, data, insert ID, changes count)
+  - Supports macro substitution in parameters
+  - Includes retry logic like other engines
 - **Important Patterns:**
   - Tasks have `task_order` (0-based in DB) displayed as 1-based in logs: Task #1/2, Task #2/2
   - Run status flow: `scheduled → started → running → finished/error/aborted`
@@ -214,18 +222,31 @@ module.exports = router;
 - **Important:** Delete operation drops the associated dynamic table
 
 #### `routes/dynamic-tables.js`
-- **Purpose:** Excel/CSV import and dynamic table management (admin-only)
+- **Purpose:** Excel/CSV import, dynamic table management, and unified CRUD API for engines (admin-only)
 - **Key Functions:**
   - `sanitizeName()` - SQL injection prevention for table/column names
   - `inferColumnType()` - Auto-detect TEXT/INTEGER/REAL from data
   - `parseExcelFile()` - Extract headers, data, and types from Excel files
-- **Key Endpoints:**
+  - `buildWhereClause()` - Build parameterized WHERE clauses from JSON
+  - `handleSelect()` - Execute SELECT with joins, where, orderBy, groupBy
+  - `handleInsert()` - Execute INSERT with type conversion
+  - `handleUpdate()` - Execute UPDATE with WHERE clause
+  - `handleDelete()` - Execute DELETE with required WHERE clause
+- **UI Endpoints:**
   - `POST /api/dynamic-tables/upload` - Parse Excel file and return schema
   - `POST /api/dynamic-tables/create-table` - Create table with confirmed schema
   - `GET /api/dynamic-tables/:tableName` - Get table data (paginated)
   - `POST /api/dynamic-tables/:tableName/rows` - Add new row
   - `PUT /api/dynamic-tables/:tableName` - Update existing row
   - `DELETE /api/dynamic-tables/:tableName/:id` - Delete row by ID
+- **Engine API (Unified CRUD):**
+  - `POST /api/dynamic-tables/api/query` - Single endpoint for all CRUD operations
+  - Accepts JSON with operation type (select/insert/update/delete) and parameters
+  - Supports: WHERE conditions, JOINs (INNER/LEFT/RIGHT/FULL OUTER), ORDER BY, GROUP BY, LIMIT/OFFSET
+  - Parameterized queries prevent SQL injection
+  - Validates operators and join types
+  - DELETE requires WHERE clause for safety
+  - See DYNAMIC_TABLE_API.md for full documentation
 - **Features:**
   - File upload with multer (max 10MB, .xlsx/.xls/.csv)
   - Automatic type inference with conservative defaults
@@ -233,6 +254,8 @@ module.exports = router;
   - Boolean conversion (true/false → 1/0)
   - NaN/Infinity handling → NULL
   - Formula result extraction (not formula itself)
+  - Full SQL flexibility through JSON structure
+  - Safe for use by Puppeteer engines (no additional auth needed on same server)
 
 #### `routes/users.js`
 - Admin-only user management
@@ -416,7 +439,7 @@ name TEXT                     -- Task name
 description TEXT              -- Task description
 engine_id INTEGER             -- FK to engines
 parameters TEXT               -- JSON or space-separated args
-output_dir TEXT               -- Working directory for execution
+output_to TEXT                -- Output file path (relative to logs/tmp or absolute)
 max_retries INTEGER DEFAULT 0 -- Retry attempts after initial failure (0-10)
                               -- Total attempts = 1 + max_retries
                               -- Example: max_retries=3 → 4 total attempts
@@ -743,13 +766,16 @@ createDataGrid('jobs-grid', columns, rows, actions);
 ```javascript
 // Tasks are executed via child_process.spawn():
 const child = spawn(engine.spawn, args, {
-  cwd: task.output_dir || process.cwd(),
+  cwd: process.cwd(),
   env: process.env
 });
 ```
 - stdout/stderr captured in real-time
 - Logged to console and file (`logs/run_{id}.log`)
 - Exit code 0 = success, non-zero = error
+
+// For parameters, you can use JSON format or plain text
+// For **Output To**, enter a file name (e.g., `results.csv`) or an absolute path. If a relative file name is given, output will be written to `logs/tmp/<output_to>`. The system logs the resolved absolute path and ensures the parent directory exists.
 
 ---
 

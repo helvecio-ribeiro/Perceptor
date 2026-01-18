@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   description TEXT,
   agent TEXT,
   parameters TEXT,
-  output_dir TEXT,
+  output_to TEXT,
   max_retries INTEGER DEFAULT 0,
   task_order INTEGER,
   FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE

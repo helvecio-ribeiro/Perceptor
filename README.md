@@ -102,6 +102,14 @@ The system supports pluggable execution engines:
   - Automatic type detection and schema preview
   - Row-level add, edit, and delete operations
   - Paginated data views with search and horizontal scrolling
+  - **Database Query Engine**: Dedicated engine for executing SQL queries using JSON syntax
+    - Simply paste JSON query in task parameters
+    - (Recommended) Set the `output_to` field to a file name (e.g., `results.csv`) or absolute path. If a relative file name is given, output will be written to `logs/tmp/<output_to>`. The system logs the resolved absolute path and ensures the parent directory exists.
+    - No coding required - just configure and run
+    - Results appear directly in run logs and, if set, in the output file as CSV
+  - **Engine Integration**: Unified JSON API for custom Puppeteer scripts
+  - Full SQL flexibility (SELECT with JOINs, WHERE, GROUP BY, ORDER BY)
+  - See [DYNAMIC_TABLE_API.md](DYNAMIC_TABLE_API.md) for engine API documentation
   - See [TASK_RETRY_FEATURE.md](TASK_RETRY_FEATURE.md) for complete documentation
 - **Macro Substitution**: Reference encrypted settings in task parameters using `{MACRO_NAME}` format
   - Eliminates hardcoded credentials in scripts

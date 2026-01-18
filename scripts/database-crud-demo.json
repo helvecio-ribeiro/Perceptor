@@ -1,0 +1,88 @@
+{
+  "name": "Database CRUD Demo",
+  "description": "Demonstrates using the Dynamic Table CRUD API from a Puppeteer engine",
+  "url": "https://example.com",
+  "tasks": [
+    {
+      "name": "create_demo_table",
+      "description": "Create a demo table for testing",
+      "type": "custom",
+      "config": {
+        "code": "async function createDemoTable(page) {\n  // This would be done through the UI or a separate API\n  // For this demo, assume table 'demo_products' exists with columns:\n  // id, name, price, category, in_stock, created_date\n  console.log('Assuming demo_products table exists');\n  return { success: true };\n}"
+      }
+    },
+    {
+      "name": "insert_products",
+      "description": "Insert sample products into the database",
+      "type": "custom",
+      "config": {
+        "code": "async function insertProducts(page) {\n  const products = [\n    { name: 'Laptop Pro', price: 1299.99, category: 'Electronics', in_stock: 1 },\n    { name: 'Wireless Mouse', price: 29.99, category: 'Electronics', in_stock: 1 },\n    { name: 'Desk Chair', price: 249.99, category: 'Furniture', in_stock: 1 },\n    { name: 'Monitor 27\"', price: 399.99, category: 'Electronics', in_stock: 0 },\n    { name: 'Keyboard RGB', price: 89.99, category: 'Electronics', in_stock: 1 }\n  ];\n\n  const timestamp = Math.floor(Date.now() / 1000);\n  \n  for (const product of products) {\n    const query = {\n      operation: 'insert',\n      table: 'demo_products',\n      values: {\n        ...product,\n        created_date: timestamp\n      }\n    };\n    \n    const response = await fetch('http://localhost:3000/api/dynamic-tables/api/query', {\n      method: 'POST',\n      headers: { 'Content-Type': 'application/json' },\n      body: JSON.stringify(query)\n    });\n    \n    const result = await response.json();\n    console.log(`Inserted ${product.name} with ID: ${result.insertId}`);\n  }\n  \n  return { success: true, count: products.length };\n}"
+      }
+    },
+    {
+      "name": "query_all_products",
+      "description": "Query all products from the database",
+      "type": "custom",
+      "config": {
+        "code": "async function queryAllProducts(page) {\n  const query = {\n    operation: 'select',\n    table: 'demo_products',\n    columns: ['*'],\n    orderBy: [\n      { column: 'name', direction: 'ASC' }\n    ]\n  };\n  \n  const response = await fetch('http://localhost:3000/api/dynamic-tables/api/query', {\n    method: 'POST',\n    headers: { 'Content-Type': 'application/json' },\n    body: JSON.stringify(query)\n  });\n  \n  const result = await response.json();\n  console.log(`Found ${result.rowCount} products:`);\n  result.data.forEach(product => {\n    console.log(`  - ${product.name}: $${product.price} (${product.in_stock ? 'In Stock' : 'Out of Stock'})`);\n  });\n  \n  return result;\n}"
+      }
+    },
+    {
+      "name": "query_electronics",
+      "description": "Query only electronics products",
+      "type": "custom",
+      "config": {
+        "code": "async function queryElectronics(page) {\n  const query = {\n    operation: 'select',\n    table: 'demo_products',\n    columns: ['name', 'price', 'in_stock'],\n    where: {\n      conditions: [\n        { column: 'category', operator: '=', value: 'Electronics' },\n        { column: 'in_stock', operator: '=', value: 1 }\n      ],\n      logic: 'AND'\n    },\n    orderBy: [\n      { column: 'price', direction: 'ASC' }\n    ]\n  };\n  \n  const response = await fetch('http://localhost:3000/api/dynamic-tables/api/query', {\n    method: 'POST',\n    headers: { 'Content-Type': 'application/json' },\n    body: JSON.stringify(query)\n  });\n  \n  const result = await response.json();\n  console.log(`Found ${result.rowCount} electronics in stock:`);\n  result.data.forEach(product => {\n    console.log(`  - ${product.name}: $${product.price}`);\n  });\n  \n  return result;\n}"
+      }
+    },
+    {
+      "name": "update_price",
+      "description": "Update product price",
+      "type": "custom",
+      "config": {
+        "code": "async function updatePrice(page) {\n  const query = {\n    operation: 'update',\n    table: 'demo_products',\n    values: {\n      price: 24.99\n    },\n    where: {\n      conditions: [\n        { column: 'name', operator: '=', value: 'Wireless Mouse' }\n      ]\n    }\n  };\n  \n  const response = await fetch('http://localhost:3000/api/dynamic-tables/api/query', {\n    method: 'POST',\n    headers: { 'Content-Type': 'application/json' },\n    body: JSON.stringify(query)\n  });\n  \n  const result = await response.json();\n  console.log(`Updated ${result.changes} product(s) - Wireless Mouse price changed to $24.99`);\n  \n  return result;\n}"
+      }
+    },
+    {
+      "name": "update_stock_status",
+      "description": "Update stock status for out of stock items",
+      "type": "custom",
+      "config": {
+        "code": "async function updateStockStatus(page) {\n  const query = {\n    operation: 'update',\n    table: 'demo_products',\n    values: {\n      in_stock: 1\n    },\n    where: {\n      conditions: [\n        { column: 'in_stock', operator: '=', value: 0 }\n      ]\n    }\n  };\n  \n  const response = await fetch('http://localhost:3000/api/dynamic-tables/api/query', {\n    method: 'POST',\n    headers: { 'Content-Type': 'application/json' },\n    body: JSON.stringify(query)\n  });\n  \n  const result = await response.json();\n  console.log(`Updated ${result.changes} product(s) to in stock`);\n  \n  return result;\n}"
+      }
+    },
+    {
+      "name": "query_price_range",
+      "description": "Query products in a specific price range",
+      "type": "custom",
+      "config": {
+        "code": "async function queryPriceRange(page) {\n  const query = {\n    operation: 'select',\n    table: 'demo_products',\n    columns: ['name', 'price', 'category'],\n    where: {\n      conditions: [\n        { column: 'price', operator: '>=', value: 50 },\n        { column: 'price', operator: '<=', value: 500 }\n      ],\n      logic: 'AND'\n    },\n    orderBy: [\n      { column: 'price', direction: 'DESC' }\n    ]\n  };\n  \n  const response = await fetch('http://localhost:3000/api/dynamic-tables/api/query', {\n    method: 'POST',\n    headers: { 'Content-Type': 'application/json' },\n    body: JSON.stringify(query)\n  });\n  \n  const result = await response.json();\n  console.log(`Found ${result.rowCount} products between $50 and $500:`);\n  result.data.forEach(product => {\n    console.log(`  - ${product.name}: $${product.price} (${product.category})`);\n  });\n  \n  return result;\n}"
+      }
+    },
+    {
+      "name": "aggregate_by_category",
+      "description": "Get statistics grouped by category",
+      "type": "custom",
+      "config": {
+        "code": "async function aggregateByCategory(page) {\n  const query = {\n    operation: 'select',\n    table: 'demo_products',\n    columns: [\n      'category',\n      'COUNT(*) as product_count',\n      'AVG(price) as avg_price',\n      'MIN(price) as min_price',\n      'MAX(price) as max_price'\n    ],\n    groupBy: ['category'],\n    orderBy: [\n      { column: 'category', direction: 'ASC' }\n    ]\n  };\n  \n  const response = await fetch('http://localhost:3000/api/dynamic-tables/api/query', {\n    method: 'POST',\n    headers: { 'Content-Type': 'application/json' },\n    body: JSON.stringify(query)\n  });\n  \n  const result = await response.json();\n  console.log('Product statistics by category:');\n  result.data.forEach(cat => {\n    console.log(`  ${cat.category}:`);\n    console.log(`    - Products: ${cat.product_count}`);\n    console.log(`    - Avg Price: $${cat.avg_price.toFixed(2)}`);\n    console.log(`    - Price Range: $${cat.min_price} - $${cat.max_price}`);\n  });\n  \n  return result;\n}"
+      }
+    },
+    {
+      "name": "delete_expensive_items",
+      "description": "Delete products over a certain price",
+      "type": "custom",
+      "config": {
+        "code": "async function deleteExpensiveItems(page) {\n  // First, query to see what will be deleted\n  const selectQuery = {\n    operation: 'select',\n    table: 'demo_products',\n    columns: ['name', 'price'],\n    where: {\n      conditions: [\n        { column: 'price', operator: '>', value: 1000 }\n      ]\n    }\n  };\n  \n  let response = await fetch('http://localhost:3000/api/dynamic-tables/api/query', {\n    method: 'POST',\n    headers: { 'Content-Type': 'application/json' },\n    body: JSON.stringify(selectQuery)\n  });\n  \n  let result = await response.json();\n  console.log(`Found ${result.rowCount} products over $1000:`);\n  result.data.forEach(product => {\n    console.log(`  - ${product.name}: $${product.price}`);\n  });\n  \n  // Now delete them\n  const deleteQuery = {\n    operation: 'delete',\n    table: 'demo_products',\n    where: {\n      conditions: [\n        { column: 'price', operator: '>', value: 1000 }\n      ]\n    }\n  };\n  \n  response = await fetch('http://localhost:3000/api/dynamic-tables/api/query', {\n    method: 'POST',\n    headers: { 'Content-Type': 'application/json' },\n    body: JSON.stringify(deleteQuery)\n  });\n  \n  result = await response.json();\n  console.log(`Deleted ${result.changes} expensive product(s)`);\n  \n  return result;\n}"
+      }
+    },
+    {
+      "name": "final_count",
+      "description": "Get final product count",
+      "type": "custom",
+      "config": {
+        "code": "async function finalCount(page) {\n  const query = {\n    operation: 'select',\n    table: 'demo_products',\n    columns: ['COUNT(*) as total']\n  };\n  \n  const response = await fetch('http://localhost:3000/api/dynamic-tables/api/query', {\n    method: 'POST',\n    headers: { 'Content-Type': 'application/json' },\n    body: JSON.stringify(query)\n  });\n  \n  const result = await response.json();\n  console.log(`Final product count: ${result.data[0].total}`);\n  \n  return result;\n}"
+      }
+    }
+  ],
+  "macros": {}
+}

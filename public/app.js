@@ -861,7 +861,11 @@ function renderEditorTasks() {
 
     const paramsTextarea = document.createElement("textarea");
     paramsTextarea.rows = 2;
-    paramsTextarea.value = task.parameters || "";
+    if (typeof task.parameters === 'object' && task.parameters !== null) {
+      paramsTextarea.value = JSON.stringify(task.parameters, null, 2);
+    } else {
+      paramsTextarea.value = task.parameters || "";
+    }
 
     const updateParamsPlaceholder = () => {
       // Placeholder can be updated based on engine if needed
@@ -876,9 +880,9 @@ function renderEditorTasks() {
     paramsWrapper.appendChild(paramsTextarea);
     body.appendChild(paramsWrapper);
 
-    // Output directory
-    body.appendChild(createEditorInput("Output Directory (optional)", task.output_dir || "",
-      (value) => currentJob.tasks[index].output_dir = value, false));
+    // Output to
+    body.appendChild(createEditorInput("Output to", task.output_to || "",
+      (value) => currentJob.tasks[index].output_to = value, false));
 
     // Max retries
     const maxRetriesWrapper = document.createElement("div");
@@ -954,7 +958,7 @@ function addTaskToEditor() {
     description: "",
     engine_id: null,
     parameters: "",
-    output_dir: "",
+    output_to: "",
     max_retries: 0
   });
   renderEditorTasks();
@@ -977,6 +981,15 @@ function updateJobFieldsFromInputs() {
   currentJob.owner = parseInt(document.getElementById('jobOwner').value) || null;
   currentJob.name = document.getElementById('jobName').value || "";
   currentJob.status = document.getElementById('jobStatus').value || 'enabled';
+  // Ensure output_to is updated from editor inputs
+  if (currentJob.tasks && Array.isArray(currentJob.tasks)) {
+    currentJob.tasks.forEach((task, idx) => {
+      const outputInput = document.querySelectorAll('.editor-task-body')[idx]?.querySelector('input[type="text"]');
+      if (outputInput) {
+        task.output_to = outputInput.value;
+      }
+    });
+  }
 }
 
 function validateJobEditor() {
@@ -1004,7 +1017,7 @@ function validateJobEditor() {
       if (!task.engine_id) {
         errors.push(`Task ${idx + 1}: engine must be selected`);
       }
-      if (!task.parameters || task.parameters.trim() === "") {
+      if (!task.parameters || (typeof task.parameters === 'string' ? task.parameters.trim() === "" : false)) {
         errors.push(`Task ${idx + 1}: parameters are required`);
       }
     });
@@ -1070,7 +1083,7 @@ function loadExampleJob() {
         description: "Run a puppeteer recording with Bot Lupita",
         agent: "puppetter",
         parameters: "BotLupita1.json",
-        output_dir: "output/lupita/example",
+        output_to: "output/lupita/example",
         max_retries: 1
       },
       {
@@ -1078,7 +1091,7 @@ function loadExampleJob() {
         description: "Add two numbers using Python",
         agent: "python",
         parameters: "add(5, 3)",
-        output_dir: "",
+        output_to: "",
         max_retries: 2
       },
       {
@@ -1086,7 +1099,7 @@ function loadExampleJob() {
         description: "Echo a message using Python",
         agent: "python",
         parameters: "echo('Hello from job runner!')",
-        output_dir: "",
+        output_to: "",
         max_retries: 0
       },
       {
@@ -1094,7 +1107,7 @@ function loadExampleJob() {
         description: "List current directory contents",
         agent: "cmd",
         parameters: "ls -la",
-        output_dir: "",
+        output_to: "",
         max_retries: 1
       }
     ]
