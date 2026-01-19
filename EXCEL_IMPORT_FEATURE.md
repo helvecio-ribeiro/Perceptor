@@ -62,6 +62,8 @@ You can manually adjust detected types in the preview modal before creating the 
 
 ### Preview Modal
 - **Schema Table**: Shows detected columns, types, and sample data
+- **Rename Columns**: Click on a column name to edit it directly in the preview table before creating the table
+- **Delete Columns**: Remove unwanted columns using the delete button in the preview table (with confirmation modal)
 - **Type Selection**: Dropdown to change column types (TEXT, INTEGER, REAL)
 - **Sample Data**: First 3 non-null values from each column
 - **Create Button**: Confirms schema and creates table
@@ -201,7 +203,7 @@ Each uploaded Excel file creates a new table with:
 - **Formulas**: Only computed values are imported
 - **Errors**: Formula errors stored as NULL
 - **Unique Names**: Layout names and table names must be unique
-- **No Edit**: Once created, table schema cannot be modified (delete and recreate)
+- **No Edit**: Once created, table schema cannot be modified (delete and recreate). However, you can rename or delete columns in the preview modal before finalizing the table.
 - **Admin Only**: All features restricted to administrators
 
 ## Future Enhancements

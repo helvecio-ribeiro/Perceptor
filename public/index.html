@@ -1,3 +1,22 @@
+  <!-- Delete Preview Column Modal -->
+  <div id="delete-preview-col-modal" class="modal">
+    <div class="modal-content modal-delete">
+      <div class="modal-header">
+        <h3>Delete Column</h3>
+      </div>
+      <div class="modal-body" style="text-align: center;">
+        <p style="margin: 15px 0; line-height: 1.6;">
+          <strong>Warning!</strong> You are about to delete the column: <br/><br/><strong id="delete-preview-col-name"></strong>.<br/><br/>
+          This column will not be included in the table.<br><br>
+          This action cannot be undone. Continue?
+        </p>
+      </div>
+      <div class="modal-footer">
+        <button onclick="confirmDeletePreviewCol()" id="delete-preview-col-ok-btn">Delete</button>
+        <button onclick="closeModal()" id="delete-preview-col-cancel-btn" style="background-color: #333; color: #fff;">Cancel</button>
+      </div>
+    </div>
+  </div>
 <!DOCTYPE html>
 <html lang="en">
 <head>

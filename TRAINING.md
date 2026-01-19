@@ -27,7 +27,8 @@ This document provides comprehensive context for AI assistants (like Claude 4.5)
 ┌─────────────────────────────────────────────────────────────┐
 │                     Browser (SPA)                           │
 │  index.html + app.js + styles.css                          │
-│  Client-side routing, dynamic grids, modal dialogs         │
+│  Client-side routing, dynamic grids, modal dialogs, editable/deletable columns in preview │
+  - **Preview Modal:** Before creating a table from Excel/CSV, users can rename columns or delete unwanted columns directly in the preview modal. This allows for custom schema adjustment before import.
 └─────────────────────┬───────────────────────────────────────┘
                       │ HTTP/JSON API
 ┌─────────────────────▼───────────────────────────────────────┐
@@ -226,7 +227,7 @@ module.exports = router;
 - **Key Functions:**
   - `sanitizeName()` - SQL injection prevention for table/column names
   - `inferColumnType()` - Auto-detect TEXT/INTEGER/REAL from data
-  - `parseExcelFile()` - Extract headers, data, and types from Excel files
+  - `parseExcelFile()` - Extract headers, data, and types from Excel files (supports column renaming and deletion in preview)
   - `buildWhereClause()` - Build parameterized WHERE clauses from JSON
   - `handleSelect()` - Execute SELECT with joins, where, orderBy, groupBy
   - `handleInsert()` - Execute INSERT with type conversion

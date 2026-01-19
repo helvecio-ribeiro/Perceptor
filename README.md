@@ -98,19 +98,20 @@ The system supports pluggable execution engines:
 - **Recurring Runs**: Schedule jobs to repeat automatically at hourly, daily, or weekly intervals (see [REPEAT_RUNS_FEATURE.md](REPEAT_RUNS_FEATURE.md))
 - **Task Retry Logic**: Automatically retry failed tasks with configurable retry counts
   - Note: `max_retries=3` means 4 total attempts (1 initial + 3 retries)
-- **Excel Import & Data Management**: Upload Excel/CSV files to create dynamic tables with full CRUD operations (see [EXCEL_IMPORT_FEATURE.md](EXCEL_IMPORT_FEATURE.md))
-  - Automatic type detection and schema preview
-  - Row-level add, edit, and delete operations
-  - Paginated data views with search and horizontal scrolling
-  - **Database Query Engine**: Dedicated engine for executing SQL queries using JSON syntax
-    - Simply paste JSON query in task parameters
-    - (Recommended) Set the `output_to` field to a file name (e.g., `results.csv`) or absolute path. If a relative file name is given, output will be written to `logs/tmp/<output_to>`. The system logs the resolved absolute path and ensures the parent directory exists.
-    - No coding required - just configure and run
-    - Results appear directly in run logs and, if set, in the output file as CSV
-  - **Engine Integration**: Unified JSON API for custom Puppeteer scripts
-  - Full SQL flexibility (SELECT with JOINs, WHERE, GROUP BY, ORDER BY)
-  - See [DYNAMIC_TABLE_API.md](DYNAMIC_TABLE_API.md) for engine API documentation
-  - See [TASK_RETRY_FEATURE.md](TASK_RETRY_FEATURE.md) for complete documentation
+-  - **Excel Import & Data Management**: Upload Excel/CSV files to create dynamic tables with full CRUD operations (see [EXCEL_IMPORT_FEATURE.md](EXCEL_IMPORT_FEATURE.md))
+    - Automatic type detection and schema preview
+    - Rename or delete columns directly in the preview modal before creating the table
+    - Row-level add, edit, and delete operations
+    - Paginated data views with search and horizontal scrolling
+    - **Database Query Engine**: Dedicated engine for executing SQL queries using JSON syntax
+      - Simply paste JSON query in task parameters
+      - (Recommended) Set the `output_to` field to a file name (e.g., `results.csv`) or absolute path. If a relative file name is given, output will be written to `logs/tmp/<output_to>`. The system logs the resolved absolute path and ensures the parent directory exists.
+      - No coding required - just configure and run
+      - Results appear directly in run logs and, if set, in the output file as CSV
+    - **Engine Integration**: Unified JSON API for custom Puppeteer scripts
+    - Full SQL flexibility (SELECT with JOINs, WHERE, GROUP BY, ORDER BY)
+    - See [DYNAMIC_TABLE_API.md](DYNAMIC_TABLE_API.md) for engine API documentation
+    - See [TASK_RETRY_FEATURE.md](TASK_RETRY_FEATURE.md) for complete documentation
 - **Macro Substitution**: Reference encrypted settings in task parameters using `{MACRO_NAME}` format
   - Eliminates hardcoded credentials in scripts
   - See [MACRO_SUBSTITUTION.md](MACRO_SUBSTITUTION.md) for complete documentation

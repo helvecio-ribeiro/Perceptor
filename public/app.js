@@ -1,14 +1,14 @@
 // Show upload modal for Layouts (Excel/CSV import)
 function openUploadModal() {
   if (!requireAdmin('Upload Excel')) return;
-  
+
   document.getElementById('upload-layout-name').value = '';
   document.getElementById('upload-description').value = '';
   document.getElementById('excel-file-input').value = '';
   document.getElementById('selected-file-name').textContent = '';
   document.getElementById('upload-error-message').textContent = '';
   uploadedPreviewData = null;
-  
+
   const modal = document.getElementById('upload-modal');
   modal.style.display = 'flex';
 }
@@ -217,13 +217,13 @@ function showPage(pageId) {
   const pages = document.querySelectorAll('.page');
   pages.forEach(page => page.style.display = 'none');
   document.getElementById(pageId).style.display = 'block';
-  
+
   // Clear dashboard interval when navigating away
   if (pageId !== 'dashboard' && dashboardInterval) {
     clearInterval(dashboardInterval);
     dashboardInterval = null;
   }
-  
+
   // Clear runs interval when navigating away
   if (pageId !== 'runs-page' && window.runsInterval) {
     clearInterval(window.runsInterval);
@@ -237,12 +237,12 @@ function showDashboard() {
   showPage('dashboard');
   loadDashboardCharts();
   setupChartPillHandlers();
-  
+
   // Clear existing interval if any
   if (dashboardInterval) {
     clearInterval(dashboardInterval);
   }
-  
+
   // Auto-refresh every 5 minutes
   dashboardInterval = setInterval(() => {
     loadDashboardCharts();
@@ -255,14 +255,14 @@ let jobsChart = null;
 function setupChartPillHandlers() {
   const pillBtns = document.querySelectorAll('.pill-btn');
   pillBtns.forEach(btn => {
-    btn.addEventListener('click', function() {
+    btn.addEventListener('click', function () {
       const chartType = this.dataset.chart;
       const days = this.dataset.days;
-      
+
       // Update active state for this chart's pills
       document.querySelectorAll(`.pill-btn[data-chart="${chartType}"]`).forEach(p => p.classList.remove('active'));
       this.classList.add('active');
-      
+
       // Reload the specific chart or label
       if (chartType === 'users') {
         loadUsersChart(days);
@@ -279,7 +279,7 @@ async function loadDashboardCharts() {
   const usersDays = document.querySelector('.pill-btn[data-chart="users"].active')?.dataset.days || 7;
   const jobsDays = document.querySelector('.pill-btn[data-chart="jobs"].active')?.dataset.days || 7;
   const runsDays = document.querySelector('.pill-btn[data-chart="runs"].active')?.dataset.days || 7;
-  
+
   await loadUsersChart(usersDays);
   await loadJobsChart(jobsDays);
   await loadRunsCount(runsDays);
@@ -309,7 +309,7 @@ async function loadJobsChart(days) {
 async function loadRunsCount(days) {
   const runsData = await get(`/api/analytics/runs?days=${days}`);
   document.getElementById('total-runs-count').textContent = runsData.count;
-  
+
   const statusData = await get(`/api/analytics/runs/status?days=${days}`);
   renderRunsStatusChart(statusData, runsData.count);
 }
@@ -325,7 +325,7 @@ function renderRunsStatusChart(statusData, totalCount) {
     finished: '#28a745',
     error: '#dc3545'
   };
-  
+
   const statusOrder = ['scheduled', 'started', 'running', 'finished', 'error', 'aborted'];
   const statusCounts = {
     scheduled: 0,
@@ -335,17 +335,17 @@ function renderRunsStatusChart(statusData, totalCount) {
     error: 0,
     aborted: 0
   };
-  
+
   statusData.forEach(item => {
     if (statusCounts.hasOwnProperty(item.status)) {
       statusCounts[item.status] = item.count;
     }
   });
-  
+
   const labels = [];
   const data = [];
   const colors = [];
-  
+
   statusOrder.forEach(status => {
     const count = statusCounts[status];
     if (count > 0 || totalCount === 0) {
@@ -354,13 +354,13 @@ function renderRunsStatusChart(statusData, totalCount) {
       colors.push(statusColors[status]);
     }
   });
-  
+
   const ctx = document.getElementById('runs-status-chart').getContext('2d');
-  
+
   if (runsStatusChart) {
     runsStatusChart.destroy();
   }
-  
+
   runsStatusChart = new Chart(ctx, {
     type: 'pie',
     data: {
@@ -381,7 +381,7 @@ function renderRunsStatusChart(statusData, totalCount) {
         },
         tooltip: {
           callbacks: {
-            label: function(context) {
+            label: function (context) {
               const label = context.label || '';
               const value = context.parsed || 0;
               const percentage = totalCount > 0 ? ((value / totalCount) * 100).toFixed(1) : 0;
@@ -392,51 +392,51 @@ function renderRunsStatusChart(statusData, totalCount) {
       }
     },
     plugins: [{
-      afterDraw: function(chart) {
+      afterDraw: function (chart) {
         const ctx = chart.ctx;
         const chartArea = chart.chartArea;
         const meta = chart.getDatasetMeta(0);
-        
+
         ctx.save();
         ctx.font = '13px Arial';
         ctx.fillStyle = '#fff';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        
+
         meta.data.forEach((arc, index) => {
           const value = chart.data.datasets[0].data[index];
           const percentage = totalCount > 0 ? ((value / totalCount) * 100).toFixed(0) : 0;
-          
+
           if (percentage > 5) {
             const centerPoint = arc.getCenterPoint();
             ctx.fillText(`${percentage}%`, centerPoint.x, centerPoint.y);
           }
         });
-        
+
         ctx.restore();
       }
     }]
   });
-  
+
   // Create custom legend
   const legendContainer = document.getElementById('runs-status-legend');
   legendContainer.innerHTML = '';
-  
+
   statusOrder.forEach(status => {
     const count = statusCounts[status];
     const legendItem = document.createElement('div');
     legendItem.style.display = 'flex';
     legendItem.style.alignItems = 'center';
     legendItem.style.gap = '5px';
-    
+
     const colorBox = document.createElement('div');
     colorBox.style.width = '8px';
     colorBox.style.height = '8px';
     colorBox.style.backgroundColor = statusColors[status];
-    
+
     const labelText = document.createElement('span');
     labelText.textContent = `${status.charAt(0).toUpperCase() + status.slice(1)}: ${count}`;
-    
+
     legendItem.appendChild(colorBox);
     legendItem.appendChild(labelText);
     legendContainer.appendChild(legendItem);
@@ -445,11 +445,11 @@ function renderRunsStatusChart(statusData, totalCount) {
 
 function renderUsersChart(data) {
   const ctx = document.getElementById('users-chart').getContext('2d');
-  
+
   if (usersChart) {
     usersChart.destroy();
   }
-  
+
   usersChart = new Chart(ctx, {
     type: 'bar',
     data: {
@@ -480,7 +480,7 @@ function renderUsersChart(data) {
       }
     }
   });
-  
+
   // Add click handler directly to canvas
   ctx.canvas.onclick = () => {
     showUsers();
@@ -489,11 +489,11 @@ function renderUsersChart(data) {
 
 function renderJobsChart(data) {
   const ctx = document.getElementById('jobs-chart').getContext('2d');
-  
+
   if (jobsChart) {
     jobsChart.destroy();
   }
-  
+
   jobsChart = new Chart(ctx, {
     type: 'bar',
     data: {
@@ -524,7 +524,7 @@ function renderJobsChart(data) {
       }
     }
   });
-  
+
   // Add click handler directly to canvas
   ctx.canvas.onclick = () => {
     showJobs();
@@ -539,12 +539,12 @@ function showJobs() {
 function showRuns() {
   showPage('runs-page');
   loadRuns();
-  
+
   // Clear any existing runs interval
   if (window.runsInterval) {
     clearInterval(window.runsInterval);
   }
-  
+
   // Set up auto-refresh every minute
   window.runsInterval = setInterval(() => {
     loadRuns();
@@ -579,7 +579,7 @@ async function loadLogs() {
     logsTerminal.textContent = response.logs || 'No logs available';
     // Auto-scroll to bottom
     logsTerminal.scrollTop = logsTerminal.scrollHeight;
-    
+
     // Trigger search highlight if there's a search term
     const searchInput = document.getElementById('logs-search');
     if (searchInput && searchInput.value) {
@@ -595,41 +595,41 @@ function highlightLogsSearch() {
   const searchInput = document.getElementById('logs-search');
   const logsTerminal = document.getElementById('logs-terminal');
   const searchTerm = searchInput.value.trim();
-  
+
   // Get original logs from data attribute or current text
   let originalLogs = logsTerminal.getAttribute('data-original-logs') || logsTerminal.textContent;
-  
+
   if (!searchTerm) {
     // No search term, show original logs
     logsTerminal.innerHTML = '';
     logsTerminal.textContent = originalLogs;
     return;
   }
-  
+
   // Escape HTML special characters
   const escapeHtml = (text) => {
     const div = document.createElement('div');
     div.textContent = text;
     return div.innerHTML;
   };
-  
+
   // Escape regex special characters
   const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  
+
   // Create regex for case-insensitive search
   const regex = new RegExp(escapeRegex(searchTerm), 'gi');
-  
+
   // Split into lines and highlight matches
   const lines = originalLogs.split('\n');
   const highlightedLines = lines.map(line => {
     if (!line) return '';
-    
+
     const escapedLine = escapeHtml(line);
     return escapedLine.replace(regex, (match) => {
       return `<span style="background: #007bff; color: white; font-weight: bold;">${match}</span>`;
     });
   });
-  
+
   logsTerminal.innerHTML = highlightedLines.join('\n');
 }
 
@@ -642,22 +642,22 @@ async function signup() {
   const email = document.getElementById('signup-email').value;
   const password = document.getElementById('signup-password').value;
   const errorEl = document.getElementById('signup-error-message');
-  
+
   errorEl.textContent = '';
-  
+
   // Validation
   if (!username || !email || !password) {
     errorEl.textContent = 'All fields are required';
     return;
   }
-  
+
   // Email validation
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   if (!emailRegex.test(email)) {
     errorEl.textContent = 'Please enter a valid email address';
     return;
   }
-  
+
   const result = await post('/api/auth/signup', { username, email, password });
   if (result.success) {
     errorEl.textContent = '';
@@ -676,24 +676,24 @@ async function login() {
     errorEl.textContent = '';
     document.getElementById('auth').style.display = 'none';
     document.getElementById('app').style.display = 'flex';
-    
+
     // Load and store current user info
     const users = await get('/api/users');
     const usersData = users.data || users;
     currentUser = usersData.find(u => u.username === username);
-    
+
     // Load grid page size from settings
     await loadGridPageSize();
-    
+
     // Check if user is admin to show/hide Settings and Logs menu
     if (currentUser && currentUser.admin) {
       document.getElementById('settings-menu-item').style.display = 'block';
       document.getElementById('logs-menu-item').style.display = 'block';
     }
-    
+
     // Initialize sidebar state based on screen size
     initializeSidebar();
-    
+
     showDashboard(); // Default to dashboard
   } else {
     errorEl.textContent = result.error;
@@ -710,12 +710,12 @@ async function loadJobs() {
   const response = await get(`/api/jobs?page=${jobsPage.current}&pageSize=${jobsPage.pageSize}`);
   const jobs = response.data || response; // Support both old and new format
   jobsPage.total = response.total || jobs.length;
-  
+
   const container = document.getElementById('jobs-list');
   const noDataMsg = document.getElementById('jobs-no-data');
   const configs = await loadGridConfigs();
   const visibleColumns = configs.jobs;
-  
+
   if (jobs.length === 0) {
     container.style.display = 'none';
     noDataMsg.style.display = 'block';
@@ -730,7 +730,7 @@ async function loadJobs() {
 
 function editJob(row) {
   if (!requireAdmin('Editing jobs')) return;
-  
+
   // Load the job data into the editor
   currentJob = {
     id: row.id,
@@ -752,7 +752,7 @@ let jobToDelete = null;
 
 function deleteJob(row) {
   if (!requireAdmin('Deleting jobs')) return;
-  
+
   jobToDelete = row;
   document.getElementById('delete-job-name').textContent = row.name;
   document.getElementById('delete-job-modal').style.display = 'flex';
@@ -779,7 +779,7 @@ let currentJob = {
 
 function addJob() {
   if (!requireAdmin('Creating jobs')) return;
-  
+
   newJob();
   showPage('jobs-editor-page');
 }
@@ -801,7 +801,7 @@ function newJob() {
 async function renderJobEditor() {
   document.getElementById('jobDescription').value = currentJob.description || "";
   document.getElementById('jobName').value = currentJob.name || "";
-  
+
   // Load users and populate owner dropdown
   const users = await get('/api/users?all=true');
   const ownerSelect = document.getElementById('jobOwner');
@@ -813,10 +813,10 @@ async function renderJobEditor() {
     if (currentJob.owner === user.id) option.selected = true;
     ownerSelect.appendChild(option);
   });
-  
+
   // Set status dropdown
   document.getElementById('jobStatus').value = currentJob.status || 'enabled';
-  
+
   renderEditorTasks();
 }
 
@@ -854,7 +854,7 @@ function renderEditorTasks() {
     body.className = "editor-task-body";
 
     // Description
-    const descWrapper = createEditorInput("Description", task.description || "", 
+    const descWrapper = createEditorInput("Description", task.description || "",
       (value) => currentJob.tasks[index].description = value, true);
     body.appendChild(descWrapper);
 
@@ -865,18 +865,18 @@ function renderEditorTasks() {
     engineWrapper.appendChild(engineLabel);
 
     const engineSelect = document.createElement("select");
-    
+
     // Load engines from database
     const loadEngineOptions = async () => {
       try {
         const engines = await get('/api/engines?all=true');
-        
+
         // Add default empty option
         const emptyOpt = document.createElement("option");
         emptyOpt.value = "";
         emptyOpt.textContent = "-- select engine --";
         engineSelect.appendChild(emptyOpt);
-        
+
         // Add engine options
         engines.forEach(engine => {
           const opt = document.createElement("option");
@@ -889,9 +889,9 @@ function renderEditorTasks() {
         console.error('Failed to load engines:', error);
       }
     };
-    
+
     loadEngineOptions();
-    
+
     engineSelect.addEventListener("change", () => {
       currentJob.tasks[index].engine_id = engineSelect.value ? parseInt(engineSelect.value) : null;
       updateParamsPlaceholder();
@@ -1168,7 +1168,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const jobDesc = document.getElementById('jobDescription');
   const jobOwner = document.getElementById('jobOwner');
   const jobName = document.getElementById('jobName');
-  
+
   if (jobDesc) {
     jobDesc.addEventListener('input', () => {
       currentJob.description = jobDesc.value;
@@ -1188,7 +1188,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 function editUser(row) {
   if (!requireAdmin('Editing users')) return;
-  
+
   const modal = document.getElementById('edit-user-modal');
   const content = modal.querySelector('.modal-content');
   content.classList.remove('modal-add');
@@ -1209,7 +1209,7 @@ function editUser(row) {
 
 function addUser() {
   if (!requireAdmin('Creating users')) return;
-  
+
   const modal = document.getElementById('edit-user-modal');
   const content = modal.querySelector('.modal-content');
   content.classList.remove('modal-edit');
@@ -1231,7 +1231,7 @@ function addUser() {
 function closeModal() {
   const modals = document.querySelectorAll('.modal');
   modals.forEach(modal => modal.style.display = 'none');
-  
+
   // Clear auto-refresh interval when closing run logs modal
   if (autoRefreshInterval) {
     clearInterval(autoRefreshInterval);
@@ -1248,7 +1248,7 @@ async function saveUser() {
   const picture = document.getElementById('edit-picture').value;
   const admin = document.getElementById('edit-admin').checked ? 1 : 0;
   const approved = document.getElementById('edit-approved').checked ? 1 : 0;
-  
+
   // Email validation
   if (email) {
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -1290,12 +1290,12 @@ async function loadUsers() {
   const response = await get(`/api/users?page=${usersPage.current}&pageSize=${usersPage.pageSize}`);
   const users = response.data || response;
   usersPage.total = response.total || users.length;
-  
+
   const container = document.getElementById('users-list');
   const noDataMsg = document.getElementById('users-no-data');
   const configs = await loadGridConfigs();
   const visibleColumns = configs.users;
-  
+
   if (users.length === 0) {
     container.style.display = 'none';
     noDataMsg.style.display = 'block';
@@ -1310,7 +1310,7 @@ let userToDelete = null;
 
 function deleteUser(row) {
   if (!requireAdmin('Deleting users')) return;
-  
+
   userToDelete = row;
   document.getElementById('delete-username').textContent = row.username;
   document.getElementById('delete-user-modal').style.display = 'flex';
@@ -1332,18 +1332,18 @@ async function loadRuns() {
     const response = await get(`/api/runs?page=${runsPage.current}&pageSize=${runsPage.pageSize}`);
     const runs = response.data || response;
     runsPage.total = response.total || runs.length;
-    
+
     console.log('Loaded runs:', runs);
     const container = document.getElementById('runs-list');
     const noDataMsg = document.getElementById('runs-no-data');
-    
+
     // Force clear the container completely
     container.innerHTML = '';
     container.style.display = 'none';
-    
+
     const configs = await loadGridConfigs();
     const visibleColumns = configs.runs || ['id', 'job_name', 'status', 'start_datetime', 'end_datetime', 'last_task_name'];
-    
+
     if (runs.length === 0) {
       container.style.display = 'none';
       noDataMsg.style.display = 'block';
@@ -1364,16 +1364,16 @@ function viewRunResult(row) {
   currentRunId = row.id;
   document.getElementById('run-logs-id').textContent = row.id;
   document.getElementById('run-logs-job').textContent = row.job_name || 'Unknown';
-  
+
   const modal = document.getElementById('run-logs-modal');
   modal.style.display = 'flex';
-  
+
   // Clear any existing interval
   if (autoRefreshInterval) {
     clearInterval(autoRefreshInterval);
     autoRefreshInterval = null;
   }
-  
+
   loadRunLogs(row.id);
 }
 
@@ -1384,13 +1384,13 @@ async function loadRunLogs(runId) {
     logsTerminal.setAttribute('data-original-logs', response.logs || '');
     logsTerminal.textContent = response.logs || 'No logs available for this run yet.';
     logsTerminal.scrollTop = logsTerminal.scrollHeight;
-    
+
     console.log(`[Run Logs] Status: ${response.status}, Interval active: ${!!autoRefreshInterval}`);
-    
+
     // Set up auto-refresh if status is not finished/error/aborted
     const activeStatuses = ['scheduled', 'started', 'running'];
     const isActive = activeStatuses.includes(response.status);
-    
+
     if (isActive && !autoRefreshInterval) {
       console.log('[Run Logs] Starting auto-refresh (5s interval)');
       autoRefreshInterval = setInterval(() => {
@@ -1402,7 +1402,7 @@ async function loadRunLogs(runId) {
       clearInterval(autoRefreshInterval);
       autoRefreshInterval = null;
     }
-    
+
     // Trigger search highlight if there's a search term
     const searchInput = document.getElementById('run-logs-search');
     if (searchInput && searchInput.value) {
@@ -1424,41 +1424,41 @@ function highlightRunLogsSearch() {
   const searchInput = document.getElementById('run-logs-search');
   const logsTerminal = document.getElementById('run-logs-terminal');
   const searchTerm = searchInput.value.trim();
-  
+
   // Get original logs from data attribute or current text
   let originalLogs = logsTerminal.getAttribute('data-original-logs') || logsTerminal.textContent;
-  
+
   if (!searchTerm) {
     // No search term, show original logs
     logsTerminal.innerHTML = '';
     logsTerminal.textContent = originalLogs;
     return;
   }
-  
+
   // Escape HTML special characters
   const escapeHtml = (text) => {
     const div = document.createElement('div');
     div.textContent = text;
     return div.innerHTML;
   };
-  
+
   // Escape regex special characters
   const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  
+
   // Create regex for case-insensitive search
   const regex = new RegExp(escapeRegex(searchTerm), 'gi');
-  
+
   // Split into lines and highlight matches
   const lines = originalLogs.split('\n');
   const highlightedLines = lines.map(line => {
     if (!line) return '';
-    
+
     const escapedLine = escapeHtml(line);
     return escapedLine.replace(regex, (match) => {
       return `<span style="background: #007bff; color: white; font-weight: bold;">${match}</span>`;
     });
   });
-  
+
   logsTerminal.innerHTML = highlightedLines.join('\n');
 }
 
@@ -1474,7 +1474,7 @@ async function deleteRun(row) {
 async function confirmAbortRun() {
   if (runToAbort) {
     const now = Math.floor(Date.now() / 1000);
-    await put(`/api/runs/${runToAbort.id}`, { 
+    await put(`/api/runs/${runToAbort.id}`, {
       status: 'aborted',
       end_datetime: now
     });
@@ -1489,7 +1489,7 @@ async function openAddRunModal() {
   const jobs = await get('/api/jobs?all=true');
   const jobSelect = document.getElementById('run-job');
   jobSelect.innerHTML = '<option value="">-- Select Job --</option>';
-  
+
   // Only show enabled jobs
   jobs.filter(job => job.status === 'enabled').forEach(job => {
     const option = document.createElement('option');
@@ -1497,7 +1497,7 @@ async function openAddRunModal() {
     option.textContent = job.name;
     jobSelect.appendChild(option);
   });
-  
+
   // Reset form
   document.getElementById('schedule-later').checked = false;
   document.getElementById('schedule-datetime-container').style.display = 'none';
@@ -1506,7 +1506,7 @@ async function openAddRunModal() {
   document.getElementById('repeat-options-container').style.display = 'none';
   document.getElementById('repeat-value').value = '1';
   document.getElementById('repeat-unit').value = 'hours';
-  
+
   // Show modal
   const modal = document.getElementById('add-run-modal');
   modal.style.display = 'flex';
@@ -1519,7 +1519,7 @@ document.addEventListener('DOMContentLoaded', () => {
     scheduleLaterCheckbox.addEventListener('change', (e) => {
       const container = document.getElementById('schedule-datetime-container');
       container.style.display = e.target.checked ? 'block' : 'none';
-      
+
       // Hide repeat options if schedule is disabled
       if (!e.target.checked) {
         document.getElementById('repeat-enabled').checked = false;
@@ -1527,7 +1527,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
   }
-  
+
   const repeatEnabledCheckbox = document.getElementById('repeat-enabled');
   if (repeatEnabledCheckbox) {
     repeatEnabledCheckbox.addEventListener('change', (e) => {
@@ -1535,33 +1535,33 @@ document.addEventListener('DOMContentLoaded', () => {
       container.style.display = e.target.checked ? 'block' : 'none';
     });
   }
-  
+
   // Setup drag-and-drop for Excel upload
   const dropZone = document.getElementById('drop-zone');
   if (dropZone) {
     ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
       dropZone.addEventListener(eventName, preventDefaults, false);
     });
-    
+
     function preventDefaults(e) {
       e.preventDefault();
       e.stopPropagation();
     }
-    
+
     ['dragenter', 'dragover'].forEach(eventName => {
       dropZone.addEventListener(eventName, () => {
         dropZone.style.borderColor = '#4CAF50';
         dropZone.style.background = '#e8f5e9';
       }, false);
     });
-    
+
     ['dragleave', 'drop'].forEach(eventName => {
       dropZone.addEventListener(eventName, () => {
         dropZone.style.borderColor = '#ccc';
         dropZone.style.background = '#f9f9f9';
       }, false);
     });
-    
+
     dropZone.addEventListener('drop', (e) => {
       const files = e.dataTransfer.files;
       if (files.length > 0) {
@@ -1586,36 +1586,36 @@ async function saveNewRun() {
   const scheduleLater = document.getElementById('schedule-later').checked;
   const errorMsg = document.getElementById('run-error-message');
   errorMsg.textContent = '';
-  
+
   if (!jobId) {
     errorMsg.textContent = 'Please select a job';
     return;
   }
-  
+
   let scheduledTime = 0;
-  
+
   if (scheduleLater) {
     const datetimeValue = document.getElementById('schedule-datetime').value;
     if (!datetimeValue) {
       errorMsg.textContent = 'Please select a date and time';
       return;
     }
-    
+
     // Convert datetime-local to epoch time
     scheduledTime = Math.floor(new Date(datetimeValue).getTime() / 1000);
   }
-  
+
   // Get repeat options
   const repeatEnabled = document.getElementById('repeat-enabled').checked;
   const repeatValue = repeatEnabled ? parseInt(document.getElementById('repeat-value').value) : 0;
   const repeatUnit = repeatEnabled ? document.getElementById('repeat-unit').value : 'hours';
-  
+
   // Validate repeat value
   if (repeatEnabled && (!repeatValue || repeatValue < 1)) {
     errorMsg.textContent = 'Repeat value must be at least 1';
     return;
   }
-  
+
   const runData = {
     job_id: parseInt(jobId),
     scheduled_time: scheduledTime,
@@ -1625,7 +1625,7 @@ async function saveNewRun() {
     repeat_unit: repeatUnit
   };
 
-  
+
   try {
     await post('/api/runs', runData);
     closeModal();
@@ -1640,12 +1640,12 @@ async function loadEngines() {
   const response = await get(`/api/engines?page=${enginesPage.current}&pageSize=${enginesPage.pageSize}`);
   const engines = response.data || response;
   enginesPage.total = response.total || engines.length;
-  
+
   const container = document.getElementById('engines-list');
   const noDataMsg = document.getElementById('engines-no-data');
   const configs = await loadGridConfigs();
   const visibleColumns = configs.engines;
-  
+
   if (engines.length === 0) {
     container.style.display = 'none';
     noDataMsg.style.display = 'block';
@@ -1658,7 +1658,7 @@ async function loadEngines() {
 
 function addEngine() {
   if (!requireAdmin('Creating engines')) return;
-  
+
   const modal = document.getElementById('edit-engine-modal');
   const content = modal.querySelector('.modal-content');
   content.classList.remove('modal-edit');
@@ -1674,7 +1674,7 @@ function addEngine() {
 
 async function editEngine(row) {
   if (!requireAdmin('Editing engines')) return;
-  
+
   const modal = document.getElementById('edit-engine-modal');
   const content = modal.querySelector('.modal-content');
   content.classList.remove('modal-add');
@@ -1684,12 +1684,12 @@ async function editEngine(row) {
   document.getElementById('edit-engine-name').value = row.name;
   document.getElementById('edit-engine-description').value = row.description || '';
   document.getElementById('edit-engine-spawn').value = row.spawn || '';
-  
+
   // Show and populate audit fields
   document.getElementById('engine-audit-fields').style.display = 'block';
   document.getElementById('edit-engine-created-date').value = formatEpochDate(row.created_date);
   document.getElementById('edit-engine-modified-date').value = formatEpochDate(row.modified_date);
-  
+
   // Resolve modified_by user ID to username
   if (row.modified_by) {
     const usersResponse = await get('/api/users');
@@ -1699,7 +1699,7 @@ async function editEngine(row) {
   } else {
     document.getElementById('edit-engine-modified-by').value = '';
   }
-  
+
   modal.style.display = 'flex';
 }
 
@@ -1729,7 +1729,7 @@ let engineToDelete = null;
 
 function deleteEngine(row) {
   if (!requireAdmin('Deleting engines')) return;
-  
+
   engineToDelete = row;
   document.getElementById('delete-engine-name').textContent = row.name;
   document.getElementById('delete-engine-modal').style.display = 'flex';
@@ -1750,12 +1750,12 @@ async function loadSettings() {
   const response = await get(`/api/settings?page=${settingsPage.current}&pageSize=${settingsPage.pageSize}`);
   const settings = response.data || response;
   settingsPage.total = response.total || settings.length;
-  
+
   const container = document.getElementById('settings-list');
   const noDataMsg = document.getElementById('settings-no-data');
   const configs = await loadGridConfigs();
   const visibleColumns = configs.settings;
-  
+
   if (settings.length === 0) {
     container.style.display = 'none';
     noDataMsg.style.display = 'block';
@@ -1768,7 +1768,7 @@ async function loadSettings() {
 
 function addSetting() {
   if (!requireAdmin('Creating settings')) return;
-  
+
   const modal = document.getElementById('edit-settings-modal');
   const content = modal.querySelector('.modal-content');
   content.classList.remove('modal-edit');
@@ -1783,7 +1783,7 @@ function addSetting() {
 
 async function editSetting(row) {
   if (!requireAdmin('Editing settings')) return;
-  
+
   const modal = document.getElementById('edit-settings-modal');
   const content = modal.querySelector('.modal-content');
   content.classList.remove('modal-add');
@@ -1792,12 +1792,12 @@ async function editSetting(row) {
   document.getElementById('edit-settings-id').value = row.id;
   document.getElementById('edit-settings-key').value = row.key;
   document.getElementById('edit-settings-value').value = row.value || '';
-  
+
   // Show and populate audit fields
   document.getElementById('settings-audit-fields').style.display = 'block';
   document.getElementById('edit-settings-created-date').value = formatEpochDate(row.created_date);
   document.getElementById('edit-settings-modified-date').value = formatEpochDate(row.modified_date);
-  
+
   // Resolve modified_by user ID to username
   if (row.modified_by) {
     const usersResponse = await get('/api/users');
@@ -1807,7 +1807,7 @@ async function editSetting(row) {
   } else {
     document.getElementById('edit-settings-modified-by').value = '';
   }
-  
+
   modal.style.display = 'flex';
 }
 
@@ -1836,7 +1836,7 @@ let settingToDelete = null;
 
 function deleteSetting(row) {
   if (!requireAdmin('Deleting settings')) return;
-  
+
   settingToDelete = row;
   document.getElementById('delete-settings-key').textContent = row.key;
   document.getElementById('delete-settings-modal').style.display = 'flex';
@@ -1860,7 +1860,7 @@ function createDataGrid(container, data, onEdit, onDelete, visibleColumns, pageS
   // Create search input
   const searchContainer = document.createElement('div');
   searchContainer.style.marginBottom = '10px';
-  
+
   const searchInput = document.createElement('input');
   searchInput.type = 'text';
   searchInput.placeholder = 'Search...';
@@ -1870,7 +1870,7 @@ function createDataGrid(container, data, onEdit, onDelete, visibleColumns, pageS
   searchInput.style.border = '1px solid #ccc';
   searchInput.style.borderRadius = '10px';
   searchInput.style.boxSizing = 'border-box';
-  
+
   searchContainer.appendChild(searchInput);
   container.appendChild(searchContainer);
 
@@ -1896,7 +1896,7 @@ function createDataGrid(container, data, onEdit, onDelete, visibleColumns, pageS
     th.style.padding = index === 0 ? '11px 4px 11px 9px' : '11px 4px';
     th.style.backgroundColor = '#f4f4f4';
     th.style.textAlign = 'center';
-    
+
     // Add priority classes for responsive collapse
     if (['id', 'username', 'key', 'value', 'name', 'modified_date', 'job_name'].includes(key)) {
       th.classList.add('col-priority-1'); // Always visible
@@ -1907,7 +1907,7 @@ function createDataGrid(container, data, onEdit, onDelete, visibleColumns, pageS
     } else {
       th.classList.add('col-priority-3'); // Hide first
     }
-    
+
     headerRow.appendChild(th);
   });
   // Actions header
@@ -1928,12 +1928,12 @@ function createDataGrid(container, data, onEdit, onDelete, visibleColumns, pageS
     keys.forEach((key, index) => {
       const td = document.createElement('td');
       let value = row[key];
-      
+
       // For owner column, display the username instead of ID
       if (key === 'owner' && row.ownerUsername) {
         value = row.ownerUsername;
       }
-      
+
       // For status column, render as pill
       if (key === 'status') {
         // Job status pills (enabled/disabled)
@@ -1959,7 +1959,7 @@ function createDataGrid(container, data, onEdit, onDelete, visibleColumns, pageS
           return;
         }
       }
-      
+
       if (typeof value === 'boolean' || (['admin', 'approved'].includes(key.toLowerCase()) && typeof value === 'number')) {
         value = value ? 'Yes' : 'No';
       } else if (key.toLowerCase() === 'scheduled_time') {
@@ -1975,7 +1975,7 @@ function createDataGrid(container, data, onEdit, onDelete, visibleColumns, pageS
           const min = String(date.getMinutes()).padStart(2, '0');
           const ss = String(date.getSeconds()).padStart(2, '0');
           value = `${yyyy}-${mm}-${dd} ${hh}:${min}:${ss}`;
-          
+
           // Add repeat indicator if enabled
           if (row.repeat_enabled === 1 && row.repeat_value && row.repeat_unit) {
             const repeatIcon = document.createElement('span');
@@ -1987,7 +1987,7 @@ function createDataGrid(container, data, onEdit, onDelete, visibleColumns, pageS
             td.style.padding = index === 0 ? '4px 4px 4px 9px' : '4px';
             td.style.lineHeight = '1.2';
             td.style.textAlign = 'left';
-            
+
             // Add priority class
             td.classList.add('col-priority-3');
             tr.appendChild(td);
@@ -2015,7 +2015,7 @@ function createDataGrid(container, data, onEdit, onDelete, visibleColumns, pageS
       td.style.padding = index === 0 ? '4px 4px 4px 9px' : '4px';
       td.style.lineHeight = '1.2';
       td.style.textAlign = 'left';
-      
+
       // Add priority classes for responsive collapse
       if (['id', 'username', 'key', 'value', 'name', 'modified_date', 'job_name'].includes(key)) {
         td.classList.add('col-priority-1'); // Always visible
@@ -2026,7 +2026,7 @@ function createDataGrid(container, data, onEdit, onDelete, visibleColumns, pageS
       } else {
         td.classList.add('col-priority-3'); // Hide first
       }
-      
+
       tr.appendChild(td);
     });
     // Actions
@@ -2047,7 +2047,7 @@ function createDataGrid(container, data, onEdit, onDelete, visibleColumns, pageS
     deleteBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M3 6h18" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 11v6" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 11v6" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
     deleteBtn.style.background = 'none';
     deleteBtn.style.border = 'none';
-    
+
     // For runs, only enable delete for non-terminal statuses
     const inactiveStatuses = ['finished', 'error', 'aborted'];
     if (row.status && inactiveStatuses.includes(row.status)) {
@@ -2069,16 +2069,16 @@ function createDataGrid(container, data, onEdit, onDelete, visibleColumns, pageS
   table.appendChild(tbody);
   wrapper.appendChild(table);
   container.appendChild(wrapper);
-  
+
   // Add search functionality
   searchInput.addEventListener('input', (e) => {
     const searchTerm = e.target.value.toLowerCase();
     const rows = tbody.querySelectorAll('tr');
-    
+
     rows.forEach(row => {
       const cells = row.querySelectorAll('td');
       let matchFound = false;
-      
+
       // Search through all cells except the actions column
       for (let i = 0; i < cells.length - 1; i++) {
         const cellText = cells[i].textContent.toLowerCase();
@@ -2087,11 +2087,11 @@ function createDataGrid(container, data, onEdit, onDelete, visibleColumns, pageS
           break;
         }
       }
-      
+
       row.style.display = matchFound ? '' : 'none';
     });
   });
-  
+
   // Add pagination controls if pageState is provided
   if (pageState && loadFunction) {
     createPaginationControls(wrapper, pageState, loadFunction);
@@ -2112,10 +2112,10 @@ function createDataGrid(container, data, onEdit, onDelete, visibleColumns, pageS
  */
 function createPaginationControls(wrapper, pageState, loadFunction) {
   const totalPages = Math.ceil(pageState.total / pageState.pageSize);
-  
+
   // Don't show pagination if only one page
   if (totalPages <= 1) return;
-  
+
   const paginationRow = document.createElement('div');
   paginationRow.className = 'pagination-controls';
   paginationRow.style.display = 'flex';
@@ -2125,7 +2125,7 @@ function createPaginationControls(wrapper, pageState, loadFunction) {
   paginationRow.style.backgroundColor = '#f4f4f4';
   paginationRow.style.borderTop = '1px solid #ccc';
   paginationRow.style.gap = '6px';
-  
+
   // First page button (double triangle left)
   const firstBtn = document.createElement('button');
   firstBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -2139,7 +2139,7 @@ function createPaginationControls(wrapper, pageState, loadFunction) {
     pageState.current = 1;
     await loadFunction();
   };
-  
+
   // Previous page button (single triangle left)
   const prevBtn = document.createElement('button');
   prevBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -2154,14 +2154,14 @@ function createPaginationControls(wrapper, pageState, loadFunction) {
       await loadFunction();
     }
   };
-  
+
   // Page info
   const pageInfo = document.createElement('span');
   pageInfo.style.padding = '0 8px';
   pageInfo.style.fontSize = '11px';
   pageInfo.style.color = '#666';
   pageInfo.textContent = `Page ${pageState.current} of ${totalPages}`;
-  
+
   // Next page button (single triangle right)
   const nextBtn = document.createElement('button');
   nextBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -2176,7 +2176,7 @@ function createPaginationControls(wrapper, pageState, loadFunction) {
       await loadFunction();
     }
   };
-  
+
   // Last page button (double triangle right)
   const lastBtn = document.createElement('button');
   lastBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -2190,13 +2190,13 @@ function createPaginationControls(wrapper, pageState, loadFunction) {
     pageState.current = totalPages;
     await loadFunction();
   };
-  
+
   paginationRow.appendChild(firstBtn);
   paginationRow.appendChild(prevBtn);
   paginationRow.appendChild(pageInfo);
   paginationRow.appendChild(nextBtn);
   paginationRow.appendChild(lastBtn);
-  
+
   wrapper.appendChild(paginationRow);
 }
 
@@ -2214,10 +2214,10 @@ let uploadedPreviewData = null;
 function showLayouts() {
   document.querySelectorAll('.page').forEach(p => p.style.display = 'none');
   document.getElementById('layouts-page').style.display = 'block';
-  
+
   document.querySelectorAll('.menu-item').forEach(item => item.classList.remove('active'));
   document.getElementById('layouts-menu-item').classList.add('active');
-  
+
   layoutsPage.current = 1;
   loadLayouts();
 }
@@ -2231,35 +2231,35 @@ async function loadLayouts() {
     const data = response.data || response;
     const total = response.total || data.length;
     layoutsPage.total = total;
-    
+
     console.log('Layouts data:', data, 'Total:', total);
-    
+
     const list = document.getElementById('layouts-list');
     const noData = document.getElementById('layouts-no-data');
-    
+
     if (!list) {
       console.error('layouts-list element not found!');
       return;
     }
-    
+
     if (data.length === 0) {
       list.innerHTML = '';
       noData.style.display = 'block';
       return;
     }
-    
+
     noData.style.display = 'none';
-    
+
     // Use standard createDataGrid for consistent look and feel
     const visibleColumns = ['id', 'name', 'description', 'table_name', 'created_date', 'modified_date'];
-    createDataGrid(list, data, 
+    createDataGrid(list, data,
       (row) => viewLayoutTable(row.table_name, row.name),  // onEdit -> View
       (row) => openDeleteLayoutModal(row.id, row.name),     // onDelete
-      visibleColumns, 
-      layoutsPage, 
+      visibleColumns,
+      layoutsPage,
       loadLayouts
     );
-    
+
   } catch (error) {
     console.error('Failed to load layouts:', error);
     const list = document.getElementById('layouts-list');
@@ -2275,46 +2275,46 @@ async function uploadAndPreview() {
   const descInput = document.getElementById('upload-description');
   const fileInput = document.getElementById('excel-file-input');
   const errorMsg = document.getElementById('upload-error-message');
-  
+
   errorMsg.textContent = '';
-  
+
   const name = nameInput.value.trim();
   if (!name) {
     errorMsg.textContent = 'Please enter a layout name';
     return;
   }
-  
+
   const file = fileInput.files[0];
   if (!file) {
     errorMsg.textContent = 'Please select an Excel file';
     return;
   }
-  
+
   if (file.size > 10 * 1024 * 1024) {
     errorMsg.textContent = 'File size exceeds 10MB limit';
     return;
   }
-  
+
   try {
     const formData = new FormData();
     formData.append('file', file);
     formData.append('name', name);
     formData.append('description', descInput.value.trim());
-    
+
     const response = await fetch('/api/dynamic-tables/upload', {
       method: 'POST',
       body: formData
     });
-    
+
     if (!response.ok) {
       const error = await response.json();
       throw new Error(error.error || 'Upload failed');
     }
-    
+
     uploadedPreviewData = await response.json();
     closeModal();
     showPreviewModal();
-    
+
   } catch (error) {
     console.error('Upload failed:', error);
     errorMsg.textContent = error.message || 'Failed to upload file';
@@ -2324,28 +2324,28 @@ async function uploadAndPreview() {
 // Show preview modal with parsed data
 function showPreviewModal() {
   if (!uploadedPreviewData) return;
-  
+
   const modal = document.getElementById('preview-modal');
   const content = document.getElementById('preview-content');
   const errorMsg = document.getElementById('preview-error-message');
-  
+
   errorMsg.textContent = '';
-  
+
   const { headers, columnTypes, sampleRows } = uploadedPreviewData;
   const dateColumns = uploadedPreviewData.dateColumns || [];
-  
+
   let html = '<table style="width: 100%; border-collapse: collapse; font-size: 14px;">';
   html += '<thead><tr style="background: #f5f5f5;">';
   html += '<th style="padding: 8px; text-align: left; border: 1px solid #ddd;">Column</th>';
   html += '<th style="padding: 8px; text-align: left; border: 1px solid #ddd;">Detected Type</th>';
   html += '<th style="padding: 8px; text-align: left; border: 1px solid #ddd;">Sample Data</th>';
   html += '</tr></thead><tbody>';
-  
+
   headers.forEach((header, idx) => {
     const samples = sampleRows.map(row => row[header]).filter(v => v != null).slice(0, 3);
     const detectedType = columnTypes[header] || 'TEXT';
     const isDateColumn = dateColumns.includes(header);
-    
+
     // Format sample values for display
     const formattedSamples = samples.map(s => {
       if (typeof s === 'boolean') {
@@ -2358,9 +2358,19 @@ function showPreviewModal() {
       }
       return escapeHtml(String(s));
     });
-    
+
     html += '<tr>';
-    html += `<td style="padding: 8px; border: 1px solid #ddd; font-weight: bold;">${escapeHtml(header)}</td>`;
+    html += `<td style="padding: 8px; border: 1px solid #ddd; font-weight: bold; display: flex; align-items: center; gap: 6px;">
+      <input type="text" id="colname-${idx}" value="${escapeHtml(header)}" style="width: 100%; padding: 4px; font-weight: bold;" />
+      <button onclick="showDeletePreviewColModal('${escapeHtml(header)}')" title="Delete column" style="background: none; border: none; cursor: pointer; padding: 0; margin-left: 4px;">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M3 6h18" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
+          <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
+          <path d="M10 11v6" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
+          <path d="M14 11v6" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
+        </svg>
+      </button>
+    </td>`;
     html += `<td style="padding: 8px; border: 1px solid #ddd;">
       <select id="type-${idx}" data-header="${escapeHtml(header)}" style="width: 100%; padding: 4px;">
         <option value="TEXT" ${detectedType === 'TEXT' ? 'selected' : ''}>TEXT</option>
@@ -2371,30 +2381,65 @@ function showPreviewModal() {
     html += `<td style="padding: 8px; border: 1px solid #ddd; color: #666; font-size: 12px;">${formattedSamples.join(', ')}</td>`;
     html += '</tr>';
   });
-  
+  // State for column to delete in preview
+  let previewColToDelete = null;
+
+  window.showDeletePreviewColModal = function(header) {
+    previewColToDelete = header;
+    document.getElementById('delete-preview-col-name').textContent = header;
+    document.getElementById('delete-preview-col-modal').style.display = 'flex';
+  }
+
+  window.confirmDeletePreviewCol = function() {
+    if (!uploadedPreviewData || !previewColToDelete) return;
+    // Remove column from headers
+    const idx = uploadedPreviewData.headers.indexOf(previewColToDelete);
+    if (idx !== -1) {
+      uploadedPreviewData.headers.splice(idx, 1);
+      // Remove from columnTypes
+      delete uploadedPreviewData.columnTypes[previewColToDelete];
+      // Remove from dateColumns
+      if (uploadedPreviewData.dateColumns) {
+        uploadedPreviewData.dateColumns = uploadedPreviewData.dateColumns.filter(col => col !== previewColToDelete);
+      }
+      // Remove from all rows
+      if (uploadedPreviewData.sampleRows) {
+        uploadedPreviewData.sampleRows.forEach(row => { delete row[previewColToDelete]; });
+      }
+      if (uploadedPreviewData.rows) {
+        uploadedPreviewData.rows.forEach(row => { delete row[previewColToDelete]; });
+      }
+    }
+    previewColToDelete = null;
+    closeModal();
+    showPreviewModal();
+  }
+
   html += '</tbody></table>';
   content.innerHTML = html;
-  
+
   modal.style.display = 'flex';
 }
 
 // Confirm import and create table
 async function confirmImport() {
   if (!uploadedPreviewData) return;
-  
+
   const errorMsg = document.getElementById('preview-error-message');
   errorMsg.textContent = '';
-  
+
   try {
     const { headers, name, description, table_name } = uploadedPreviewData;
-    
-    // Collect user-selected column types and build columns array
+
+    // Collect user-selected column names and types and build columns array
     const columns = headers.map((header, idx) => {
+      const colInput = document.getElementById(`colname-${idx}`);
+      const colName = colInput ? colInput.value.trim() : header;
       const select = document.getElementById(`type-${idx}`);
       const type = select ? select.value : 'TEXT';
-      return { name: header, type };
+      return { name: colName, type };
     });
-    
+
     const response = await fetch('/api/dynamic-tables/create-table', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -2406,16 +2451,16 @@ async function confirmImport() {
         data: uploadedPreviewData.rows
       })
     });
-    
+
     if (!response.ok) {
       const error = await response.json();
       throw new Error(error.error || 'Failed to create table');
     }
-    
+
     closeModal();
     uploadedPreviewData = null;
     showLayouts();
-    
+
   } catch (error) {
     console.error('Failed to create table:', error);
     errorMsg.textContent = error.message || 'Failed to create table';
@@ -2426,40 +2471,40 @@ async function confirmImport() {
 async function viewLayoutTable(tableName, layoutName) {
   currentLayoutTableName = tableName;
   dynamicTablePage.current = 1;
-  
+
   document.querySelectorAll('.page').forEach(p => p.style.display = 'none');
   document.getElementById('dynamic-table-page').style.display = 'block';
   document.getElementById('dynamic-table-title').textContent = layoutName;
-  
+
   loadDynamicTable();
 }
 
 // Load dynamic table data with pagination
 async function loadDynamicTable() {
   if (!currentLayoutTableName) return;
-  
+
   try {
     const response = await get(`/api/dynamic-tables/${currentLayoutTableName}?page=${dynamicTablePage.current}&pageSize=${dynamicTablePage.pageSize}`);
     const data = response.data || response;
     const total = response.total || data.length;
     dynamicTablePage.total = total;
-    
+
     const list = document.getElementById('dynamic-table-list');
     const noData = document.getElementById('dynamic-table-no-data');
-    
+
     if (data.length === 0) {
       list.innerHTML = '';
       noData.style.display = 'block';
       return;
     }
-    
+
     noData.style.display = 'none';
     list.innerHTML = '';
-    
+
     // Create search input
     const searchContainer = document.createElement('div');
     searchContainer.style.marginBottom = '10px';
-    
+
     const searchInput = document.createElement('input');
     searchInput.type = 'text';
     searchInput.placeholder = 'Search...';
@@ -2469,28 +2514,28 @@ async function loadDynamicTable() {
     searchInput.style.border = '1px solid #ccc';
     searchInput.style.borderRadius = '10px';
     searchInput.style.boxSizing = 'border-box';
-    
+
     searchContainer.appendChild(searchInput);
     list.appendChild(searchContainer);
-    
+
     // Create container for table and pagination
     const container = document.createElement('div');
-    
+
     // Create wrapper with horizontal scrolling (for table only)
     const wrapper = document.createElement('div');
     wrapper.style.borderRadius = '10px';
     wrapper.style.overflow = 'auto';
     wrapper.style.border = '1px solid #ccc';
     wrapper.style.maxWidth = '100%';
-    
+
     const table = document.createElement('table');
     table.style.width = '100%';
     table.style.borderCollapse = 'collapse';
     table.style.minWidth = 'max-content';
-    
+
     // Get column names from first row
     const columns = Object.keys(data[0]);
-    
+
     // Create header
     const thead = document.createElement('thead');
     const headerRow = document.createElement('tr');
@@ -2504,7 +2549,7 @@ async function loadDynamicTable() {
       th.style.whiteSpace = 'nowrap';
       headerRow.appendChild(th);
     });
-    
+
     // Actions header
     const actionsTh = document.createElement('th');
     actionsTh.textContent = 'Actions';
@@ -2517,20 +2562,20 @@ async function loadDynamicTable() {
     actionsTh.style.backgroundColor = '#f4f4f4';
     actionsTh.style.boxShadow = '-2px 0 5px rgba(0,0,0,0.1)';
     headerRow.appendChild(actionsTh);
-    
+
     thead.appendChild(headerRow);
     table.appendChild(thead);
-    
+
     // Create body
     const tbody = document.createElement('tbody');
     data.forEach((row, rowIndex) => {
       const tr = document.createElement('tr');
       tr.style.borderBottom = '1px solid #eee';
-      
+
       columns.forEach((col, colIndex) => {
         const td = document.createElement('td');
         const value = row[col];
-        
+
         // Format value
         let displayValue = '';
         if (value == null) {
@@ -2538,25 +2583,25 @@ async function loadDynamicTable() {
         } else if (typeof value === 'number' && value > 1000000000 && value < 2000000000) {
           // Looks like epoch timestamp
           const date = new Date(value * 1000);
-          displayValue = date.getFullYear() + '-' + 
-            String(date.getMonth() + 1).padStart(2, '0') + '-' + 
+          displayValue = date.getFullYear() + '-' +
+            String(date.getMonth() + 1).padStart(2, '0') + '-' +
             String(date.getDate()).padStart(2, '0') + ' ' +
-            String(date.getHours()).padStart(2, '0') + ':' + 
-            String(date.getMinutes()).padStart(2, '0') + ':' + 
+            String(date.getHours()).padStart(2, '0') + ':' +
+            String(date.getMinutes()).padStart(2, '0') + ':' +
             String(date.getSeconds()).padStart(2, '0');
         } else {
           displayValue = String(value);
         }
-        
+
         td.textContent = displayValue;
         td.style.padding = colIndex === 0 ? '4px 4px 4px 9px' : '4px';
         td.style.textAlign = 'center';
         td.style.whiteSpace = 'nowrap';
         td.style.lineHeight = '1.2';
-        
+
         tr.appendChild(td);
       });
-      
+
       // Actions column with edit and delete buttons
       const actionsTd = document.createElement('td');
       actionsTd.style.padding = '4px 8px 4px 14px';
@@ -2566,14 +2611,14 @@ async function loadDynamicTable() {
       actionsTd.style.right = '0';
       actionsTd.style.backgroundColor = rowIndex % 2 === 0 ? 'white' : '#fafafa';
       actionsTd.style.boxShadow = '-2px 0 5px rgba(0,0,0,0.1)';
-      
+
       // Create container for buttons to ensure horizontal layout
       const actionsContainer = document.createElement('div');
       actionsContainer.style.display = 'flex';
       actionsContainer.style.justifyContent = 'center';
       actionsContainer.style.alignItems = 'center';
       actionsContainer.style.gap = '4px';
-      
+
       // Edit button
       const editBtn = document.createElement('button');
       editBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -2589,7 +2634,7 @@ async function loadDynamicTable() {
       editBtn.addEventListener('click', () => {
         openEditDynamicRowModal(row);
       });
-      
+
       // Delete button
       const deleteBtn = document.createElement('button');
       deleteBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -2607,12 +2652,12 @@ async function loadDynamicTable() {
       deleteBtn.addEventListener('click', () => {
         openDeleteDynamicRowModal(row);
       });
-      
+
       actionsContainer.appendChild(editBtn);
       actionsContainer.appendChild(deleteBtn);
       actionsTd.appendChild(actionsContainer);
       tr.appendChild(actionsTd);
-      
+
       // Hover effect
       tr.addEventListener('mouseenter', () => {
         tr.style.backgroundColor = '#f9f9f9';
@@ -2623,30 +2668,30 @@ async function loadDynamicTable() {
         tr.style.backgroundColor = bgColor;
         actionsTd.style.backgroundColor = bgColor;
       });
-      
+
       tbody.appendChild(tr);
     });
     table.appendChild(tbody);
-    
+
     wrapper.appendChild(table);
     container.appendChild(wrapper);
-    
+
     // Add pagination controls outside the scrollable wrapper
     createPaginationControls(container, dynamicTablePage, loadDynamicTable);
-    
+
     list.appendChild(container);
-    
+
     // Search functionality
     searchInput.addEventListener('input', (e) => {
       const searchTerm = e.target.value.toLowerCase();
       const rows = tbody.querySelectorAll('tr');
-      
+
       rows.forEach(row => {
         const text = row.textContent.toLowerCase();
         row.style.display = text.includes(searchTerm) ? '' : 'none';
       });
     });
-    
+
   } catch (error) {
     console.error('Failed to load table data:', error);
     const list = document.getElementById('dynamic-table-list');
@@ -2663,17 +2708,17 @@ let isAddingNewRow = false;
 // Open add dynamic row modal
 function openAddDynamicRowModal() {
   if (!currentLayoutTableName) return;
-  
+
   isAddingNewRow = true;
   const fieldsContainer = document.getElementById('edit-dynamic-row-fields');
   const errorMsg = document.getElementById('dynamic-row-error-message');
   const modalTitle = document.getElementById('dynamic-row-modal-title');
-  
+
   errorMsg.textContent = '';
   fieldsContainer.innerHTML = '';
   modalTitle.textContent = 'Add Row';
   modalTitle.style.color = '#2d5016'; // Dark green
-  
+
   // Get columns from the first row in the table to know structure
   // For now, create empty fields - we'll fetch table structure
   fetch(`/api/dynamic-tables/${currentLayoutTableName}?page=1&pageSize=1`)
@@ -2685,28 +2730,28 @@ function openAddDynamicRowModal() {
         Object.keys(sampleRow).forEach(key => {
           const label = document.createElement('label');
           const displayName = key.split('_').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
-          
+
           const input = document.createElement('input');
           input.id = `edit-field-${key}`;
           input.value = '';
-          
+
           // Make ID field readonly and auto-filled
           if (key.toLowerCase() === 'id') {
             input.readOnly = true;
             input.style.backgroundColor = '#f5f5f5';
             input.placeholder = 'Auto-generated';
           }
-          
+
           label.textContent = displayName + ' ';
           label.appendChild(input);
           fieldsContainer.appendChild(label);
         });
       }
     });
-  
+
   // Set up OK button click handler
   document.getElementById('dynamic-row-ok-btn').onclick = saveDynamicRow;
-  
+
   const modal = document.getElementById('edit-dynamic-row-modal');
   modal.style.display = 'flex';
 }
@@ -2718,35 +2763,35 @@ function openEditDynamicRowModal(row) {
   const fieldsContainer = document.getElementById('edit-dynamic-row-fields');
   const errorMsg = document.getElementById('dynamic-row-error-message');
   const modalTitle = document.getElementById('dynamic-row-modal-title');
-  
+
   errorMsg.textContent = '';
   fieldsContainer.innerHTML = '';
   modalTitle.textContent = 'Edit Row';
   modalTitle.style.color = '#1e3a5f'; // Dark blue
-  
+
   // Generate form fields for each column
   Object.keys(row).forEach(key => {
     const label = document.createElement('label');
     const displayName = key.split('_').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
-    
+
     const input = document.createElement('input');
     input.id = `edit-field-${key}`;
     input.value = row[key] != null ? row[key] : '';
-    
+
     // Make ID field readonly if it exists
     if (key.toLowerCase() === 'id') {
       input.readOnly = true;
       input.style.backgroundColor = '#f5f5f5';
     }
-    
+
     label.textContent = displayName + ' ';
     label.appendChild(input);
     fieldsContainer.appendChild(label);
   });
-  
+
   // Set up OK button click handler
   document.getElementById('dynamic-row-ok-btn').onclick = saveDynamicRow;
-  
+
   const modal = document.getElementById('edit-dynamic-row-modal');
   modal.style.display = 'flex';
 }
@@ -2754,16 +2799,16 @@ function openEditDynamicRowModal(row) {
 // Save dynamic row
 async function saveDynamicRow() {
   if (!currentLayoutTableName) return;
-  
+
   const errorMsg = document.getElementById('dynamic-row-error-message');
   errorMsg.textContent = '';
-  
+
   try {
     // Collect values from form
     const fieldsContainer = document.getElementById('edit-dynamic-row-fields');
     const inputs = fieldsContainer.querySelectorAll('input');
     const rowData = {};
-    
+
     inputs.forEach(input => {
       const key = input.id.replace('edit-field-', '');
       // Skip ID field for add mode
@@ -2772,7 +2817,7 @@ async function saveDynamicRow() {
       }
       rowData[key] = input.value;
     });
-    
+
     if (isAddingNewRow) {
       // Send POST request to add new row
       await post(`/api/dynamic-tables/${currentLayoutTableName}/rows`, rowData);
@@ -2780,7 +2825,7 @@ async function saveDynamicRow() {
       // Send PUT request to update existing row
       await put(`/api/dynamic-tables/${currentLayoutTableName}`, rowData);
     }
-    
+
     closeModal();
     await loadDynamicTable();
   } catch (error) {
@@ -2792,17 +2837,17 @@ async function saveDynamicRow() {
 // Open delete dynamic row modal
 function openDeleteDynamicRowModal(row) {
   currentEditingRow = row;
-  
+
   // Display first two column values on a single line with pipe separator
   const columns = Object.keys(row);
   const firstValue = columns[0] ? row[columns[0]] : '';
   const secondValue = columns[1] ? row[columns[1]] : '';
-  
+
   const infoElement = document.getElementById('delete-dynamic-row-info');
   infoElement.innerHTML = `<strong>${escapeHtml(String(firstValue))} | ${escapeHtml(String(secondValue))}</strong>`;
-  
+
   document.getElementById('delete-dynamic-row-ok-btn').onclick = confirmDeleteDynamicRow;
-  
+
   const modal = document.getElementById('delete-dynamic-row-modal');
   modal.style.display = 'flex';
 }
@@ -2810,19 +2855,19 @@ function openDeleteDynamicRowModal(row) {
 // Confirm delete dynamic row
 async function confirmDeleteDynamicRow() {
   if (!currentEditingRow || !currentLayoutTableName) return;
-  
+
   try {
     // Find the ID column value
     const idKey = Object.keys(currentEditingRow).find(k => k.toLowerCase() === 'id');
     const idValue = idKey ? currentEditingRow[idKey] : null;
-    
+
     if (!idValue) {
       alert('Cannot delete row: No ID found');
       return;
     }
-    
+
     await del(`/api/dynamic-tables/${currentLayoutTableName}/${idValue}`);
-    
+
     closeModal();
     await loadDynamicTable();
   } catch (error) {
@@ -2835,7 +2880,7 @@ async function confirmDeleteDynamicRow() {
 function openDeleteLayoutModal(id, name) {
   document.getElementById('delete-layout-name').textContent = name;
   document.getElementById('delete-layout-ok-btn').onclick = () => confirmDeleteLayout(id);
-  
+
   const modal = document.getElementById('delete-layout-modal');
   modal.style.display = 'flex';
 }
@@ -2849,12 +2894,12 @@ async function confirmDeleteLayout(id) {
     const match = onclickStr.match(/confirmDeleteLayout\((\d+)\)/);
     if (match) id = parseInt(match[1]);
   }
-  
+
   if (!id) {
     console.error('No layout ID provided');
     return;
   }
-  
+
   try {
     await del(`/api/layouts/${id}`);
     closeModal();
