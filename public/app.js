@@ -1534,7 +1534,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const container = document.getElementById('repeat-options-container');
       container.style.display = e.target.checked ? 'block' : 'none';
     });
-  }
+  };
 
   // Setup drag-and-drop for Excel upload
   const dropZone = document.getElementById('drop-zone');
@@ -1948,7 +1948,7 @@ function createDataGrid(container, data, onEdit, onDelete, visibleColumns, pageS
           return;
         }
         // Run status pills (scheduled, started, running, aborted, finished, error)
-        if (['scheduled', 'started', 'running', 'aborted', 'finished', 'error'].includes(value)) {
+        if (['scheduled', 'started', 'running', 'finished', 'error', 'aborted'].includes(value)) {
           const pill = document.createElement('span');
           pill.className = `status-pill run-${value}`;
           pill.textContent = value.charAt(0).toUpperCase() + value.slice(1);
@@ -2031,38 +2031,66 @@ function createDataGrid(container, data, onEdit, onDelete, visibleColumns, pageS
     });
     // Actions
     const actionsTd = document.createElement('td');
-    actionsTd.style.padding = '4px 8px 4px 14px';
-    actionsTd.style.display = 'flex';
-    actionsTd.style.alignItems = 'center';
-    actionsTd.style.justifyContent = 'center';
-    actionsTd.style.width = '70px';
+    const actionDiv = document.createElement('div');
+    actionsTd.style.padding = '4px 8px';
+    actionsTd.style.width = '60px';
     actionsTd.style.height = '24px';
+    actionDiv.style.display = 'flex';
+    actionDiv.style.alignItems = 'center';
+    actionDiv.style.justifyContent = 'center';
+
+    // Collect all action buttons in an array
+    const actionButtons = [];
+    // Edit button
     const editBtn = document.createElement('button');
-    editBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="m18.5 2.5 3 3L12 15l-4 1 1-4 9.5-9.5z" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    editBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
     editBtn.onclick = () => onEdit(row);
     editBtn.style.background = 'none';
     editBtn.style.border = 'none';
     editBtn.style.cursor = 'pointer';
-    const deleteBtn = document.createElement('button');
-    deleteBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M3 6h18" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 11v6" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 11v6" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-    deleteBtn.style.background = 'none';
-    deleteBtn.style.border = 'none';
+    actionButtons.push(editBtn);
 
-    // For runs, only enable delete for non-terminal statuses
-    const inactiveStatuses = ['finished', 'error', 'aborted'];
-    if (row.status && inactiveStatuses.includes(row.status)) {
-      // Disable delete for inactive runs - gray out the icon
-      deleteBtn.style.opacity = '0.3';
-      deleteBtn.style.cursor = 'not-allowed';
-      deleteBtn.onclick = null;
-      deleteBtn.title = 'Cannot delete completed runs';
-    } else {
-      // Enable delete for active runs or non-run items
-      deleteBtn.style.cursor = 'pointer';
-      deleteBtn.onclick = () => onDelete(row);
+    // Delete button
+    if (onDelete) {
+      const deleteBtn = document.createElement('button');
+      deleteBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M3 6h18" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 11v6" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 11v6" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+      deleteBtn.style.background = 'none';
+      deleteBtn.style.border = 'none';
+      // For runs, only enable delete for non-terminal statuses
+      const inactiveStatuses = ['finished', 'error', 'aborted'];
+      if (row.status && inactiveStatuses.includes(row.status)) {
+        deleteBtn.style.opacity = '0.3';
+        deleteBtn.style.cursor = 'not-allowed';
+        deleteBtn.onclick = null;
+        deleteBtn.title = 'Cannot delete completed runs';
+      } else {
+        deleteBtn.style.cursor = 'pointer';
+        deleteBtn.onclick = () => onDelete(row);
+      }
+      actionButtons.push(deleteBtn);
     }
-    actionsTd.appendChild(editBtn);
-    actionsTd.appendChild(deleteBtn);
+
+    // Quick Start button (Jobs UI only)
+    if (typeof row === 'object' && row.hasOwnProperty('tasks')) {
+      const quickStartBtn = document.createElement('button');
+      quickStartBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="10" cy="10" r="9" stroke="#333" stroke-width="1"/><path d="M8 7l5 3-5 3V7z" fill="#333"/></svg>';
+      quickStartBtn.title = 'Quick Start';
+      quickStartBtn.style.background = 'none';
+      quickStartBtn.style.border = 'none';
+      quickStartBtn.style.cursor = 'pointer';
+      quickStartBtn.addEventListener('click', async () => {
+        await post('/api/runs', { job_id: row.id, scheduled_time: Math.floor(Date.now() / 1000), status: 'scheduled' });
+        showRuns();
+      });
+      actionButtons.push(quickStartBtn);
+    }
+
+    // Add all buttons to actionsTd with 10px spacing between them
+    actionButtons.forEach((btn, idx) => {
+    //  if (idx > 0) btn.style.marginLeft = '2px';
+      actionDiv.appendChild(btn);
+    });
+    actionsTd.appendChild(actionDiv);
     tr.appendChild(actionsTd);
     tbody.appendChild(tr);
   });
@@ -2625,17 +2653,10 @@ async function loadDynamicTable() {
         <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
         <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>`;
+      editBtn.onclick = () => onEdit(row);
       editBtn.style.background = 'none';
       editBtn.style.border = 'none';
       editBtn.style.cursor = 'pointer';
-      editBtn.style.padding = '4px';
-      editBtn.style.display = 'flex';
-      editBtn.title = 'Edit';
-      editBtn.addEventListener('click', () => {
-        openEditDynamicRowModal(row);
-      });
-
-      // Delete button
       const deleteBtn = document.createElement('button');
       deleteBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
         <path d="M3 6h18" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -2645,34 +2666,30 @@ async function loadDynamicTable() {
       </svg>`;
       deleteBtn.style.background = 'none';
       deleteBtn.style.border = 'none';
-      deleteBtn.style.cursor = 'pointer';
-      deleteBtn.style.padding = '4px';
-      deleteBtn.style.display = 'flex';
-      deleteBtn.title = 'Delete';
-      deleteBtn.addEventListener('click', () => {
-        openDeleteDynamicRowModal(row);
-      });
 
-      actionsContainer.appendChild(editBtn);
-      actionsContainer.appendChild(deleteBtn);
-      actionsTd.appendChild(actionsContainer);
+      // For runs, only enable delete for non-terminal statuses
+      const inactiveStatuses = ['finished', 'error', 'aborted'];
+      if (row.status && inactiveStatuses.includes(row.status)) {
+        // Disable delete for inactive runs - gray out the icon
+        deleteBtn.style.opacity = '0.3';
+        deleteBtn.style.cursor = 'not-allowed';
+        deleteBtn.onclick = null;
+        deleteBtn.title = 'Cannot delete completed runs';
+      } else {
+        // Enable delete for active runs or non-run items
+        deleteBtn.style.cursor = 'pointer';
+        deleteBtn.onclick = () => onDelete(row);
+      }
+
+      // Add all buttons to actionsTd with 10px spacing
+      [editBtn, deleteBtn].forEach((b, i) => {
+        if (i > 0) b.style.marginLeft = '10px';
+        actionsTd.appendChild(b);
+      });
       tr.appendChild(actionsTd);
-
-      // Hover effect
-      tr.addEventListener('mouseenter', () => {
-        tr.style.backgroundColor = '#f9f9f9';
-        actionsTd.style.backgroundColor = '#f9f9f9';
-      });
-      tr.addEventListener('mouseleave', () => {
-        const bgColor = rowIndex % 2 === 0 ? 'white' : '#fafafa';
-        tr.style.backgroundColor = bgColor;
-        actionsTd.style.backgroundColor = bgColor;
-      });
-
       tbody.appendChild(tr);
     });
     table.appendChild(tbody);
-
     wrapper.appendChild(table);
     container.appendChild(wrapper);
 
