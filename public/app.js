@@ -1906,6 +1906,9 @@ function createDataGrid(container, data, onEdit, onDelete, visibleColumns, pageS
   container.innerHTML = '';
   if (data.length === 0) return;
 
+  const hasQuickRun = data.some(row => row && Object.prototype.hasOwnProperty.call(row, 'tasks'));
+  const actionsColWidth = hasQuickRun ? 76 : 56;
+
   // Create search input
   const searchContainer = document.createElement('div');
   searchContainer.style.marginBottom = '10px';
@@ -1964,7 +1967,9 @@ function createDataGrid(container, data, onEdit, onDelete, visibleColumns, pageS
   actionsTh.textContent = 'Actions';
   actionsTh.style.padding = '11px 8px 11px 14px';
   actionsTh.style.backgroundColor = '#f4f4f4';
-  actionsTh.style.width = '60px';
+  actionsTh.style.width = `${actionsColWidth}px`;
+  actionsTh.style.minWidth = `${actionsColWidth}px`;
+  actionsTh.style.maxWidth = `${actionsColWidth}px`;
   actionsTh.style.textAlign = 'center';
   headerRow.appendChild(actionsTh);
   thead.appendChild(headerRow);
@@ -2082,11 +2087,17 @@ function createDataGrid(container, data, onEdit, onDelete, visibleColumns, pageS
     const actionsTd = document.createElement('td');
     const actionDiv = document.createElement('div');
     actionsTd.style.padding = '4px 8px';
-    actionsTd.style.width = '60px';
+    actionsTd.style.width = `${actionsColWidth}px`;
+    actionsTd.style.minWidth = `${actionsColWidth}px`;
+    actionsTd.style.maxWidth = `${actionsColWidth}px`;
     actionsTd.style.height = '24px';
-    actionDiv.style.display = 'flex';
+    actionsTd.style.textAlign = 'center';
+    actionsTd.style.verticalAlign = 'middle';
+    actionDiv.style.display = 'inline-flex';
     actionDiv.style.alignItems = 'center';
     actionDiv.style.justifyContent = 'center';
+    actionDiv.style.gap = '5px';
+    actionDiv.style.width = 'auto';
 
     // Collect all action buttons in an array
     const actionButtons = [];
@@ -2096,6 +2107,7 @@ function createDataGrid(container, data, onEdit, onDelete, visibleColumns, pageS
     editBtn.onclick = () => onEdit(row);
     editBtn.style.background = 'none';
     editBtn.style.border = 'none';
+    editBtn.style.padding = '0';
     editBtn.style.cursor = 'pointer';
     actionButtons.push(editBtn);
 
@@ -2105,6 +2117,7 @@ function createDataGrid(container, data, onEdit, onDelete, visibleColumns, pageS
       deleteBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M3 6h18" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 11v6" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 11v6" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
       deleteBtn.style.background = 'none';
       deleteBtn.style.border = 'none';
+      deleteBtn.style.padding = '0';
       // For runs, only enable delete for non-terminal statuses
       const inactiveStatuses = ['finished', 'error', 'aborted'];
       if (row.status && inactiveStatuses.includes(row.status)) {
@@ -2126,6 +2139,7 @@ function createDataGrid(container, data, onEdit, onDelete, visibleColumns, pageS
       quickStartBtn.title = 'Quick Start';
       quickStartBtn.style.background = 'none';
       quickStartBtn.style.border = 'none';
+      quickStartBtn.style.padding = '0';
       quickStartBtn.style.cursor = 'pointer';
       quickStartBtn.addEventListener('click', async () => {
         await post('/api/runs', { job_id: row.id, scheduled_time: Math.floor(Date.now() / 1000), status: 'scheduled' });
@@ -2136,7 +2150,6 @@ function createDataGrid(container, data, onEdit, onDelete, visibleColumns, pageS
 
     // Add all buttons to actionsTd with 10px spacing between them
     actionButtons.forEach((btn, idx) => {
-    //  if (idx > 0) btn.style.marginLeft = '2px';
       actionDiv.appendChild(btn);
     });
     actionsTd.appendChild(actionDiv);
@@ -2638,6 +2651,9 @@ async function loadDynamicTable() {
     actionsTh.style.right = '0';
     actionsTh.style.backgroundColor = '#f4f4f4';
     actionsTh.style.boxShadow = '-2px 0 5px rgba(0,0,0,0.1)';
+    actionsTh.style.width = '56px';
+    actionsTh.style.minWidth = '56px';
+    actionsTh.style.maxWidth = '56px';
     headerRow.appendChild(actionsTh);
 
     thead.appendChild(headerRow);
@@ -2681,7 +2697,10 @@ async function loadDynamicTable() {
 
       // Actions column with edit and delete buttons
       const actionsTd = document.createElement('td');
-      actionsTd.style.padding = '4px 8px 4px 14px';
+      actionsTd.style.padding = '4px 8px';
+      actionsTd.style.width = '56px';
+      actionsTd.style.minWidth = '56px';
+      actionsTd.style.maxWidth = '56px';
       actionsTd.style.textAlign = 'center';
       actionsTd.style.whiteSpace = 'nowrap';
       actionsTd.style.position = 'sticky';
@@ -2691,10 +2710,10 @@ async function loadDynamicTable() {
 
       // Create container for buttons to ensure horizontal layout
       const actionsContainer = document.createElement('div');
-      actionsContainer.style.display = 'flex';
+      actionsContainer.style.display = 'inline-flex';
       actionsContainer.style.justifyContent = 'center';
       actionsContainer.style.alignItems = 'center';
-      actionsContainer.style.gap = '4px';
+      actionsContainer.style.gap = '5px';
 
       // Edit button
       const editBtn = document.createElement('button');
@@ -2705,6 +2724,7 @@ async function loadDynamicTable() {
       editBtn.onclick = () => onEdit(row);
       editBtn.style.background = 'none';
       editBtn.style.border = 'none';
+      editBtn.style.padding = '0';
       editBtn.style.cursor = 'pointer';
       const deleteBtn = document.createElement('button');
       deleteBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -2715,6 +2735,7 @@ async function loadDynamicTable() {
       </svg>`;
       deleteBtn.style.background = 'none';
       deleteBtn.style.border = 'none';
+      deleteBtn.style.padding = '0';
 
       // For runs, only enable delete for non-terminal statuses
       const inactiveStatuses = ['finished', 'error', 'aborted'];
@@ -2731,10 +2752,10 @@ async function loadDynamicTable() {
       }
 
       // Add all buttons to actionsTd with 10px spacing
-      [editBtn, deleteBtn].forEach((b, i) => {
-        if (i > 0) b.style.marginLeft = '10px';
-        actionsTd.appendChild(b);
+      [editBtn, deleteBtn].forEach((b) => {
+        actionsContainer.appendChild(b);
       });
+      actionsTd.appendChild(actionsContainer);
       tr.appendChild(actionsTd);
       tbody.appendChild(tr);
     });

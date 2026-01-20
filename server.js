@@ -123,7 +123,6 @@ app.use('/api', (req, res, next) => {
 });
 
 app.use('/api/auth', require('./routes/auth'));
-app.use('/api/tasks', require('./routes/tasks'));
 app.use('/api/jobs', require('./routes/jobs'));
 app.use('/api/users', require('./routes/users'));
 app.use('/api/runs', require('./routes/runs'));

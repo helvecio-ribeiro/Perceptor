@@ -123,9 +123,12 @@ The system supports pluggable execution engines:
 
 ```
 /
-├── server.js              # Express app & API routes setup
-├── db.js                  # Database schema & migrations
-├── runner.js              # Background job processor
+├── server.js              # Express HTTPS app & API routes setup
+├── start.js               # Conditional startup script (maildev or production)
+├── scheduler.js           # Task scheduler + queue runner
+├── db.js                  # Database schema & ALTER-based migrations
+├── emailer.js             # Email notification system
+├── runner.js              # Legacy runner (not used by scheduler)
 ├── package.json           # Dependencies & npm scripts
 ├── routes/
 │   ├── auth.js           # Authentication endpoints
@@ -134,7 +137,9 @@ The system supports pluggable execution engines:
 │   ├── engines.js        # Engine management
 │   ├── settings.js       # Encrypted settings (admin)
 │   ├── runs.js           # Job execution history
-│   └── analytics.js      # Dashboard statistics
+│   ├── analytics.js      # Dashboard statistics
+│   ├── layouts.js        # Layout metadata (admin)
+│   └── dynamic-tables.js # Excel upload & dynamic table CRUD (admin)
 ├── public/
 │   ├── index.html        # SPA shell with all modals/pages
 │   ├── app.js            # Frontend logic & routing
@@ -331,7 +336,7 @@ users (1) ──< (N) users [modified_by] # Self-referencing audit trail
    **Note:** The password_hash above is a placeholder. You'll need to set the actual password through the UI:
    - Stop the server (Ctrl+C)
    - Restart: `npm start`
-   - Go to http://localhost:3000
+   - Go to https://localhost:3000 (self-signed cert)
    - Click "Sign Up" and create a user named "admin"
    - The system will automatically approve and grant admin privileges to this user
 
@@ -355,13 +360,13 @@ users (1) ──< (N) users [modified_by] # Self-referencing audit trail
    ```
    
    This starts:
-   - Main server on port 3000 (with background task runner)
+   - Main server on port 3000 over HTTPS (requires `server.key` and `server.cert` in the project root)
    - Built-in SMTP server on port 1025 (for email notifications)
    - Email web interface on port 1080 (view sent emails)
 
 6. **Access the application:**
    ```
-   Main app:  http://localhost:3000
+   Main app:  https://localhost:3000
    Email UI:  http://localhost:1080
    ```
 
@@ -526,6 +531,7 @@ The system includes a powerful Excel import feature that allows administrators t
 8. Click Create Table to import the data
 
 For complete documentation, see [EXCEL_IMPORT_FEATURE.md](EXCEL_IMPORT_FEATURE.md)
+Note: the Excel import pipeline expects a `layouts` table; this table is not created in `db.js`, so ensure your existing database schema includes it.
 
 ## Project Structure
 
@@ -534,7 +540,7 @@ For complete documentation, see [EXCEL_IMPORT_FEATURE.md](EXCEL_IMPORT_FEATURE.m
 ├── server.js              # Express app with integrated scheduler
 ├── start.js               # Conditional startup script (maildev or production)
 ├── scheduler.js           # Task queue processor (5s interval)
-├── db.js                  # Database schema & migrations
+├── db.js                  # Database schema & ALTER-based migrations
 ├── emailer.js             # Email notification system
 ├── package.json           # Dependencies & npm scripts
 ├── perceptor.db           # SQLite database (auto-created)
@@ -548,7 +554,6 @@ For complete documentation, see [EXCEL_IMPORT_FEATURE.md](EXCEL_IMPORT_FEATURE.m
 │   ├── jobs.js           # Job CRUD with nested tasks
 │   ├── engines.js        # Engine management
 │   ├── settings.js       # Encrypted settings (admin)
-│   ├── tasks.js          # Task management
 │   ├── runs.js           # Job execution history
 │   ├── analytics.js      # Dashboard statistics
 │   ├── layouts.js        # Layout metadata CRUD (admin)
@@ -685,7 +690,7 @@ RESTful API with session-based authentication. All endpoints require authenticat
 - Body: `{ username, password }`
 - Validates credentials with argon2
 - Creates server-side session
-- Returns: `{ success: true, user: {...} }`
+- Returns: `{ success: true }`
 
 **POST `/api/auth/logout`**
 - Destroys session

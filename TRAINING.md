@@ -61,20 +61,21 @@ This document provides comprehensive context for AI assistants (like Claude 4.5)
   - Static file serving from `/public`
   - API route mounting under `/api/*`
   - Scheduler integration (runs in same process)
+  - HTTPS server using `server.key` and `server.cert` in the project root
 - **Modification Tips:**
   - Add new route files here: `app.use('/api/newroute', require('./routes/newroute'))`
   - Middleware changes affect all routes
-  - Port configuration: `const PORT = process.env.PORT || 3000`
+  - Port is hardcoded to 3000 in `https.createServer(...).listen(3000, ...)`
 
 #### `db.js`
 - **Purpose:** Database schema definition, migrations, initialization
 - **Key Components:**
   - Creates all tables with `CREATE TABLE IF NOT EXISTS`
   - Foreign key constraints enabled
-  - Migration system using `user_version` pragma
+  - Ad-hoc schema evolution via `ALTER TABLE` wrapped in try/catch
   - Auto-approves 'admin' user on first run
 - **Modification Tips:**
-  - Always add new columns with migrations (check `user_version`)
+  - Add new columns with explicit `ALTER TABLE` blocks (current pattern)
   - Use `INTEGER` for Unix timestamps (seconds since epoch)
   - Use `CHECK` constraints for enums
   - Export `db` for use in routes: `module.exports = db;`
@@ -170,7 +171,6 @@ module.exports = router;
 - `POST /signup`: Creates user (pending approval unless username is 'admin')
 - `POST /login`: Validates credentials, creates session
 - `POST /logout`: Destroys session
-- `GET /me`: Returns current user info
 - Uses Argon2 for password hashing
 
 #### `routes/jobs.js`
@@ -182,9 +182,7 @@ module.exports = router;
 - `DELETE /:id`: Deletes job (cascades to tasks)
 
 #### `routes/tasks.js`
-- Task management within jobs
-- Always includes `engine_id` (foreign key to engines table)
-- Uses LEFT JOIN to get `engine_name` and `engine_spawn`
+- Removed; task CRUD is handled via `routes/jobs.js` (jobs contain nested tasks)
 
 #### `routes/runs.js`
 - Run history and management
@@ -221,6 +219,7 @@ module.exports = router;
   - `PUT /api/layouts/:id` - Update layout name/description
   - `DELETE /api/layouts/:id` - Drop table and delete layout record
 - **Important:** Delete operation drops the associated dynamic table
+- **Note:** The `layouts` table is required but not created in `db.js`; ensure your DB schema includes it.
 
 #### `routes/dynamic-tables.js`
 - **Purpose:** Excel/CSV import, dynamic table management, and unified CRUD API for engines (admin-only)
@@ -514,16 +513,14 @@ scheduled → started → running → finished/error/aborted
 ```sql
 id INTEGER PRIMARY KEY AUTOINCREMENT
 key TEXT UNIQUE               -- Setting name
-value TEXT                    -- AES-256-GCM encrypted value (or plain text for some)
-iv TEXT                       -- Initialization vector for encryption
-auth_tag TEXT                 -- Authentication tag for encryption
+value TEXT                    -- AES-256-GCM encrypted value stored as iv:authTag:ciphertext
 created_date INTEGER
 modified_date INTEGER
 modified_by INTEGER
 ```
 
 **Default Settings:**
-- `LOG_SYNC_DELAY`: 300 (plain text, milliseconds) - Delay before reading run logs for emails
+- `LOG_SYNC_DELAY`: 300 (seeded in plaintext by `db.js`) - Delay before reading run logs for emails
 - Ensures log files are fully flushed to disk before email attachments are created
 - Configurable via Settings UI for slower filesystems or network storage
 
@@ -915,7 +912,7 @@ router.post('/', async (req, res) => {
 ### Manual Testing Workflow
 
 1. **Start server:** `npm start`
-2. **Open browser:** http://localhost:3000
+2. **Open browser:** https://localhost:3000
 3. **Create admin:** Sign up with username "admin"
 4. **Create engine:** Add "Python 3" with spawn command `python3`
 5. **Create job:** Add job with multiple tasks

@@ -53,6 +53,17 @@ CREATE TABLE IF NOT EXISTS settings (
   value TEXT
 );
 
+CREATE TABLE IF NOT EXISTS layouts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT,
+  description TEXT,
+  table_name TEXT,
+  column_config TEXT,
+  created_date INTEGER,
+  modified_date INTEGER,
+  modified_by INTEGER
+);
+
 CREATE TABLE IF NOT EXISTS runs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   job_id INTEGER,
