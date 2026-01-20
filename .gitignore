@@ -1,5 +1,7 @@
 node_modules/
 perceptor.db
+perceptor.db-wal
+perceptor.db-shm
 *.log
 .DS_Store
 server.key

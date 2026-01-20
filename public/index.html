@@ -217,6 +217,18 @@
             <canvas id="runs-status-chart" style="max-height: 150px;"></canvas>
             <div id="runs-status-legend" style="margin-top: 15px; display: flex; flex-wrap: wrap; gap: 15px; justify-content: center; font-size: 11px;"></div>
           </div>
+          <!-- Row 2, Col 2: Runs Per Day Line Chart -->
+          <div class="chart-card" style="grid-row: 2; grid-column: 2; width: 100%;">
+            <div class="chart-header">
+              <h3>Runs per Day</h3>
+              <div class="chart-pills">
+                <button class="pill-btn active" data-chart="runs-per-day" data-days="7">7D</button>
+                <button class="pill-btn" data-chart="runs-per-day" data-days="30">30D</button>
+                <button class="pill-btn" data-chart="runs-per-day" data-days="90">3M</button>
+              </div>
+            </div>
+            <canvas id="runs-per-day-chart"></canvas>
+          </div>
 
           <!-- Row 3, Col 1: Users Added Chart -->
           <div class="chart-card" style="grid-row: 3; grid-column: 1; width: 100%;">

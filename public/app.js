@@ -255,6 +255,7 @@ function showDashboard() {
 
 let usersChart = null;
 let jobsChart = null;
+let runsPerDayChart = null;
 
 function setupChartPillHandlers() {
   const pillBtns = document.querySelectorAll('.pill-btn');
@@ -274,6 +275,8 @@ function setupChartPillHandlers() {
         loadJobsChart(days);
       } else if (chartType === 'runs') {
         loadRunsCount(days);
+      } else if (chartType === 'runs-per-day') {
+        loadRunsPerDay(days);
       }
     });
   });
@@ -283,10 +286,12 @@ async function loadDashboardCharts() {
   const usersDays = document.querySelector('.pill-btn[data-chart="users"].active')?.dataset.days || 7;
   const jobsDays = document.querySelector('.pill-btn[data-chart="jobs"].active')?.dataset.days || 7;
   const runsDays = document.querySelector('.pill-btn[data-chart="runs"].active')?.dataset.days || 7;
+  const runsPerDayDays = document.querySelector('.pill-btn[data-chart="runs-per-day"].active')?.dataset.days || 7;
 
   await loadUsersChart(usersDays);
   await loadJobsChart(jobsDays);
   await loadRunsCount(runsDays);
+  await loadRunsPerDay(runsPerDayDays);
   await loadQueueStatus();
 }
 
@@ -326,6 +331,11 @@ async function loadRunsCount(days) {
 
   const statusData = await get(`/api/analytics/runs/status?days=${days}`);
   renderRunsStatusChart(statusData, runsData.count);
+}
+
+async function loadRunsPerDay(days) {
+  const runsPerDayData = await get(`/api/analytics/runs-per-day?days=${days}`);
+  renderRunsPerDayChart(runsPerDayData || []);
 }
 
 let runsStatusChart = null;
@@ -543,6 +553,49 @@ function renderJobsChart(data) {
   ctx.canvas.onclick = () => {
     showJobs();
   };
+}
+
+function renderRunsPerDayChart(data) {
+  const ctx = document.getElementById('runs-per-day-chart').getContext('2d');
+
+  if (runsPerDayChart) {
+    runsPerDayChart.destroy();
+  }
+
+  runsPerDayChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: data.map(d => d.date),
+      datasets: [{
+        label: 'Runs per Day',
+        data: data.map(d => d.count),
+        borderColor: 'rgba(0, 123, 255, 0.8)',
+        backgroundColor: 'rgba(0, 0, 0, 0)',
+        borderWidth: 2,
+        tension: 0.4,
+        pointRadius: 2,
+        pointHoverRadius: 4,
+        fill: false
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: true,
+      scales: {
+        y: {
+          beginAtZero: true,
+          ticks: {
+            stepSize: 1
+          }
+        }
+      },
+      plugins: {
+        legend: {
+          display: false
+        }
+      }
+    }
+  });
 }
 
 function showJobs() {
