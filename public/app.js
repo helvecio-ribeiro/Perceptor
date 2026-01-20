@@ -47,6 +47,9 @@ async function uploadLayoutFile() {
 // Global current user state
 let currentUser = null;
 
+// Global WebSocket connection
+let ws = null;
+
 // Global grid page size (will be loaded from settings)
 let gridPageSize = 50;
 
@@ -236,6 +239,7 @@ let dashboardInterval = null;
 function showDashboard() {
   showPage('dashboard');
   loadDashboardCharts();
+  updateConnectedUsersCount();
   setupChartPillHandlers();
 
   // Clear existing interval if any
@@ -284,6 +288,16 @@ async function loadDashboardCharts() {
   await loadJobsChart(jobsDays);
   await loadRunsCount(runsDays);
   await loadQueueStatus();
+}
+
+async function updateConnectedUsersCount() {
+  try {
+    const res = await fetch('/api/connected-users');
+    const data = await res.json();
+    document.getElementById('connected-users-count').textContent = data.count;
+  } catch (err) {
+    document.getElementById('connected-users-count').textContent = '0';
+  }
 }
 
 async function loadQueueStatus() {
@@ -694,16 +708,51 @@ async function login() {
     // Initialize sidebar state based on screen size
     initializeSidebar();
 
+    // Connect to WebSocket after successful login
+    connectWebSocket();
+
     showDashboard(); // Default to dashboard
   } else {
     errorEl.textContent = result.error;
   }
+// WebSocket connection for connected users tracking
+function connectWebSocket() {
+  // Close any existing connection before opening a new one
+  if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
+    ws.close();
+  }
+  // Use wss if page is loaded over https, otherwise ws
+  const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
+  const host = window.location.host;
+  const wsUrl = `${protocol}://${host}`;
+  ws = new WebSocket(wsUrl);
+  ws.onopen = function() {
+    console.log('WebSocket connected');
+  };
+  ws.onclose = function() {
+    console.log('WebSocket disconnected');
+  };
+  ws.onerror = function(e) {
+    console.error('WebSocket error', e);
+  };
+}
 }
 
 async function logout() {
-  await post('/api/auth/logout');
+  try {
+    await post('/api/auth/logout');
+  } catch (e) {
+    console.error('Logout API error', e);
+  }
   document.getElementById('auth').style.display = 'flex';
   document.getElementById('app').style.display = 'none';
+  // Clear user state
+  currentUser = null;
+  // Close WebSocket connection if open
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.close();
+  }
+  ws = null;
 }
 
 async function loadJobs() {
