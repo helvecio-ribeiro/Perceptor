@@ -3,6 +3,9 @@ set -euo pipefail
 
 APP_DIR="/opt/GBM-Perceptor-NPM"
 REPO_URL="https://github.com/hcriberion/GBM-Perceptor-NPM.git"
+AWS_REGION="${AWS_REGION:-}"
+SG_ID="${SG_ID:-}"
+ALLOWED_CIDR="${ALLOWED_CIDR:-}"
 
 if [[ $EUID -ne 0 ]]; then
   echo "Please run as root (sudo)."
@@ -21,6 +24,19 @@ sudo dnf install -y nodejs
 # 3) Build tools + FFmpeg + Chromium
 sudo dnf groupinstall -y "Development Tools"
 sudo dnf install -y ffmpeg chromium
+
+# Optional: Security group allowlist for port 443 (requires AWS CLI + credentials)
+if [[ -n "$SG_ID" && -n "$ALLOWED_CIDR" && -n "$AWS_REGION" ]]; then
+  if ! command -v aws >/dev/null 2>&1; then
+    sudo dnf install -y awscli
+  fi
+  aws ec2 authorize-security-group-ingress \
+    --region "$AWS_REGION" \
+    --group-id "$SG_ID" \
+    --protocol tcp \
+    --port 443 \
+    --cidr "$ALLOWED_CIDR" || true
+fi
 
 # 4) App checkout
 if [[ ! -d "$APP_DIR" ]]; then

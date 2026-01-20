@@ -14,6 +14,35 @@ This guide provides step-by-step instructions for deploying Perceptor to an AWS 
   - Port 443 (HTTPS) - For web application
   - Port 80 (HTTP) - Optional, for redirect to HTTPS
 
+### Security Group Allowlist (Recommended)
+Restrict inbound HTTPS to your corporate egress IP ranges.
+
+**AWS Console**
+1. EC2 → Security Groups → select your group.
+2. Inbound rules → Edit inbound rules.
+3. Add rule: HTTPS (TCP 443) with Source set to your corporate CIDR(s) (e.g., `203.0.113.0/24`).
+4. Remove any `0.0.0.0/0` or `::/0` rules for 443.
+
+**AWS CLI**
+```bash
+aws ec2 authorize-security-group-ingress \
+  --region us-east-1 \
+  --group-id sg-0123456789abcdef0 \
+  --protocol tcp \
+  --port 443 \
+  --cidr 203.0.113.0/24
+```
+
+If you already opened 443 to the world, remove it:
+```bash
+aws ec2 revoke-security-group-ingress \
+  --region us-east-1 \
+  --group-id sg-0123456789abcdef0 \
+  --protocol tcp \
+  --port 443 \
+  --cidr 0.0.0.0/0
+```
+
 **Prototype without a domain (Amazon Linux 2023):**
 - Use the EC2 public DNS and a self-signed SSL cert.
 - Open only port 443 (and 22 for SSH) to your team’s IPs.
