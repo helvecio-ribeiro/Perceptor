@@ -81,7 +81,7 @@ systemctl restart nginx
 # 8) PM2
 sudo npm install -g pm2
 sudo -u "$SUDO_USER" pm2 start "$APP_DIR/start.js" --name perceptor
-sudo -u "$SUDO_USER" pm2 startup
+pm2 startup systemd -u "$SUDO_USER" --hp "/home/$SUDO_USER"
 sudo -u "$SUDO_USER" pm2 save
 
 cat <<'DONE'
