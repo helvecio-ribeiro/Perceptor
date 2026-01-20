@@ -662,8 +662,9 @@ saveJobFromEditor()         // POST or PUT based on currentJob.id
 #### Chart Integration (Chart.js)
 - Dashboard analytics with interactive charts
 - Click handlers navigate to relevant pages
-- Pie chart for task distribution
-- Line chart for jobs over time
+- Pie chart for run status distribution
+- Bar charts for users/jobs over time
+- Line chart for runs per day (includes zero-count days)
 
 ### State Management
 
@@ -790,14 +791,20 @@ Standard CRUD operations with audit trail.
 
 ### Analytics (`/api/analytics`)
 
-**GET `/api/analytics/stats`**
-- Returns: `{ totalUsers, totalJobs, totalTasks, totalEngines }`
+**GET `/api/analytics/users`**
+- Returns users grouped by date for charting
 
-**GET `/api/analytics/jobs-over-time`**
+**GET `/api/analytics/jobs`**
 - Returns jobs grouped by date for charting
 
-**GET `/api/analytics/task-distribution`**
-- Returns task counts by agent type
+**GET `/api/analytics/runs`**
+- Returns total run count for the period
+
+**GET `/api/analytics/runs/status`**
+- Returns run counts grouped by status
+
+**GET `/api/analytics/runs-per-day`**
+- Returns run counts by day (zero-filled for missing days)
 
 ### Runs (`/api/runs`)
 

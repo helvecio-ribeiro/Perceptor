@@ -264,7 +264,12 @@ module.exports = router;
 
 #### `routes/analytics.js`
 - Dashboard statistics
-- Real-time counts for users, jobs, tasks, runs
+- Endpoints used by the dashboard:
+  - `GET /api/analytics/users` (users by day)
+  - `GET /api/analytics/jobs` (jobs by day)
+  - `GET /api/analytics/runs` (total runs in period)
+  - `GET /api/analytics/runs/status` (run status counts)
+  - `GET /api/analytics/runs-per-day` (runs by day, zero-filled)
 
 ### Frontend Files (`public/`)
 
@@ -315,7 +320,7 @@ closeModal()  // Closes current modal
 ```
 
 **Page Loaders:**
-- `loadDashboard()`: Fetches analytics and renders charts
+- `loadDashboardCharts()`: Fetches analytics and renders charts
 - `loadUsers()`: Admin user management grid
 - `loadJobs()`: Job list with edit/delete actions
 - `loadEngines()`: Engine configuration grid
