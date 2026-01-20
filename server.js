@@ -7,8 +7,10 @@ const bodyParser = require('body-parser');
 const rfs = require('rotating-file-stream');
 const db = require('./db');
 const scheduler = require('./scheduler');
+const WebSocket = require('ws');
 
 const app = express();
+
 
 // Create logs directory if it doesn't exist
 const logsDir = path.join(__dirname, 'logs');
@@ -131,6 +133,11 @@ app.use('/api/analytics', require('./routes/analytics'));
 app.use('/api/layouts', require('./routes/layouts'));
 app.use('/api/dynamic-tables', require('./routes/dynamic-tables'));
 
+// REST endpoint for polling
+app.get('/api/connected-users', (req, res) => {
+  res.json({ count: activeConnections });
+});
+
 // Queue status endpoint
 app.get('/api/queue/status', (req, res) => {
   if (!req.session.userId) {
@@ -182,12 +189,25 @@ app.get('/api/runs/:id/logs', (req, res) => {
   });
 });
 
-https.createServer(options, app).listen(3000, '0.0.0.0', () => {
-  console.log('GBM Perceptor MVP server running on https://localhost:3000');
+const server = https.createServer(options, app).listen(3000, '0.0.0.0', () => {
+  console.log('Perceptorserver running on https://localhost:3000');
   console.log('Also accessible via https://<your-ip>:3000');
   
   // Start the task scheduler
   scheduler.startScheduler();
+});
+
+const wss = new WebSocket.Server({ server });
+
+let activeConnections = 0;
+
+wss.on('connection', function connection(ws) {
+  const client = ws.connectionAddress || ws._socket.remoteAddress;
+  console.log('Connection from ', client);
+  activeConnections++;
+  ws.on('close', function close() {
+    activeConnections--;
+  });
 });
 
 // Graceful shutdown
