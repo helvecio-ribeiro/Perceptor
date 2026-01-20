@@ -14,6 +14,11 @@ This guide provides step-by-step instructions for deploying Perceptor to an AWS 
   - Port 443 (HTTPS) - For web application
   - Port 80 (HTTP) - Optional, for redirect to HTTPS
 
+**Prototype without a domain (Amazon Linux 2023):**
+- Use the EC2 public DNS and a self-signed SSL cert.
+- Open only port 443 (and 22 for SSH) to your team’s IPs.
+- See the script at `scripts/deploy-ec2-amzn-selfsigned.sh`.
+
 ---
 
 ## 2. Initial Server Setup
@@ -41,6 +46,20 @@ sudo apt install -y git
 node --version
 npm --version
 ffmpeg -version
+```
+
+### Amazon Linux 2023 (no domain, self-signed SSL, Nginx on 443)
+
+Use the bundled script to install dependencies, configure Nginx, and start Perceptor:
+
+```bash
+sudo bash scripts/deploy-ec2-amzn-selfsigned.sh
+```
+
+Access Perceptor using:
+
+```
+https://<ec2-public-dns>
 ```
 
 ---
@@ -95,6 +114,8 @@ pm2 delete perceptor      # Remove from PM2
 ## 5. Reverse Proxy with Nginx (Recommended)
 
 Nginx serves as a reverse proxy, handling SSL/TLS and forwarding requests to your application.
+
+**Amazon Linux 2023 note:** Nginx config files live under `/etc/nginx/conf.d/` by default (no `sites-available`/`sites-enabled`).
 
 ### Install Nginx
 
