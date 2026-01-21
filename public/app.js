@@ -1493,6 +1493,7 @@ function viewRunResult(row) {
 
   loadRunLogs(row.id);
   loadRunReplays(row.id);
+  loadRunScreenshots(row.id);
 }
 
 async function loadRunLogs(runId) {
@@ -1536,6 +1537,7 @@ function refreshRunLogs() {
   if (currentRunId) {
     loadRunLogs(currentRunId);
     loadRunReplays(currentRunId);
+    loadRunScreenshots(currentRunId);
   }
 }
 
@@ -1564,6 +1566,34 @@ async function loadRunReplays(runId) {
     });
   } catch (error) {
     console.error('Error loading run replays:', error);
+  }
+}
+
+async function loadRunScreenshots(runId) {
+  const container = document.getElementById('run-screenshots');
+  if (!container) return;
+  container.innerHTML = '';
+
+  try {
+    const response = await get(`/api/runs/${runId}/screenshots`);
+    const files = response.files || [];
+
+    files.slice(0, 5).forEach((file) => {
+      const btn = document.createElement('button');
+      btn.title = file.name;
+      btn.style.background = 'none';
+      btn.style.border = 'none';
+      btn.style.padding = '0';
+      btn.style.cursor = 'pointer';
+      btn.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M4 7h3l2-2h6l2 2h3v11H4V7z" stroke="#333" stroke-width="2" stroke-linejoin="round"/>
+        <circle cx="12" cy="13" r="3" stroke="#333" stroke-width="2"/>
+      </svg>`;
+      btn.onclick = () => window.open(file.url, '_blank', 'noopener');
+      container.appendChild(btn);
+    });
+  } catch (error) {
+    console.error('Error loading run screenshots:', error);
   }
 }
 

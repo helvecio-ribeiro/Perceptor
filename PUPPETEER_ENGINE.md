@@ -119,6 +119,7 @@ ls -lh logs/run_123_*
 # logs/run_123.log               (Perceptor run log)
 # logs/run_123_replay.mp4        (Video recording)
 # logs/run_123_error-step-4.png  (Error screenshot)
+# logs/run_123_error-step-4_replay_2.png  (Error screenshot for replay 2)
 ```
 
 **Clean up old runs:**

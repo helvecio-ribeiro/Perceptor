@@ -43,33 +43,20 @@ if (args.length === 0) {
 // Resolve the JSON file path
 let jsonPath = args[0];
 
-// Try multiple path resolutions:
-// 1. As provided (absolute or relative to cwd)
-// 2. Relative to scripts/ directory
-// 3. With scripts/ prefix added
-const possiblePaths = [
-  jsonPath,
-  path.join('scripts', jsonPath),
-  path.resolve(process.cwd(), jsonPath),
-  path.resolve(process.cwd(), 'scripts', jsonPath)
-];
-
-let resolvedPath = null;
-for (const testPath of possiblePaths) {
-  if (fs.existsSync(testPath)) {
-    resolvedPath = testPath;
-    break;
+const resolveFlowPath = (inputPath) => {
+  if (!inputPath) return inputPath;
+  if (path.dirname(inputPath) !== '.') {
+    return path.resolve(process.cwd(), inputPath);
   }
-}
+  return path.resolve(process.cwd(), 'ui_flows', inputPath);
+};
 
-if (!resolvedPath) {
+jsonPath = resolveFlowPath(jsonPath);
+
+if (!fs.existsSync(jsonPath)) {
   console.error(`❌ File not found: ${jsonPath}`);
-  console.error(`   Tried paths:`);
-  possiblePaths.forEach(p => console.error(`   - ${p}`));
   process.exit(1);
 }
-
-jsonPath = resolvedPath;
 
 async function run() {
   // Load and validate flow file (path already validated above)
@@ -276,7 +263,7 @@ async function run() {
       // Take screenshot on error for debugging
       try {
         const screenshotPath = runId
-          ? `${logsDir}/${screenshotPrefix}_error-step-${stepNum}.png`
+          ? `${logsDir}/run_${runId}_error-step-${stepNum}${suffixPart}.png`
           : `error-step-${stepNum}-${timestamp}.png`;
         await page.screenshot({ path: screenshotPath });
         console.log(`    📸 Screenshot saved: ${screenshotPath}`);

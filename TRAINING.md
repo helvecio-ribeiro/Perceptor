@@ -195,6 +195,8 @@ module.exports = router;
 - **Replay endpoints (server.js):**
   - `GET /api/runs/:id/replays` - List replay MP4 files (max 5)
   - `GET /api/runs/:id/replay/:file` - Serve a specific replay file
+  - `GET /api/runs/:id/screenshots` - List error screenshots (max 5)
+  - `GET /api/runs/:id/screenshot/:file` - Serve a specific screenshot file
   - Access is restricted to run owners/admins
 
 #### `routes/engines.js`
@@ -206,7 +208,7 @@ module.exports = router;
 - **Puppeteer Engine:**
   - Name: "Puppeteer"
   - Spawn: `scripts/puppeteer-wrapper.sh` (wrapper script that calls node + runner)
-  - Tasks pass parameters: `scripts/flow.json` (just the JSON file)
+  - Tasks pass parameters: `ui_flows/flow.json` (just the JSON file)
   - Wrapper script internally executes: `node scripts/puppeteer-runner.js <json-file>`
   - This design allows multiple tasks to use different JSON files with same engine
   - See `scripts/README.md` for setup and usage
@@ -381,7 +383,7 @@ This directory contains execution engine implementations that extend Perceptor's
 - **Output:**
   - When run via Perceptor: Files saved to `logs/run_<runId>_*`
   - Videos: `logs/run_<runId>_replay.mp4` (or `run_<runId>_replay_2.mp4`, etc.)
-  - Error screenshots: `logs/run_<runId>_replay*_error-step-<N>.png`
+  - Error screenshots: `logs/run_<runId>_error-step-<N>.png` (or `run_<runId>_error-step-<N>_replay_2.png`, etc.)
   - Grouped with corresponding `logs/run_<runId>.log` file
   - Standalone runs: `replay-<timestamp>.mp4` and `error-step-<N>-<timestamp>.png` in project root
 - **Environment Variables:**

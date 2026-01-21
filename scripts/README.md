@@ -71,7 +71,7 @@ Use Chrome DevTools Recorder to record browser interactions:
 3. Click **Create a new recording**
 4. Perform your actions
 5. Click **Export** → **Export as JSON**
-6. Save to `scripts/` directory
+6. Save to `ui_flows/` directory
 7. **⚠️ Important:** Rename the file to remove spaces from the filename
 
 **File Naming Rules:**
@@ -86,7 +86,7 @@ Use Chrome DevTools Recorder to record browser interactions:
 3. Add a task with:
    - **Engine:** `Puppeteer`
    - **Parameters:** Path to your JSON file
-   - Example: `scripts/my-flow.json`
+   - Example: `ui_flows/my-flow.json`
    - Note: The runner script is already in the engine's spawn command
 
 ### 3. Run the Job
@@ -101,7 +101,7 @@ Use Chrome DevTools Recorder to record browser interactions:
 The task parameters should contain two arguments:
 
 ```
-scripts/puppeteer-runner.js scripts/your-flow.json
+scripts/puppeteer-runner.js ui_flows/your-flow.json
 ```
 
 Where:
@@ -199,7 +199,7 @@ chmod +x scripts/puppeteer-runner.js
 
 ## Example Flow
 
-See `wikipedia-claude.json` for an example Chrome DevTools Recorder flow.
+See `ui_flows/wikipedia-claude.json` for an example Chrome DevTools Recorder flow.
 
 ## Advanced Configuration
 

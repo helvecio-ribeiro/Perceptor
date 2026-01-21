@@ -264,6 +264,61 @@ app.get('/api/runs/:id/replay/:file', (req, res) => {
   res.sendFile(path.resolve(filePath));
 });
 
+// List screenshot files for a run (max 5)
+app.get('/api/runs/:id/screenshots', (req, res) => {
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not logged in' });
+  }
+
+  const { id } = req.params;
+  if (!canAccessRun(req.session.userId, id)) {
+    return res.status(403).json({ error: 'Access denied' });
+  }
+  const logsDir = scheduler.LOGS_DIR;
+
+  try {
+    const prefix = `run_${id}_error-step-`;
+    const files = fs.readdirSync(logsDir)
+      .filter(name => name.startsWith(prefix) && name.endsWith('.png'))
+      .sort((a, b) => a.localeCompare(b))
+      .slice(0, 5)
+      .map(name => ({
+        name,
+        url: `/api/runs/${id}/screenshot/${encodeURIComponent(name)}`
+      }));
+
+    res.json({ files });
+  } catch (error) {
+    console.error('Error listing screenshot files:', error);
+    res.status(500).json({ error: 'Failed to list screenshot files' });
+  }
+});
+
+// Serve a screenshot file for a run
+app.get('/api/runs/:id/screenshot/:file', (req, res) => {
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not logged in' });
+  }
+
+  const { id, file } = req.params;
+  if (!canAccessRun(req.session.userId, id)) {
+    return res.status(403).json({ error: 'Access denied' });
+  }
+  const safeName = decodeURIComponent(file);
+  const prefix = `run_${id}_error-step-`;
+
+  if (!safeName.startsWith(prefix) || !safeName.endsWith('.png') || safeName !== path.basename(safeName)) {
+    return res.status(400).json({ error: 'Invalid screenshot file' });
+  }
+
+  const filePath = path.join(scheduler.LOGS_DIR, safeName);
+  if (!fs.existsSync(filePath)) {
+    return res.status(404).json({ error: 'Screenshot file not found' });
+  }
+
+  res.sendFile(path.resolve(filePath));
+});
+
 const server = https.createServer(options, app).listen(3000, '0.0.0.0', () => {
   console.log('Perceptorserver running on https://localhost:3000');
   console.log('Also accessible via https://<your-ip>:3000');

@@ -465,7 +465,7 @@ These engines require wrapper scripts to handle shell syntax, quoting, or specia
 
 4. **Create a task using Puppeteer:**
    - Engine: `Puppeteer`
-   - Parameters: `scripts/your-flow.json`
+  - Parameters: `ui_flows/your-flow.json`
    - Each task can run a different JSON file using the same engine
 
 5. **Record a flow:**
@@ -686,6 +686,7 @@ saveJobFromEditor()         // POST or PUT based on currentJob.id
 #### Run Logs
 - Run Logs modal surfaces replay icons when Puppeteer tasks generated videos
 - Icons open the corresponding `run_<id>_replay*.mp4` in a new tab
+- Error screenshots appear as camera icons (max 5) and open the PNG in a new tab
 
 ### State Management
 
@@ -838,6 +839,12 @@ Standard CRUD operations with audit trail.
 
 **GET `/api/runs/:id/replay/:file`**
 - Serves a specific replay video file (owners/admins only)
+
+**GET `/api/runs/:id/screenshots`**
+- Returns error screenshot files for a run (max 5, owners/admins only)
+
+**GET `/api/runs/:id/screenshot/:file`**
+- Serves a specific error screenshot file (owners/admins only)
 
 ## Security Features
 
