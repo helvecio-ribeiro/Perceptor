@@ -1,0 +1,95 @@
+PRAGMA journal_mode = WAL;
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  username TEXT UNIQUE,
+  password_hash TEXT,
+  email TEXT,
+  admin INTEGER DEFAULT 0,
+  name TEXT,
+  picture TEXT,
+  approved INTEGER DEFAULT 0,
+  created_date INTEGER,
+  modified_date INTEGER,
+  modified_by INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS jobs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER,
+  name TEXT,
+  description TEXT,
+  owner INTEGER,
+  status TEXT DEFAULT 'enabled' CHECK(status IN ('enabled', 'disabled')),
+  result TEXT,
+  created_date INTEGER,
+  modified_date INTEGER,
+  modified_by INTEGER,
+  FOREIGN KEY (user_id) REFERENCES users(id),
+  FOREIGN KEY (owner) REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS tasks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  job_id INTEGER,
+  name TEXT,
+  description TEXT,
+  agent TEXT,
+  parameters TEXT,
+  output_to TEXT,
+  max_retries INTEGER DEFAULT 0,
+  task_order INTEGER,
+  engine_id INTEGER,
+  FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS engines (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT,
+  description TEXT,
+  spawn TEXT,
+  created_date INTEGER,
+  modified_date INTEGER,
+  modified_by INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS settings (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  key TEXT UNIQUE,
+  value TEXT,
+  created_date INTEGER,
+  modified_date INTEGER,
+  modified_by INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS layouts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT,
+  description TEXT,
+  table_name TEXT,
+  column_config TEXT,
+  created_date INTEGER,
+  modified_date INTEGER,
+  modified_by INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  job_id INTEGER,
+  start_datetime INTEGER,
+  end_datetime INTEGER,
+  last_task_id INTEGER,
+  scheduled_time INTEGER DEFAULT 0,
+  status TEXT DEFAULT 'scheduled' CHECK(status IN ('scheduled', 'started', 'running', 'aborted', 'finished', 'error')),
+  result TEXT,
+  created_date INTEGER,
+  modified_date INTEGER,
+  modified_by INTEGER,
+  last_task_executed_id INTEGER,
+  repeat_enabled INTEGER DEFAULT 0,
+  repeat_value INTEGER DEFAULT 0,
+  repeat_unit TEXT DEFAULT 'hours',
+  FOREIGN KEY (job_id) REFERENCES jobs(id),
+  FOREIGN KEY (last_task_id) REFERENCES tasks(id)
+);

@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node start.js",
     "dev": "node server.js",
-    "runner": "node runner.js"
+    "runner": "node runner.js",
+    "bootstrap-db": "node scripts/bootstrap-db.js"
   },
   "dependencies": {
     "argon2": "^0.30.3",

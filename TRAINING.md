@@ -74,6 +74,7 @@ This document provides comprehensive context for AI assistants (like Claude 4.5)
   - Foreign key constraints enabled
   - Ad-hoc schema evolution via `ALTER TABLE` wrapped in try/catch
   - Auto-approves 'admin' user on first run
+  - Optional bootstrap script: `npm run bootstrap-db` (creates system tables and seeds settings with encryption)
 - **Modification Tips:**
   - Add new columns with explicit `ALTER TABLE` blocks (current pattern)
   - Use `INTEGER` for Unix timestamps (seconds since epoch)
@@ -194,6 +195,7 @@ module.exports = router;
 - **Replay endpoints (server.js):**
   - `GET /api/runs/:id/replays` - List replay MP4 files (max 5)
   - `GET /api/runs/:id/replay/:file` - Serve a specific replay file
+  - Access is restricted to run owners/admins
 
 #### `routes/engines.js`
 - Engine configuration (Python, Bash, Node, Puppeteer, etc.)
@@ -536,7 +538,7 @@ modified_by INTEGER
 ```
 
 **Default Settings:**
-- `LOG_SYNC_DELAY`: 300 (seeded in plaintext by `db.js`) - Delay before reading run logs for emails
+- `LOG_SYNC_DELAY`: 300 (seeded by bootstrap script, encrypted) - Delay before reading run logs for emails
 - Ensures log files are fully flushed to disk before email attachments are created
 - Configurable via Settings UI for slower filesystems or network storage
 

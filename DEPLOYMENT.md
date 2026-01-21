@@ -103,6 +103,11 @@ cd GBM-Perceptor-NPM
 # Install main dependencies
 npm install
 
+# (Optional) Bootstrap the database
+npm run bootstrap-db
+
+# Note: The bootstrap script is a no-op if perceptor.db already exists.
+
 # Install Puppeteer dependencies
 cd scripts && npm install --legacy-peer-deps && cd ..
 

@@ -160,6 +160,21 @@ app.get('/api/logs', (req, res) => {
   res.json({ logs: serverLogs.join('\n') });
 });
 
+function canAccessRun(userId, runId) {
+  const user = db.prepare('SELECT admin FROM users WHERE id = ?').get(userId);
+  if (user && user.admin) return true;
+
+  const run = db.prepare(`
+    SELECT j.owner, j.user_id
+    FROM runs r
+    JOIN jobs j ON r.job_id = j.id
+    WHERE r.id = ?
+  `).get(runId);
+
+  if (!run) return false;
+  return run.owner === userId || run.user_id === userId;
+}
+
 // Get logs for a specific run
 app.get('/api/runs/:id/logs', (req, res) => {
   if (!req.session.userId) {
@@ -195,6 +210,9 @@ app.get('/api/runs/:id/replays', (req, res) => {
   }
 
   const { id } = req.params;
+  if (!canAccessRun(req.session.userId, id)) {
+    return res.status(403).json({ error: 'Access denied' });
+  }
   const logsDir = scheduler.LOGS_DIR;
 
   try {
@@ -228,6 +246,9 @@ app.get('/api/runs/:id/replay/:file', (req, res) => {
   }
 
   const { id, file } = req.params;
+  if (!canAccessRun(req.session.userId, id)) {
+    return res.status(403).json({ error: 'Access denied' });
+  }
   const safeName = decodeURIComponent(file);
   const prefix = `run_${id}_replay`;
 

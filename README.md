@@ -300,7 +300,13 @@ users (1) ──< (N) users [modified_by] # Self-referencing audit trail
    npm install
    ```
 
-3. **Create the admin user:**
+3. **(Optional) Bootstrap the database:**
+   ```bash
+   npm run bootstrap-db
+   ```
+   This creates `perceptor.db` with the system tables and seeds basic settings (encrypted with `ENCRYPTION_KEY`). If the DB already exists, the script exits without making changes.
+
+4. **Create the admin user:**
    
    The database is automatically created when you start the server, but you need to create an admin account first:
    
@@ -344,7 +350,7 @@ users (1) ──< (N) users [modified_by] # Self-referencing audit trail
 
    **Alternative (simpler):** Just start the server and sign up with username "admin" - the system auto-approves it!
 
-4. **Change the admin password (recommended):**
+5. **Change the admin password (recommended):**
    
    After signing in with your admin account:
    - Click on **"Users"** in the sidebar
@@ -356,7 +362,7 @@ users (1) ──< (N) users [modified_by] # Self-referencing audit trail
    
    **Note:** The password field in the edit form only updates the password when you enter a new value. Leaving it empty keeps the current password unchanged.
 
-5. **Start the application:**
+6. **Start the application:**
    ```bash
    npm start
    ```
@@ -366,7 +372,7 @@ users (1) ──< (N) users [modified_by] # Self-referencing audit trail
    - Built-in SMTP server on port 1025 (for email notifications)
    - Email web interface on port 1080 (view sent emails)
 
-6. **Access the application:**
+7. **Access the application:**
    ```
    Main app:  https://localhost:3000
    Email UI:  http://localhost:1080
@@ -828,10 +834,10 @@ Standard CRUD operations with audit trail.
 - Filtered to current user's jobs
 
 **GET `/api/runs/:id/replays`**
-- Returns replay video files for a run (max 5)
+- Returns replay video files for a run (max 5, owners/admins only)
 
 **GET `/api/runs/:id/replay/:file`**
-- Serves a specific replay video file
+- Serves a specific replay video file (owners/admins only)
 
 ## Security Features
 

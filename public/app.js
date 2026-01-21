@@ -2819,7 +2819,7 @@ async function loadDynamicTable() {
         <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
         <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>`;
-      editBtn.onclick = () => onEdit(row);
+      editBtn.onclick = () => openEditDynamicRowModal(row);
       editBtn.style.background = 'none';
       editBtn.style.border = 'none';
       editBtn.style.padding = '0';
@@ -2846,7 +2846,7 @@ async function loadDynamicTable() {
       } else {
         // Enable delete for active runs or non-run items
         deleteBtn.style.cursor = 'pointer';
-        deleteBtn.onclick = () => onDelete(row);
+        deleteBtn.onclick = () => openDeleteDynamicRowModal(row);
       }
 
       // Add all buttons to actionsTd with 10px spacing
