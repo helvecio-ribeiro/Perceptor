@@ -110,6 +110,17 @@ cd scripts && npm install --legacy-peer-deps && cd ..
 sudo apt install -y chromium-browser
 ```
 
+### Python venv (for task scripts in `python/`)
+
+If you plan to run Python tasks, set up the venv and install requirements:
+
+```bash
+python3 -m venv python/.venv
+python/.venv/bin/pip install -r python/requirements.txt
+```
+
+Recommended engine spawn: `scripts/python-venv-wrapper.sh`
+
 ---
 
 ## 4. Process Management with PM2

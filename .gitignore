@@ -4,10 +4,12 @@ perceptor.db-wal
 perceptor.db-shm
 *.log
 .DS_Store
+**/.DS_Store
 server.key
 server.cert
 .env
 logs/
+python/.venv/
 
 # Puppeteer standalone test outputs
 replay-*.mp4

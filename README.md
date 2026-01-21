@@ -145,6 +145,7 @@ The system supports pluggable execution engines:
 │   ├── app.js            # Frontend logic & routing
 │   ├── styles.css        # Global styles
 │   └── grid-configs.json # Datagrid column configurations
+├── python/               # Python task scripts and venv
 └── static/               # Static assets (if any)
 ```
 
@@ -397,6 +398,12 @@ These engines execute files directly without special handling:
 **How it works:**
 - Perceptor calls: `spawn("python3", ["script.py", "arg1", "arg2"])`
 - User only needs to know: Put the script path and arguments in the task parameters
+
+**Python venv wrapper (recommended):**
+- Use `scripts/python-venv-wrapper.sh` as the engine spawn.
+- Keep dependencies in `python/requirements.txt`.
+- Create venv at `python/.venv`.
+- For `textract.py`, set encrypted settings `AWS_KEY` and `AWS_SECRET` (requires `ENCRYPTION_KEY` for decryption).
 
 ### Complex Engines (Wrapper-Based)
 

@@ -400,6 +400,12 @@ This directory contains execution engine implementations that extend Perceptor's
 - Troubleshooting tips
 - Example flows
 
+#### `scripts/python-venv-wrapper.sh`
+- Wrapper to run Python tasks using the repo venv at `python/.venv`
+- Use as the engine spawn for Python scripts
+- Dependencies live in `python/requirements.txt`
+- `textract.py` reads AWS credentials from encrypted settings (`AWS_KEY`, `AWS_SECRET`)
+
 ---
 
 ## Database Schema Details
