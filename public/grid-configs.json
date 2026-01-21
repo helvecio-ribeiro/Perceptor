@@ -3,5 +3,6 @@
   "jobs": ["id", "name", "status", "owner", "created_date", "modified_date"],
   "runs": ["id", "status", "job_name", "last_task_name", "start_datetime", "end_datetime"],
   "engines": ["id", "name", "description"],
-  "settings": ["id", "key", "value"]
+  "settings": ["id", "key", "value"],
+  "prompts": ["name", "size", "modified_date"]
 }

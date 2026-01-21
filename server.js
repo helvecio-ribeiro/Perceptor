@@ -131,6 +131,7 @@ app.use('/api/settings', require('./routes/settings'));
 app.use('/api/analytics', require('./routes/analytics'));
 app.use('/api/layouts', require('./routes/layouts'));
 app.use('/api/dynamic-tables', require('./routes/dynamic-tables'));
+app.use('/api/files', require('./routes/files'));
 
 // REST endpoint for polling
 app.get('/api/connected-users', (req, res) => {

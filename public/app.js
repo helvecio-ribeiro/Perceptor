@@ -67,6 +67,7 @@ let runsPage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 }
 let usersPage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 };
 let enginesPage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 };
 let settingsPage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 };
+let promptsPage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 };
 
 // Load grid page size from settings
 async function loadGridPageSize() {
@@ -639,6 +640,12 @@ function showUsers() {
 function showEngines() {
   showPage('engines-page');
   loadEngines();
+}
+
+function showPrompts() {
+  showPage('prompts-page');
+  promptsPage.current = 1;
+  loadPrompts();
 }
 
 function showSettings() {
@@ -1919,6 +1926,209 @@ async function confirmDeleteEngine() {
       closeModal();
       loadEngines();
       engineToDelete = null;
+    }
+  }
+}
+
+// Prompts (file-based)
+const promptsFolder = 'prompts';
+let promptToDelete = null;
+let currentPromptName = null;
+let promptJsonInvalid = false;
+
+function stripJsonExtension(name) {
+  if (!name) return '';
+  return name.toLowerCase().endsWith('.json') ? name.slice(0, -5) : name;
+}
+
+function normalizePromptName(name) {
+  const trimmed = (name || '').trim();
+  const withoutExt = trimmed.replace(/\.[^/.]+$/, '');
+  const normalizedBase = withoutExt.toLowerCase().replace(/\s+/g, '_');
+  return {
+    baseName: normalizedBase,
+    fileName: `${normalizedBase}.json`,
+  };
+}
+
+async function loadFileGrid(folderName, listId, noDataId, pageState, visibleColumnsKey, onEdit, onDelete, reloadFn) {
+  let files = [];
+  try {
+    const response = await get(`/api/files?folder=${encodeURIComponent(folderName)}&page=${pageState.current}&pageSize=${pageState.pageSize}`);
+    files = response.data || response;
+    pageState.total = response.total || files.length;
+  } catch (error) {
+    console.error('Error loading files:', error);
+    const container = document.getElementById(listId);
+    if (container) {
+      container.style.display = 'block';
+      container.textContent = 'Error loading files: ' + (error.error || error.message || 'Unknown error');
+    }
+    return;
+  }
+
+  const container = document.getElementById(listId);
+  const noDataMsg = document.getElementById(noDataId);
+  const configs = await loadGridConfigs();
+  const visibleColumns = configs[visibleColumnsKey] || (files[0] ? Object.keys(files[0]) : []);
+
+  if (files.length === 0) {
+    container.style.display = 'none';
+    noDataMsg.style.display = 'block';
+  } else {
+    container.style.display = 'block';
+    noDataMsg.style.display = 'none';
+    createDataGrid(container, files, onEdit, onDelete, visibleColumns, pageState, reloadFn);
+  }
+}
+
+async function loadPrompts() {
+  try {
+    const response = await get(`/api/files?folder=${encodeURIComponent(promptsFolder)}&page=${promptsPage.current}&pageSize=${promptsPage.pageSize}`);
+    const files = response.data || response;
+    promptsPage.total = response.total || files.length;
+
+    const prompts = files.map((file) => ({
+      ...file,
+      file_name: file.name,
+      name: stripJsonExtension(file.name),
+    }));
+
+    const container = document.getElementById('prompts-list');
+    const noDataMsg = document.getElementById('prompts-no-data');
+    const configs = await loadGridConfigs();
+    const visibleColumns = configs.prompts;
+
+    if (prompts.length === 0) {
+      container.style.display = 'none';
+      noDataMsg.style.display = 'block';
+    } else {
+      container.style.display = 'block';
+      noDataMsg.style.display = 'none';
+      createDataGrid(container, prompts, (row) => editPrompt(row), (row) => deletePrompt(row), visibleColumns, promptsPage, loadPrompts);
+    }
+  } catch (error) {
+    console.error('Error loading files:', error);
+    const container = document.getElementById('prompts-list');
+    if (container) {
+      container.style.display = 'block';
+      container.textContent = 'Error loading files: ' + (error.error || error.message || 'Unknown error');
+    }
+  }
+}
+
+function addPrompt() {
+  if (!requireAdmin('Creating prompts')) return;
+
+  currentPromptName = null;
+  promptJsonInvalid = false;
+  document.getElementById('prompt-modal-title').textContent = 'Add Prompt';
+  const nameInput = document.getElementById('edit-prompt-name');
+  nameInput.value = '';
+  nameInput.readOnly = false;
+  document.getElementById('edit-prompt-system').value = '';
+  document.getElementById('edit-prompt-instructions').value = '';
+  document.getElementById('edit-prompt-output-format').value = '';
+  document.getElementById('prompt-error-message').textContent = '';
+  document.getElementById('prompt-ok-btn').disabled = false;
+  document.getElementById('edit-prompt-modal').style.display = 'flex';
+}
+
+async function editPrompt(row) {
+  if (!requireAdmin('Editing prompts')) return;
+
+  currentPromptName = row.file_name || row.name;
+  promptJsonInvalid = false;
+  document.getElementById('prompt-modal-title').textContent = 'Edit Prompt';
+  const nameInput = document.getElementById('edit-prompt-name');
+  nameInput.value = stripJsonExtension(currentPromptName);
+  nameInput.readOnly = true;
+  document.getElementById('edit-prompt-system').value = '';
+  document.getElementById('edit-prompt-instructions').value = '';
+  document.getElementById('edit-prompt-output-format').value = '';
+  document.getElementById('prompt-error-message').textContent = '';
+  document.getElementById('prompt-ok-btn').disabled = false;
+  document.getElementById('edit-prompt-modal').style.display = 'flex';
+
+  try {
+    const response = await get(`/api/files/${encodeURIComponent(row.name)}?folder=${encodeURIComponent(promptsFolder)}`);
+    const content = response.content || '';
+    try {
+      const parsed = JSON.parse(content);
+      document.getElementById('edit-prompt-system').value = parsed.system || '';
+      document.getElementById('edit-prompt-instructions').value = parsed.instructions || '';
+      document.getElementById('edit-prompt-output-format').value = parsed.output_format || '';
+    } catch (parseError) {
+      promptJsonInvalid = true;
+      document.getElementById('prompt-error-message').textContent = 'Prompt JSON is invalid. Fix the file on disk before editing here.';
+      document.getElementById('prompt-ok-btn').disabled = true;
+    }
+  } catch (error) {
+    document.getElementById('prompt-error-message').textContent = error.error || error.message || 'Error loading prompt';
+  }
+}
+
+function buildPromptContent() {
+  const system = document.getElementById('edit-prompt-system').value || '';
+  const instructions = document.getElementById('edit-prompt-instructions').value || '';
+  const outputFormat = document.getElementById('edit-prompt-output-format').value || '';
+
+  const payload = {
+    system,
+    instructions,
+    output_format: outputFormat,
+  };
+
+  return JSON.stringify(payload, null, 2);
+}
+
+async function savePrompt() {
+  if (promptJsonInvalid) {
+    document.getElementById('prompt-error-message').textContent = 'Cannot save invalid JSON prompts.';
+    return;
+  }
+
+  const rawName = document.getElementById('edit-prompt-name').value.trim();
+  const normalized = normalizePromptName(rawName);
+  const name = currentPromptName ? currentPromptName : normalized.fileName;
+  const content = buildPromptContent();
+  if (!rawName && !currentPromptName) {
+    document.getElementById('prompt-error-message').textContent = 'Name is required';
+    return;
+  }
+
+  let result;
+  if (currentPromptName) {
+    result = await put(`/api/files/${encodeURIComponent(currentPromptName)}`, { name, content, folder: promptsFolder });
+  } else {
+    result = await post('/api/files', { name, content, folder: promptsFolder });
+  }
+
+  if (result.success || result.name) {
+    document.getElementById('prompt-error-message').textContent = '';
+    closeModal();
+    loadPrompts();
+  } else {
+    document.getElementById('prompt-error-message').textContent = result.error || 'Error saving prompt';
+  }
+}
+
+function deletePrompt(row) {
+  if (!requireAdmin('Deleting prompts')) return;
+
+  promptToDelete = row;
+  document.getElementById('delete-prompt-name').textContent = row.name;
+  document.getElementById('delete-prompt-modal').style.display = 'flex';
+}
+
+async function confirmDeletePrompt() {
+  if (promptToDelete) {
+    const fileName = promptToDelete.file_name || promptToDelete.name;
+    const result = await del(`/api/files/${encodeURIComponent(fileName)}?folder=${encodeURIComponent(promptsFolder)}`);
+    if (result.success) {
+      closeModal();
+      loadPrompts();
+      promptToDelete = null;
     }
   }
 }

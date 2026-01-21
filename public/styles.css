@@ -551,12 +551,15 @@ li {
   background: #0056b3;
 }
 
-#cancel-btn, #task-cancel-btn, #job-cancel-btn, #settings-cancel-btn, #delete-cancel-btn, #engine-cancel-btn, #delete-engine-cancel-btn, #delete-settings-cancel-btn, #delete-job-cancel-btn, #restricted-cancel-btn, #upload-cancel-btn, #preview-cancel-btn, #delete-layout-cancel-btn, #dynamic-row-cancel-btn, #delete-dynamic-row-cancel-btn {
+.cancel-btn,
+.modal-footer .cancel-btn {
   background-color: #333;
   border-color: #333;
+  color: #fff;
 }
 
-#cancel-btn:hover, #task-cancel-btn:hover, #job-cancel-btn:hover, #settings-cancel-btn:hover, #delete-cancel-btn:hover, #engine-cancel-btn:hover, #delete-engine-cancel-btn:hover, #delete-settings-cancel-btn:hover, #delete-job-cancel-btn:hover, #restricted-cancel-btn:hover, #upload-cancel-btn:hover, #preview-cancel-btn:hover, #delete-layout-cancel-btn:hover, #dynamic-row-cancel-btn:hover, #delete-dynamic-row-cancel-btn:hover {
+.cancel-btn:hover,
+.modal-footer .cancel-btn:hover {
   background-color: #555;
 }
 

@@ -13,7 +13,7 @@
       </div>
       <div class="modal-footer">
         <button onclick="confirmDeletePreviewCol()" id="delete-preview-col-ok-btn">Delete</button>
-        <button onclick="closeModal()" id="delete-preview-col-cancel-btn" style="background-color: #333; color: #fff;">Cancel</button>
+        <button onclick="closeModal()" id="delete-preview-col-cancel-btn" class="cancel-btn">Cancel</button>
       </div>
     </div>
   </div>
@@ -159,6 +159,13 @@
           </svg>
           <span>Engines</span>
         </a></li>
+        <li><a href="#" onclick="showPrompts()">
+          <svg class="menu-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M6 2h9l5 5v15a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z" stroke="white" stroke-width="2" stroke-linejoin="round"/>
+            <path d="M15 2v5h5" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>Prompts</span>
+        </a></li>
         <li id="settings-menu-item" style="display: none;"><a href="#" onclick="showSettings()">
           <svg class="menu-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
             <path d="M12 15a3 3 0 100-6 3 3 0 000 6z" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -300,7 +307,7 @@
             <div class="editor-actions">
               <button onclick="addTaskToEditor()">Add Task</button>
               <button onclick="saveJobFromEditor()">Save Job</button>
-              <button onclick="closeJobEditor()">Cancel</button>
+              <button onclick="closeJobEditor()" class="cancel-btn">Cancel</button>
             </div>
           </div>
           
@@ -353,6 +360,16 @@
           <div id="engines-no-data" class="no-data-message" style="display: none;">No data found. Click '+' to add a new item.</div>
         </div>
       </div>
+      <div id="prompts-page" class="page" style="display: none;">
+        <div class="centered-content">
+          <div class="page-header">
+            <h3>Prompts</h3>
+            <button onclick="addPrompt()"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 5v14M5 12h14" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          </div>
+          <div id="prompts-list"></div>
+          <div id="prompts-no-data" class="no-data-message" style="display: none;">No data found. Click '+' to add a new prompt.</div>
+        </div>
+      </div>
       <div id="settings-page" class="page" style="display: none;">
         <div class="centered-content">
           <div class="page-header">
@@ -401,7 +418,7 @@
           </div>
           <div class="modal-footer">
             <button id="dynamic-row-ok-btn">Ok</button>
-            <button onclick="closeModal()" id="dynamic-row-cancel-btn">Cancel</button>
+            <button onclick="closeModal()" id="dynamic-row-cancel-btn" class="cancel-btn">Cancel</button>
           </div>
         </div>
       </div>
@@ -421,7 +438,7 @@
           </div>
           <div class="modal-footer">
             <button id="delete-dynamic-row-ok-btn">Ok</button>
-            <button onclick="closeModal()" id="delete-dynamic-row-cancel-btn">Cancel</button>
+            <button onclick="closeModal()" id="delete-dynamic-row-cancel-btn" class="cancel-btn">Cancel</button>
           </div>
         </div>
       </div>
@@ -463,7 +480,7 @@
       </div>
       <div class="modal-footer">
         <button onclick="saveUser()" id="ok-btn">Ok</button>
-        <button onclick="closeModal()" id="cancel-btn">Cancel</button>
+        <button onclick="closeModal()" id="cancel-btn" class="cancel-btn">Cancel</button>
       </div>
     </div>
   </div>
@@ -481,7 +498,7 @@
       </div>
       <div class="modal-footer">
         <button onclick="confirmDeleteJob()" id="delete-job-ok-btn">Ok</button>
-        <button onclick="closeModal()" id="delete-job-cancel-btn">Cancel</button>
+        <button onclick="closeModal()" id="delete-job-cancel-btn" class="cancel-btn">Cancel</button>
       </div>
     </div>
   </div>
@@ -503,7 +520,7 @@
       </div>
       <div class="modal-footer">
         <button onclick="saveSetting()" id="settings-ok-btn">Ok</button>
-        <button onclick="closeModal()" id="settings-cancel-btn">Cancel</button>
+        <button onclick="closeModal()" id="settings-cancel-btn" class="cancel-btn">Cancel</button>
       </div>
     </div>
   </div>
@@ -520,7 +537,7 @@
       </div>
       <div class="modal-footer">
         <button onclick="confirmDeleteSetting()" id="delete-settings-ok-btn">Ok</button>
-        <button onclick="closeModal()" id="delete-settings-cancel-btn">Cancel</button>
+        <button onclick="closeModal()" id="delete-settings-cancel-btn" class="cancel-btn">Cancel</button>
       </div>
     </div>
   </div>
@@ -538,7 +555,7 @@
       </div>
       <div class="modal-footer">
         <button onclick="confirmDeleteUser()" id="delete-ok-btn">Ok</button>
-        <button onclick="closeModal()" id="delete-cancel-btn">Cancel</button>
+        <button onclick="closeModal()" id="delete-cancel-btn" class="cancel-btn">Cancel</button>
       </div>
     </div>
   </div>
@@ -561,7 +578,7 @@
       </div>
       <div class="modal-footer">
         <button onclick="saveEngine()" id="engine-ok-btn">Ok</button>
-        <button onclick="closeModal()" id="engine-cancel-btn">Cancel</button>
+        <button onclick="closeModal()" id="engine-cancel-btn" class="cancel-btn">Cancel</button>
       </div>
     </div>
   </div>
@@ -578,7 +595,42 @@
       </div>
       <div class="modal-footer">
         <button onclick="confirmDeleteEngine()" id="delete-engine-ok-btn">Ok</button>
-        <button onclick="closeModal()" id="delete-engine-cancel-btn">Cancel</button>
+        <button onclick="closeModal()" id="delete-engine-cancel-btn" class="cancel-btn">Cancel</button>
+      </div>
+    </div>
+  </div>
+  <div id="edit-prompt-modal" class="modal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 id="prompt-modal-title">Edit Prompt</h3>
+        <div id="prompt-error-message" class="error-message"></div>
+      </div>
+      <div class="modal-body">
+        <label>Name <input id="edit-prompt-name"></label>
+        <label>System <textarea id="edit-prompt-system" style="min-height: 120px;"></textarea></label>
+        <label>Instructions <textarea id="edit-prompt-instructions" style="min-height: 160px;"></textarea></label>
+        <label>Output Format <textarea id="edit-prompt-output-format" style="min-height: 140px;"></textarea></label>
+      </div>
+      <div class="modal-footer">
+        <button onclick="savePrompt()" id="prompt-ok-btn">Ok</button>
+        <button onclick="closeModal()" id="prompt-cancel-btn" class="cancel-btn">Cancel</button>
+      </div>
+    </div>
+  </div>
+  <div id="delete-prompt-modal" class="modal">
+    <div class="modal-content modal-delete">
+      <div class="modal-header">
+        <h3>Delete Prompt</h3>
+      </div>
+      <div class="modal-body" style="text-align: center;">
+        <p style="margin: 15px 0; line-height: 1.6;">
+          <strong>Attention!</strong> You are about to delete the following prompt:<br/><br/> <strong id="delete-prompt-name"></strong>.<br><br/>
+          Continue?
+        </p>
+      </div>
+      <div class="modal-footer">
+        <button onclick="confirmDeletePrompt()" id="delete-prompt-ok-btn">Ok</button>
+        <button onclick="closeModal()" id="delete-prompt-cancel-btn" class="cancel-btn">Cancel</button>
       </div>
     </div>
   </div>
@@ -641,7 +693,7 @@
       </div>
       <div class="modal-footer">
         <button onclick="confirmAbortRun()" id="abort-run-ok-btn">Ok</button>
-        <button onclick="closeModal()" id="abort-run-cancel-btn" style="background-color: rgb(0,0,0);">Cancel</button>
+        <button onclick="closeModal()" id="abort-run-cancel-btn" class="cancel-btn">Cancel</button>
       </div>
     </div>
   </div>
@@ -692,7 +744,7 @@
       </div>
       <div class="modal-footer">
         <button onclick="saveNewRun()">Ok</button>
-        <button onclick="closeModal()" style="background-color: rgb(0,0,0);">Cancel</button>
+        <button onclick="closeModal()" class="cancel-btn">Cancel</button>
       </div>
     </div>
   </div>
@@ -712,7 +764,7 @@
         </p>
       </div>
       <div class="modal-footer" style="justify-content: center;">
-        <button onclick="closeRestrictedModal()" id="restricted-cancel-btn">Cancel</button>
+        <button onclick="closeRestrictedModal()" id="restricted-cancel-btn" class="cancel-btn">Cancel</button>
       </div>
     </div>
   </div>
@@ -737,7 +789,7 @@
       </div>
       <div class="modal-footer">
         <button onclick="uploadAndPreview()" id="upload-ok-btn">Preview</button>
-        <button onclick="closeModal()" id="upload-cancel-btn">Cancel</button>
+        <button onclick="closeModal()" id="upload-cancel-btn" class="cancel-btn">Cancel</button>
       </div>
     </div>
   </div>
@@ -755,7 +807,7 @@
       </div>
       <div class="modal-footer">
         <button onclick="confirmImport()" id="preview-ok-btn">Create</button>
-        <button onclick="closeModal()" id="preview-cancel-btn">Cancel</button>
+        <button onclick="closeModal()" id="preview-cancel-btn" class="cancel-btn">Cancel</button>
       </div>
     </div>
   </div>
@@ -775,7 +827,7 @@
       </div>
       <div class="modal-footer">
         <button onclick="confirmDeleteLayout()" id="delete-layout-ok-btn">Delete</button>
-        <button onclick="closeModal()" id="delete-layout-cancel-btn">Cancel</button>
+        <button onclick="closeModal()" id="delete-layout-cancel-btn" class="cancel-btn">Cancel</button>
       </div>
     </div>
   </div>

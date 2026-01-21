@@ -199,6 +199,20 @@ module.exports = router;
   - `GET /api/runs/:id/screenshot/:file` - Serve a specific screenshot file
   - Access is restricted to run owners/admins
 
+#### `routes/files.js`
+- File-based CRUD for allowed folders (currently `prompts/`)
+- **Endpoints:**
+  - `GET /api/files?folder=prompts` - List files (paged)
+  - `GET /api/files/:name?folder=prompts` - Read file content
+  - `POST /api/files` - Create file
+  - `PUT /api/files/:name` - Update (and optionally rename) file
+  - `DELETE /api/files/:name?folder=prompts` - Delete file
+
+#### Prompts UI
+- Prompts grid lists files from `prompts/`
+- Edit modal exposes `system`, `instructions`, and `output_format` fields (saved back as JSON)
+- Grid hides the `.json` extension; new names are normalized to lowercase with `_` and saved as `.json`
+
 #### `routes/engines.js`
 - Engine configuration (Python, Bash, Node, Puppeteer, etc.)
 - Important fields:
@@ -285,7 +299,7 @@ module.exports = router;
 - **Structure:**
   - Auth section: Login and signup forms
   - Main app: Sidebar navigation + content area
-  - Pages: Dashboard, Users, Jobs, Engines, Settings, Runs, Tasks
+  - Pages: Dashboard, Users, Jobs, Engines, Prompts, Settings, Runs, Tasks
   - Modals: Pre-defined for all CRUD operations
   - Job Editor: Full-page interface for editing jobs with nested tasks
 - **Key IDs:**

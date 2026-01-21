@@ -688,6 +688,12 @@ saveJobFromEditor()         // POST or PUT based on currentJob.id
 - Icons open the corresponding `run_<id>_replay*.mp4` in a new tab
 - Error screenshots appear as camera icons (max 5) and open the PNG in a new tab
 
+#### Prompts
+- Prompts UI lists JSON files from `prompts/` in a datagrid
+- Add/Edit/Delete are file-based operations backed by `/api/files`
+- Editor surfaces `system`, `instructions`, and `output_format` fields (no raw JSON editing)
+- Grid hides the `.json` extension; new names are normalized to lowercase with `_` and saved as `.json`
+
 ### State Management
 
 Global variables in `app.js`:
@@ -845,6 +851,25 @@ Standard CRUD operations with audit trail.
 
 **GET `/api/runs/:id/screenshot/:file`**
 - Serves a specific error screenshot file (owners/admins only)
+
+### Files (`/api/files`)
+
+**GET `/api/files?folder=prompts`**
+- Lists files for a supported folder (paged)
+
+**GET `/api/files/:name?folder=prompts`**
+- Returns file content
+
+**POST `/api/files`**
+- Body: `{ name, content, folder }`
+- Creates a new file in the folder
+
+**PUT `/api/files/:name`**
+- Body: `{ name?, content, folder }`
+- Updates file content (and optionally renames)
+
+**DELETE `/api/files/:name?folder=prompts`**
+- Deletes a file
 
 ## Security Features
 
