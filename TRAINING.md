@@ -191,6 +191,9 @@ module.exports = router;
 - `POST /`: Creates new run (status: 'scheduled')
 - `PUT /:id`: Updates run (sends email if status changes to 'aborted')
 - `DELETE /:id`: Deletes run
+- **Replay endpoints (server.js):**
+  - `GET /api/runs/:id/replays` - List replay MP4 files (max 5)
+  - `GET /api/runs/:id/replay/:file` - Serve a specific replay file
 
 #### `routes/engines.js`
 - Engine configuration (Python, Bash, Node, Puppeteer, etc.)
@@ -375,8 +378,8 @@ This directory contains execution engine implementations that extend Perceptor's
   - Step delay: 250ms for visual pacing
 - **Output:**
   - When run via Perceptor: Files saved to `logs/run_<runId>_*`
-  - Videos: `logs/run_<runId>_replay.mp4`
-  - Error screenshots: `logs/run_<runId>_error-step-<N>.png`
+  - Videos: `logs/run_<runId>_replay.mp4` (or `run_<runId>_replay_2.mp4`, etc.)
+  - Error screenshots: `logs/run_<runId>_replay*_error-step-<N>.png`
   - Grouped with corresponding `logs/run_<runId>.log` file
   - Standalone runs: `replay-<timestamp>.mp4` and `error-step-<N>-<timestamp>.png` in project root
 - **Environment Variables:**
@@ -405,6 +408,8 @@ This directory contains execution engine implementations that extend Perceptor's
 - Use as the engine spawn for Python scripts
 - Dependencies live in `python/requirements.txt`
 - `textract.py` reads AWS credentials from encrypted settings (`AWS_KEY`, `AWS_SECRET`)
+- `nova_lite.py` runs Bedrock Nova Lite with an input text file and prompts JSON, returning CSV output
+- Prompt templates live in `prompts/` (bare filenames resolve there)
 
 ---
 

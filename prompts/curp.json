@@ -1,0 +1,5 @@
+{
+  "system": "You extract structured fields from OCR text and output CSV only.",
+  "instructions": "From the input text, extract the CURP key (labelled 'Clave:') as 'clave' and the full person name as 'nombre'. If a value is missing, leave it blank. Do not include extra columns or commentary.",
+  "output_format": "CSV with header row: clave,nombre. One data row only. Example:\nclave,nombre\nRIXH960419HNEBXL09,HECTOR JOSE RIVIERA XHILAR"
+}

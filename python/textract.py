@@ -32,7 +32,7 @@ def parse_args() -> argparse.Namespace:
     # Behavior
     p.add_argument("--region", default=os.getenv("AWS_REGION", "us-east-1"), help="AWS region (default: us-east-1)")
     p.add_argument("--poll-seconds", type=float, default=2.0, help="Polling interval in seconds (default: 2.0)")
-    p.add_argument("--timeout-seconds", type=int, default=20 * 60, help="Overall timeout (default: 1200s)")
+    p.add_argument("--timeout-seconds", type=int, default=3 * 60, help="Overall timeout (default: 180s)")
     p.add_argument("--keep-s3", action="store_true", help="Do NOT delete uploaded PDF from S3 after completion")
     return p.parse_args()
 
@@ -46,9 +46,14 @@ def ensure_parent_dir(path: str) -> None:
 def resolve_path(path_value: str) -> str:
     if not path_value:
         return path_value
-    if os.path.dirname(path_value):
-        return os.path.abspath(path_value)
-    return os.path.abspath(os.path.join("logs", "tmp", path_value))
+    cleaned = path_value.strip()
+    if (cleaned.startswith('"') and cleaned.endswith('"')) or (cleaned.startswith("'") and cleaned.endswith("'")):
+        cleaned = cleaned[1:-1]
+    cleaned = os.path.expanduser(cleaned)
+    if os.path.dirname(cleaned):
+        return os.path.abspath(cleaned)
+    base_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+    return os.path.abspath(os.path.join(base_dir, "logs", "tmp", cleaned))
 
 
 def default_db_path() -> str:

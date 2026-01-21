@@ -1,5 +1,6 @@
 node_modules/
 perceptor.db
+**/perceptor.db
 perceptor.db-wal
 perceptor.db-shm
 *.log

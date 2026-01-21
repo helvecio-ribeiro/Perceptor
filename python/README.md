@@ -29,3 +29,16 @@ textract.py --arg value
 
 It requires `ENCRYPTION_KEY` in the environment to decrypt values. You can
 override credentials via CLI flags if needed.
+
+## Nova Lite
+
+`nova_lite.py` accepts:
+- input text file
+- prompts JSON file (system/instructions/output_format). If a bare filename is given, it is resolved under `prompts/`.
+- output CSV file
+
+Example task parameters:
+
+```
+nova_lite.py extracted.txt prompts.json --out results.csv
+```

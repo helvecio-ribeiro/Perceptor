@@ -125,6 +125,10 @@ When run within Perceptor (with PERCEPTOR_RUN_ID environment variable):
 - Screenshots saved as: `logs/run_<runId>_error-step-<N>.png`
 - Files stored alongside corresponding `logs/run_<runId>.log`
 
+If a replay file already exists for the run, additional replays are saved with a numeric suffix:
+- `logs/run_<runId>_replay_2.mp4`, `logs/run_<runId>_replay_3.mp4`, etc.
+- Screenshots use the same suffix to stay grouped with the replay.
+
 When run standalone (manual testing):
 - Videos saved as: `replay-<timestamp>.mp4` (project root)
 - Screenshots saved as: `error-step-<N>-<timestamp>.png` (project root)

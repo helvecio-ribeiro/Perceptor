@@ -16,6 +16,22 @@ function delay(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
+function pickReplaySuffix(logsDir, basePrefix) {
+  if (!fs.existsSync(logsDir)) return null;
+  const files = fs.readdirSync(logsDir);
+  const hasExisting = files.some(
+    f => f.startsWith(`${basePrefix}_replay`) || f.startsWith(`${basePrefix}_error-step`)
+  );
+  if (!hasExisting) {
+    return null;
+  }
+  let suffix = 2;
+  while (files.some(f => f === `${basePrefix}_replay_${suffix}.mp4`)) {
+    suffix += 1;
+  }
+  return suffix;
+}
+
 // Parse CLI arguments
 const args = process.argv.slice(2);
 if (args.length === 0) {
@@ -85,8 +101,13 @@ async function run() {
   
   // Determine output directory and file naming
   const logsDir = 'logs';
-  const filePrefix = runId ? `run_${runId}` : `replay-${timestamp}`;
-  const videoFile = runId ? `${logsDir}/${filePrefix}_replay.mp4` : `replay-${timestamp}.mp4`;
+  const basePrefix = runId ? `run_${runId}` : `replay-${timestamp}`;
+  const suffix = runId ? pickReplaySuffix(logsDir, basePrefix) : null;
+  const suffixPart = suffix ? `_replay_${suffix}` : '';
+  let videoFile = runId
+    ? `${logsDir}/${basePrefix}${suffixPart || '_replay'}.mp4`
+    : `replay-${timestamp}.mp4`;
+  let screenshotPrefix = runId ? `${basePrefix}${suffixPart || '_replay'}` : basePrefix;
   
   if (runId) {
     console.log(`📋 Run ID: ${runId}`);
@@ -254,8 +275,8 @@ async function run() {
       
       // Take screenshot on error for debugging
       try {
-        const screenshotPath = runId 
-          ? `${logsDir}/${filePrefix}_error-step-${stepNum}.png`
+        const screenshotPath = runId
+          ? `${logsDir}/${screenshotPrefix}_error-step-${stepNum}.png`
           : `error-step-${stepNum}-${timestamp}.png`;
         await page.screenshot({ path: screenshotPath });
         console.log(`    📸 Screenshot saved: ${screenshotPath}`);

@@ -188,6 +188,61 @@ app.get('/api/runs/:id/logs', (req, res) => {
   });
 });
 
+// List replay files for a run (max 5)
+app.get('/api/runs/:id/replays', (req, res) => {
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not logged in' });
+  }
+
+  const { id } = req.params;
+  const logsDir = scheduler.LOGS_DIR;
+
+  try {
+    const prefix = `run_${id}_replay`;
+    const files = fs.readdirSync(logsDir)
+      .filter(name => name.startsWith(prefix) && name.endsWith('.mp4'))
+      .sort((a, b) => {
+        const getSuffix = (name) => {
+          const match = name.match(/_replay_(\d+)\.mp4$/);
+          return match ? parseInt(match[1], 10) : 1;
+        };
+        return getSuffix(a) - getSuffix(b);
+      })
+      .slice(0, 5)
+      .map(name => ({
+        name,
+        url: `/api/runs/${id}/replay/${encodeURIComponent(name)}`
+      }));
+
+    res.json({ files });
+  } catch (error) {
+    console.error('Error listing replay files:', error);
+    res.status(500).json({ error: 'Failed to list replay files' });
+  }
+});
+
+// Serve a replay file for a run
+app.get('/api/runs/:id/replay/:file', (req, res) => {
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not logged in' });
+  }
+
+  const { id, file } = req.params;
+  const safeName = decodeURIComponent(file);
+  const prefix = `run_${id}_replay`;
+
+  if (!safeName.startsWith(prefix) || !safeName.endsWith('.mp4')) {
+    return res.status(400).json({ error: 'Invalid replay file' });
+  }
+
+  const filePath = path.join(scheduler.LOGS_DIR, safeName);
+  if (!fs.existsSync(filePath)) {
+    return res.status(404).json({ error: 'Replay file not found' });
+  }
+
+  res.sendFile(path.resolve(filePath));
+});
+
 const server = https.createServer(options, app).listen(3000, '0.0.0.0', () => {
   console.log('Perceptorserver running on https://localhost:3000');
   console.log('Also accessible via https://<your-ip>:3000');

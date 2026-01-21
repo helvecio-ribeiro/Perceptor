@@ -226,6 +226,10 @@ function showPage(pageId) {
     clearInterval(dashboardInterval);
     dashboardInterval = null;
   }
+  if (pageId !== 'dashboard' && connectedUsersInterval) {
+    clearInterval(connectedUsersInterval);
+    connectedUsersInterval = null;
+  }
 
   // Clear runs interval when navigating away
   if (pageId !== 'runs-page' && window.runsInterval) {
@@ -235,6 +239,7 @@ function showPage(pageId) {
 }
 
 let dashboardInterval = null;
+let connectedUsersInterval = null;
 
 function showDashboard() {
   showPage('dashboard');
@@ -246,11 +251,19 @@ function showDashboard() {
   if (dashboardInterval) {
     clearInterval(dashboardInterval);
   }
+  if (connectedUsersInterval) {
+    clearInterval(connectedUsersInterval);
+  }
 
   // Auto-refresh every 5 minutes
   dashboardInterval = setInterval(() => {
     loadDashboardCharts();
   }, 300000); // 300000ms = 5 minutes
+
+  // Quasi-live connected users count
+  connectedUsersInterval = setInterval(() => {
+    updateConnectedUsersCount();
+  }, 10000); // 10 seconds
 }
 
 let usersChart = null;
@@ -781,9 +794,11 @@ function connectWebSocket() {
   ws = new WebSocket(wsUrl);
   ws.onopen = function() {
     console.log('WebSocket connected');
+    updateConnectedUsersCount();
   };
   ws.onclose = function() {
     console.log('WebSocket disconnected');
+    updateConnectedUsersCount();
   };
   ws.onerror = function(e) {
     console.error('WebSocket error', e);
@@ -1477,6 +1492,7 @@ function viewRunResult(row) {
   }
 
   loadRunLogs(row.id);
+  loadRunReplays(row.id);
 }
 
 async function loadRunLogs(runId) {
@@ -1519,6 +1535,35 @@ async function loadRunLogs(runId) {
 function refreshRunLogs() {
   if (currentRunId) {
     loadRunLogs(currentRunId);
+    loadRunReplays(currentRunId);
+  }
+}
+
+async function loadRunReplays(runId) {
+  const container = document.getElementById('run-replays');
+  if (!container) return;
+  container.innerHTML = '';
+
+  try {
+    const response = await get(`/api/runs/${runId}/replays`);
+    const files = response.files || [];
+
+    files.slice(0, 5).forEach((file) => {
+      const btn = document.createElement('button');
+      btn.title = file.name;
+      btn.style.background = 'none';
+      btn.style.border = 'none';
+      btn.style.padding = '0';
+      btn.style.cursor = 'pointer';
+      btn.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <rect x="3" y="4" width="18" height="16" rx="2" stroke="#333" stroke-width="2"/>
+        <path d="M10 9l5 3-5 3V9z" fill="#333"/>
+      </svg>`;
+      btn.onclick = () => window.open(file.url, '_blank', 'noopener');
+      container.appendChild(btn);
+    });
+  } catch (error) {
+    console.error('Error loading run replays:', error);
   }
 }
 

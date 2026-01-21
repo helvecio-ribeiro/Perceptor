@@ -146,6 +146,7 @@ The system supports pluggable execution engines:
 │   ├── styles.css        # Global styles
 │   └── grid-configs.json # Datagrid column configurations
 ├── python/               # Python task scripts and venv
+├── prompts/              # JSON prompt templates for LLM tasks
 └── static/               # Static assets (if any)
 ```
 
@@ -404,6 +405,7 @@ These engines execute files directly without special handling:
 - Keep dependencies in `python/requirements.txt`.
 - Create venv at `python/.venv`.
 - For `textract.py`, set encrypted settings `AWS_KEY` and `AWS_SECRET` (requires `ENCRYPTION_KEY` for decryption).
+- `nova_lite.py` runs Bedrock Nova Lite using an input text file and prompts JSON to produce CSV output.
 
 ### Complex Engines (Wrapper-Based)
 
@@ -570,6 +572,8 @@ Note: the Excel import pipeline expects a `layouts` table; this table is not cre
 │   ├── app.js            # Frontend application logic
 │   ├── styles.css        # Application styles
 │   └── grid-configs.json # Column visibility configs
+├── python/               # Python task scripts and venv
+├── prompts/              # JSON prompt templates for LLM tasks
 └── static/               # Static assets
 ```
 
@@ -672,6 +676,10 @@ saveJobFromEditor()         // POST or PUT based on currentJob.id
 - Pie chart for run status distribution
 - Bar charts for users/jobs over time
 - Line chart for runs per day (includes zero-count days)
+
+#### Run Logs
+- Run Logs modal surfaces replay icons when Puppeteer tasks generated videos
+- Icons open the corresponding `run_<id>_replay*.mp4` in a new tab
 
 ### State Management
 
@@ -818,6 +826,12 @@ Standard CRUD operations with audit trail.
 **GET `/api/runs`**
 - Returns completed jobs with execution history
 - Filtered to current user's jobs
+
+**GET `/api/runs/:id/replays`**
+- Returns replay video files for a run (max 5)
+
+**GET `/api/runs/:id/replay/:file`**
+- Serves a specific replay video file
 
 ## Security Features
 
