@@ -492,6 +492,7 @@ These engines require wrapper scripts to handle shell syntax, quoting, or specia
   - ✅ Good: `wikipedia-search.json`, `user_login.json`
   - ❌ Bad: `wikipedia search.json`, `user login.json`
 - **Why:** The parameter parser splits on spaces, causing files with spaces to be interpreted as multiple arguments.
+- **Per-step timeout:** For long waits, add `timeoutMs` to a `waitForElement` step (e.g., `30000` for 30s).
 
 **See [scripts/README.md](scripts/README.md) for detailed documentation.**
 
@@ -867,6 +868,8 @@ Standard CRUD operations with audit trail.
 - Returns completed jobs with execution history
 - Filtered to current user's jobs
 - In the Runs UI, `start_datetime` shows `scheduled_time` when status is `scheduled`
+- Runs UI includes a job filter dropdown to scope the list to a single job
+- Optional query: `job_id` to return runs for a single job
 
 **GET `/api/runs/:id/replays`**
 - Returns replay video files for a run (max 5, owners/admins only)

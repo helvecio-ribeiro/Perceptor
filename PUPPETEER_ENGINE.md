@@ -146,3 +146,35 @@ rm replay-*.mp4 error-*.png
 - Each run generates a new video file
 - Videos are ~5-50 MB depending on duration and quality
 - Error screenshots help debug specific step failures
+
+## Settings Substitution
+
+You can reference encrypted settings inside a JSON flow using the token:
+
+```
+{YOUR_KEY}
+```
+
+Example:
+```json
+{
+  "type": "type",
+  "selectors": [["#password"]],
+  "value": "{GBM_CREDENTIAL_1}"
+}
+```
+
+The runner replaces tokens by decrypting values from `perceptor.db` after parsing the JSON.
+
+## Step-Specific Timeout
+
+To override the default timeout for a single wait step, add `timeoutMs` to a
+`waitForElement` step in your JSON:
+
+```json
+{
+  "type": "waitForElement",
+  "selectors": [["aria/Mis cuentas"]],
+  "timeoutMs": 30000
+}
+```

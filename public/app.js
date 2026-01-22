@@ -64,6 +64,8 @@ function escapeHtml(text) {
 // Pagination state for each grid
 let jobsPage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 };
 let runsPage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 };
+let runsJobFilterId = '';
+let runsJobsCache = null;
 let usersPage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 };
 let enginesPage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 };
 let settingsPage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 };
@@ -620,6 +622,7 @@ function showJobs() {
 
 function showRuns() {
   showPage('runs-page');
+  runsJobsCache = null;
   loadRuns();
 
   // Clear any existing runs interval
@@ -631,6 +634,62 @@ function showRuns() {
   window.runsInterval = setInterval(() => {
     loadRuns();
   }, 60000); // 60000ms = 1 minute
+}
+
+async function ensureRunsJobsLoaded() {
+  if (runsJobsCache) return runsJobsCache;
+  const jobs = await get('/api/jobs?all=true');
+  runsJobsCache = Array.isArray(jobs) ? jobs : (jobs.data || []);
+  return runsJobsCache;
+}
+
+function renderRunsJobFilter(jobs) {
+  const container = document.getElementById('runs-filter-bar');
+  if (!container) return;
+
+  container.innerHTML = '';
+  const filterRow = document.createElement('div');
+  filterRow.style.marginBottom = '10px';
+  filterRow.style.display = 'flex';
+  filterRow.style.alignItems = 'center';
+  filterRow.style.gap = '10px';
+
+  const select = document.createElement('select');
+  select.style.width = 'auto';
+  select.style.minWidth = '240px';
+  select.style.maxWidth = '100%';
+  select.style.padding = '8px 12px';
+  select.style.fontSize = '13px';
+  select.style.border = '1px solid #ccc';
+  select.style.borderRadius = '10px';
+  select.style.boxSizing = 'border-box';
+
+  const allOption = document.createElement('option');
+  allOption.value = '';
+  allOption.textContent = 'All jobs';
+  select.appendChild(allOption);
+
+  const sortedJobs = jobs
+    .filter(job => job && job.id && job.name)
+    .slice()
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  sortedJobs.forEach(job => {
+    const option = document.createElement('option');
+    option.value = String(job.id);
+    option.textContent = job.name;
+    select.appendChild(option);
+  });
+
+  select.value = runsJobFilterId;
+  select.addEventListener('change', (e) => {
+    runsJobFilterId = e.target.value;
+    runsPage.current = 1;
+    loadRuns();
+  });
+
+  filterRow.appendChild(select);
+  container.appendChild(filterRow);
 }
 
 function showUsers() {
@@ -1520,7 +1579,10 @@ async function confirmDeleteUser() {
 
 async function loadRuns() {
   try {
-    const response = await get(`/api/runs?page=${runsPage.current}&pageSize=${runsPage.pageSize}`);
+    const jobs = await ensureRunsJobsLoaded();
+    renderRunsJobFilter(jobs);
+    const jobParam = runsJobFilterId ? `&job_id=${encodeURIComponent(runsJobFilterId)}` : '';
+    const response = await get(`/api/runs?page=${runsPage.current}&pageSize=${runsPage.pageSize}${jobParam}`);
     const runs = response.data || response;
     runsPage.total = response.total || runs.length;
 

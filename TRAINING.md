@@ -366,7 +366,7 @@ closeModal()  // Closes current modal
 - `loadJobs()`: Job list with edit/delete actions
 - `loadEngines()`: Engine configuration grid
 - `exportJobPdf()`: Downloads a job summary PDF from the Job Editor
-- `loadRuns()`: Run history with status pills and log viewer
+- `loadRuns()`: Run history with status pills, log viewer, and job filter dropdown
 - `loadTasks()`: Task list (filtered by job if needed)
 
 **Modification Tips:**
@@ -409,6 +409,8 @@ This directory contains execution engine implementations that extend Perceptor's
   - Detailed logging for debugging
   - Error screenshots on step failure
   - Graceful error handling (continues on failure)
+  - Settings substitution via `{SETTING_KEY}` tokens in string values
+  - Per-step timeout override for `waitForElement` using `timeoutMs`
 - **Dependencies:** puppeteer, @puppeteer/replay, puppeteer-screen-recorder, ffmpeg
 - **Configuration:**
   - Headless mode: `true` (line 66)

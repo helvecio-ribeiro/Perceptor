@@ -1,5 +1,7 @@
 import fs from 'fs';
 import path from 'path';
+import sqlite3 from 'better-sqlite3';
+import crypto from 'crypto';
 import puppeteer from 'puppeteer';
 import { PuppeteerRunnerExtension } from '@puppeteer/replay';
 import { PuppeteerScreenRecorder } from 'puppeteer-screen-recorder';
@@ -14,6 +16,67 @@ import { PuppeteerScreenRecorder } from 'puppeteer-screen-recorder';
 // Simple delay helper for pacing
 function delay(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+function decryptSetting(encrypted) {
+  const parts = String(encrypted).split(':');
+  if (parts.length !== 3) {
+    return encrypted;
+  }
+  const [ivHex, tagHex, cipherHex] = parts;
+  const iv = Buffer.from(ivHex, 'hex');
+  const tag = Buffer.from(tagHex, 'hex');
+  const ciphertext = Buffer.from(cipherHex, 'hex');
+  const keySeed = process.env.ENCRYPTION_KEY || 'perceptor-secret-key-32-chars!!';
+  const key = crypto.scryptSync(keySeed, 'salt', 32);
+  const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+  decipher.setAuthTag(tag);
+  const plaintext = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+  return plaintext.toString('utf8');
+}
+
+function defaultDbPath() {
+  return path.join(process.cwd(), 'perceptor.db');
+}
+
+function loadSetting(dbPath, key) {
+  const db = new sqlite3(dbPath, { readonly: true });
+  try {
+    const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key);
+    if (!row || !row.value) {
+      throw new Error(`Missing setting: ${key}`);
+    }
+    return decryptSetting(row.value);
+  } finally {
+    db.close();
+  }
+}
+
+function substituteInString(text, dbPath, cache) {
+  if (!text || typeof text !== 'string') return text;
+  return text.replace(/\{([A-Z0-9_]+)\}/g, (_, key) => {
+    if (!cache.has(key)) {
+      cache.set(key, loadSetting(dbPath, key));
+    }
+    return cache.get(key);
+  });
+}
+
+function substituteInObject(value, dbPath, cache) {
+  if (typeof value === 'string') {
+    return substituteInString(value, dbPath, cache);
+  }
+  if (Array.isArray(value)) {
+    return value.map(item => substituteInObject(item, dbPath, cache));
+  }
+  if (value && typeof value === 'object') {
+    const result = {};
+    Object.entries(value).forEach(([key, val]) => {
+      result[key] = substituteInObject(val, dbPath, cache);
+    });
+    return result;
+  }
+  return value;
 }
 
 function pickReplaySuffix(logsDir, basePrefix) {
@@ -64,13 +127,17 @@ async function run() {
   console.log(`📂 Loading flow from: ${jsonPath}`);
   const raw = fs.readFileSync(jsonPath, 'utf8');
   let recording;
+  let originalRecording;
   
   try {
-    recording = JSON.parse(raw);
+    originalRecording = JSON.parse(raw);
+    recording = originalRecording;
   } catch (err) {
     console.error('❌ Invalid JSON file:', err.message);
     process.exit(1);
   }
+  const dbPath = process.env.PERCEPTOR_DB_PATH || defaultDbPath();
+  recording = substituteInObject(recording, dbPath, new Map());
 
   const steps = Array.isArray(recording.steps) ? recording.steps : [];
   const title = recording.title || '(no title)';
@@ -114,10 +181,14 @@ async function run() {
   });
 
   const page = await browser.newPage();
+  const browserContext = browser.defaultBrowserContext();
 
   // Set reasonable timeouts
-  await page.setDefaultTimeout(15000);
-  await page.setDefaultNavigationTimeout(15000);
+  const defaultTimeoutMs = 15000;
+  await page.setDefaultTimeout(defaultTimeoutMs);
+  await page.setDefaultNavigationTimeout(defaultTimeoutMs);
+
+  const isHttpUrl = (url) => typeof url === 'string' && /^https?:\/\//i.test(url);
 
   // Configure download directory - use absolute path
   const downloadDir = path.resolve(process.cwd(), logsDir, 'tmp');
@@ -199,14 +270,66 @@ async function run() {
   let successCount = 0;
   let failCount = 0;
 
+  const originalSteps = Array.isArray(originalRecording.steps) ? originalRecording.steps : [];
+
+  const setGeolocationForUrl = async (url) => {
+    if (!isHttpUrl(url)) return;
+    try {
+      const origin = new URL(url).origin;
+      console.log(`    📍 Granting geolocation permission for ${origin}`);
+      await browserContext.overridePermissions(origin, ['geolocation']);
+      await page.setGeolocation({ latitude: 19.3617, longitude: -99.2729, accuracy: 50 });
+      console.log(`    📍 Geolocation enabled for ${origin} (19.3617, -99.2729)`);
+    } catch (error) {
+      console.warn(`⚠️  Failed to set geolocation permissions for ${url}:`, error.message);
+    }
+  };
+
+  const waitForSelectors = async (selectors, timeoutMs) => {
+    const selectorList = [];
+    for (const entry of selectors || []) {
+      if (Array.isArray(entry)) {
+        selectorList.push(...entry);
+      } else if (typeof entry === 'string') {
+        selectorList.push(entry);
+      }
+    }
+    if (selectorList.length === 0) {
+      throw new Error('waitForElement has no selectors');
+    }
+    let lastError = null;
+    for (const selector of selectorList) {
+      try {
+        await page.waitForSelector(selector, { timeout: timeoutMs });
+        return selector;
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    throw lastError || new Error('waitForElement failed for all selectors');
+  };
+
+  page.on('framenavigated', (frame) => {
+    if (frame === page.mainFrame()) {
+      void setGeolocationForUrl(frame.url());
+    }
+  });
+
   for (let i = 0; i < steps.length; i++) {
     const step = steps[i];
+    const originalStep = originalSteps[i] || {};
     const stepNum = i + 1;
 
     // Build detailed log line
     let detail = '';
     if (step.url) detail += ` url="${step.url}"`;
-    if (step.value !== undefined) detail += ` value=${JSON.stringify(step.value)}`;
+    if (step.value !== undefined) {
+      const rawValue = typeof originalStep.value === 'string' ? originalStep.value : null;
+      const displayValue = rawValue && /\{[A-Z0-9_]+\}/.test(rawValue)
+        ? rawValue
+        : JSON.stringify(step.value);
+      detail += ` value=${displayValue}`;
+    }
     if (step.selectors && step.selectors.length > 0) {
       try {
         // Show first selector (usually the most readable)
@@ -225,9 +348,26 @@ async function run() {
 
     console.log(`[${stepNum}/${steps.length}] ${step.type}${detail}`);
 
+    let stepTimeoutOverride = null;
+    const shouldOverrideTimeout = step.type === 'waitForElement' && Number.isFinite(step.timeoutMs);
+    if (shouldOverrideTimeout) {
+      stepTimeoutOverride = Math.max(0, Math.floor(step.timeoutMs));
+      if (stepTimeoutOverride > 0) {
+        console.log(`    ⏱️  Using step timeout: ${stepTimeoutOverride}ms`);
+        await page.setDefaultTimeout(stepTimeoutOverride);
+      }
+    }
+
     try {
+      if (step.type === 'navigate' && step.url) {
+        await setGeolocationForUrl(step.url);
+      }
       // Execute step using PuppeteerRunnerExtension
-      if (typeof extension.runStep === 'function') {
+      if (step.type === 'waitForElement' && stepTimeoutOverride) {
+        const selector = await waitForSelectors(step.selectors, stepTimeoutOverride);
+        console.log(`    ✅ waitForElement matched selector="${selector}"`);
+        successCount++;
+      } else if (typeof extension.runStep === 'function') {
         await extension.runStep(step);
         successCount++;
       } else {
@@ -273,6 +413,10 @@ async function run() {
 
       // Continue with next step instead of stopping
       console.log(`    ⏩ Continuing to next step…`);
+    } finally {
+      if (stepTimeoutOverride !== null) {
+        await page.setDefaultTimeout(defaultTimeoutMs);
+      }
     }
   }
 

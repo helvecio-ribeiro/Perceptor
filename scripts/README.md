@@ -79,6 +79,11 @@ Use Chrome DevTools Recorder to record browser interactions:
 - ❌ No spaces allowed: `wikipedia search.json` will NOT work
 - Reason: Parameter parsing splits on spaces, causing errors
 
+**Settings Substitution:**
+- Use `{SETTING_KEY}` in any string value (e.g., `{GBM_CREDENTIAL_1}`)
+- Example: `"value": "{GBM_CREDENTIAL_1}"`
+- The runner decrypts settings from `perceptor.db` and replaces tokens after JSON parsing
+
 ### 2. Create a Perceptor Job
 
 1. Go to **Jobs** page in Perceptor
@@ -106,6 +111,18 @@ ui_flows/your-flow.json
 
 Where:
 - Path to your Chrome Recorder JSON file
+
+**Per-step timeout override**
+
+For long waits, add `timeoutMs` to a `waitForElement` step:
+
+```json
+{
+  "type": "waitForElement",
+  "selectors": [["aria/Mis cuentas"]],
+  "timeoutMs": 30000
+}
+```
 
 ## Features
 

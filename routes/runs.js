@@ -14,9 +14,13 @@ router.get('/', (req, res) => {
   const page = parseInt(req.query.page) || 1;
   const pageSize = parseInt(req.query.pageSize) || 50;
   const offset = (page - 1) * pageSize;
+  const jobId = req.query.job_id ? parseInt(req.query.job_id, 10) : null;
+  const hasJobFilter = Number.isInteger(jobId) && jobId > 0;
   
   // Get total count
-  const totalCount = db.prepare('SELECT COUNT(*) as count FROM runs').get().count;
+  const totalCount = hasJobFilter
+    ? db.prepare('SELECT COUNT(*) as count FROM runs WHERE job_id = ?').get(jobId).count
+    : db.prepare('SELECT COUNT(*) as count FROM runs').get().count;
   
   const runs = db.prepare(`
     SELECT 
@@ -37,9 +41,10 @@ router.get('/', (req, res) => {
     FROM runs
     JOIN jobs ON runs.job_id = jobs.id
     LEFT JOIN tasks ON runs.last_task_executed_id = tasks.id
+    ${hasJobFilter ? 'WHERE runs.job_id = ?' : ''}
     ORDER BY runs.created_date DESC
     LIMIT ? OFFSET ?
-  `).all(pageSize, offset);
+  `).all(hasJobFilter ? [jobId, pageSize, offset] : [pageSize, offset]);
   res.json({ data: runs, total: totalCount });
 });
 
