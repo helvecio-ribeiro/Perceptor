@@ -1787,6 +1787,16 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   };
 
+  const repeatValueInput = document.getElementById('repeat-value');
+  if (repeatValueInput) {
+    repeatValueInput.addEventListener('input', () => {
+      const value = parseInt(repeatValueInput.value, 10);
+      if (!value || value < 1) {
+        repeatValueInput.value = '1';
+      }
+    });
+  }
+
   // Setup drag-and-drop for Excel upload
   const dropZone = document.getElementById('drop-zone');
   if (dropZone) {
@@ -1858,7 +1868,7 @@ async function saveNewRun() {
 
   // Get repeat options
   const repeatEnabled = document.getElementById('repeat-enabled').checked;
-  const repeatValue = repeatEnabled ? parseInt(document.getElementById('repeat-value').value) : 0;
+  const repeatValue = repeatEnabled ? parseInt(document.getElementById('repeat-value').value, 10) : 0;
   const repeatUnit = repeatEnabled ? document.getElementById('repeat-unit').value : 'hours';
 
   // Validate repeat value

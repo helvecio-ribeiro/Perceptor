@@ -189,8 +189,8 @@ async function notifyRunCompletion(runId, status) {
       console.log(`[Email] No owner email found for run #${runId}`);
     }
     
-    // Check if run should repeat (only for finished runs)
-    if (status === 'finished' && run && run.repeat_enabled === 1) {
+    // Check if run should repeat (finished or error; skip aborted)
+    if (status !== 'aborted' && run && run.repeat_enabled === 1) {
       scheduleRepeatRun(run);
     }
   } catch (error) {
@@ -203,10 +203,14 @@ function scheduleRepeatRun(run) {
   try {
     const now = Math.floor(Date.now() / 1000);
     const scheduledTime = run.scheduled_time || now;
+    const baseTime = scheduledTime > now ? scheduledTime : now;
     
     // Calculate next run time based on repeat settings
     let deltaSeconds = 0;
     switch (run.repeat_unit) {
+      case 'minutes':
+        deltaSeconds = run.repeat_value * 60;
+        break;
       case 'hours':
         deltaSeconds = run.repeat_value * 3600;
         break;
@@ -221,7 +225,7 @@ function scheduleRepeatRun(run) {
         return;
     }
     
-    const nextScheduledTime = scheduledTime + deltaSeconds;
+    const nextScheduledTime = baseTime + deltaSeconds;
     const nextScheduledDate = new Date(nextScheduledTime * 1000).toLocaleString();
     
     // Create the new scheduled run

@@ -4,8 +4,9 @@
 Added the ability to schedule recurring runs that automatically repeat at specified intervals after completion.
 
 ## Features
-- **Repeat Options**: Users can configure runs to repeat every X hours, days, or weeks
-- **Automatic Scheduling**: When a run completes successfully, a new run is automatically scheduled based on the repeat settings
+- **Repeat Options**: Users can configure runs to repeat every X minutes, hours, days, or weeks
+- **Validation**: Repeat value is clamped to a minimum of 1 in the UI
+- **Automatic Scheduling**: When a run completes (success or error), a new run is automatically scheduled based on the repeat settings (aborted runs do not repeat)
 - **Visual Indicators**: Repeating runs are marked with a 🔄 icon in the runs list
 - **Detailed Logging**: The system logs when the next run is scheduled
 
@@ -15,7 +16,7 @@ Added the ability to schedule recurring runs that automatically repeat at specif
 Added three new columns to the `runs` table:
 - `repeat_enabled` (INTEGER, default 0): Flag to enable/disable repeat
 - `repeat_value` (INTEGER, default 0): The interval value (e.g., 1, 2, 3)
-- `repeat_unit` (TEXT, default 'hours'): The time unit ('hours', 'days', or 'weeks')
+- `repeat_unit` (TEXT, default 'hours'): The time unit ('minutes', 'hours', 'days', or 'weeks')
 
 ### UI Changes (public/index.html & public/app.js)
 1. **Schedule Run Modal**: 
@@ -40,8 +41,8 @@ Added three new columns to the `runs` table:
 
 ### Scheduler Changes (scheduler.js)
 1. **notifyRunCompletion()**: 
-   - Extended to check if a completed run should repeat
-   - Calls `scheduleRepeatRun()` for finished runs with repeat enabled
+  - Extended to check if a completed run should repeat
+  - Calls `scheduleRepeatRun()` for finished or error runs with repeat enabled
 
 2. **scheduleRepeatRun()** (new function):
    - Calculates the next scheduled time based on:
@@ -62,7 +63,7 @@ Added three new columns to the `runs` table:
    - Scheduler marks the run as 'finished'
    - `notifyRunCompletion()` is called with status 'finished'
    - Function checks if `repeat_enabled === 1`
-   - If yes, calculates next run time: `scheduled_time + (repeat_value * unit_in_seconds)`
+   - If yes, calculates next run time: `max(scheduled_time, now) + (repeat_value * unit_in_seconds)`
 
 3. **Next run is scheduled**:
    - A new run is created in the database with:

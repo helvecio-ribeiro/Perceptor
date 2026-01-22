@@ -103,7 +103,11 @@ This document provides comprehensive context for AI assistants (like Claude 4.5)
   - Includes retry logic like other engines
 - **Important Patterns:**
   - Tasks have `task_order` (0-based in DB) displayed as 1-based in logs: Task #1/2, Task #2/2
-  - Run status flow: `scheduled → started → running → finished/error/aborted`
+- Run status flow: `scheduled → started → running → finished/error/aborted`
+- Repeat units support minutes, hours, days, or weeks
+- Recurring runs reschedule after finish or error (aborted runs do not repeat)
+- Next schedule uses `max(scheduled_time, now)` to avoid scheduling in the past
+- Repeat value is validated in the UI to be at least 1
   - Log files: `logs/run_{id}.log` (one per run)
   - Email notifications sent at completion (finished/error/aborted) after awaiting log flush
   - `errorHandled` flag prevents duplicate email sends on concurrent error/close events
