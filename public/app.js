@@ -2578,6 +2578,10 @@ function createDataGrid(container, data, onEdit, onDelete, visibleColumns, pageS
         }
       } else if (['created_date', 'modified_date', 'start_datetime', 'end_datetime'].includes(key.toLowerCase())) {
         // Format epoch timestamp as yyyy-mm-dd hh:mm:ss
+        if ((!value || value === 0 || value === null) && key.toLowerCase() === 'start_datetime' && row.status === 'scheduled' && row.scheduled_time) {
+          value = row.scheduled_time;
+        }
+
         if (!value || value === 0 || value === null) {
           value = '...';
         } else {

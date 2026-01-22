@@ -187,6 +187,11 @@ try {
   db.exec(`ALTER TABLE runs ADD COLUMN last_task_executed_id INTEGER;`);
 } catch (e) {}
 
+// Add last_task_name to runs if missing
+try {
+  db.exec(`ALTER TABLE runs ADD COLUMN last_task_name TEXT;`);
+} catch (e) {}
+
 // Add spawn column to engines if missing
 try {
   db.exec(`ALTER TABLE engines ADD COLUMN spawn TEXT;`);

@@ -417,6 +417,7 @@ These engines execute files directly without special handling:
 - Create venv at `python/.venv`.
 - If the first parameter is a bare filename, the wrapper resolves it under `python/`.
 - For `textract.py`, set encrypted settings `AWS_KEY` and `AWS_SECRET` (requires `ENCRYPTION_KEY` for decryption).
+- `textract.py` defaults `AWS_BUCKET` and `AWS_REGION` from settings if flags are omitted.
 - `nova_lite.py` runs Bedrock Nova Lite using an input text file and prompts JSON to produce CSV output.
 
 ### Complex Engines (Wrapper-Based)
@@ -702,6 +703,7 @@ saveJobFromEditor()         // POST or PUT based on currentJob.id
 - Run Logs modal surfaces replay icons when Puppeteer tasks generated videos
 - Icons open the corresponding `run_<id>_replay*.mp4` in a new tab
 - Error screenshots appear as camera icons (max 5) and open the PNG in a new tab
+- Run list uses stored `last_task_name` when task IDs change after edits
 
 #### Prompts
 - Prompts UI lists JSON files from `prompts/` in a datagrid
@@ -864,6 +866,7 @@ Standard CRUD operations with audit trail.
 **GET `/api/runs`**
 - Returns completed jobs with execution history
 - Filtered to current user's jobs
+- In the Runs UI, `start_datetime` shows `scheduled_time` when status is `scheduled`
 
 **GET `/api/runs/:id/replays`**
 - Returns replay video files for a run (max 5, owners/admins only)

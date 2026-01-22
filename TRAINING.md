@@ -194,6 +194,7 @@ module.exports = router;
 #### `routes/runs.js`
 - Run history and management
 - `GET /`: Lists runs with job name and last executed task name
+  - Runs UI shows `scheduled_time` in Start Datetime when status is `scheduled`
 - `GET /:id/logs`: Returns log file content for a run
 - `POST /`: Creates new run (status: 'scheduled')
 - `PUT /:id`: Updates run (sends email if status changes to 'aborted')
@@ -441,6 +442,10 @@ This directory contains execution engine implementations that extend Perceptor's
 - Wrapper to run Python tasks using the repo venv at `python/.venv`
 - Use as the engine spawn for Python scripts
 - If the first argument is a bare filename, it is resolved under `python/`
+
+#### Python AWS Defaults
+- `textract.py` uses `AWS_BUCKET` and `AWS_REGION` from settings when flags are omitted
+- `nova_lite.py` uses `AWS_REGION` from settings when `--region` is omitted
 - Dependencies live in `python/requirements.txt`
 - `textract.py` reads AWS credentials from encrypted settings (`AWS_KEY`, `AWS_SECRET`)
 - `nova_lite.py` runs Bedrock Nova Lite with an input text file and prompts JSON, returning CSV output
@@ -543,6 +548,7 @@ job_id INTEGER                -- FK to jobs
 start_datetime INTEGER        -- Unix timestamp
 end_datetime INTEGER          -- Unix timestamp
 last_task_executed_id INTEGER -- FK to tasks (last completed)
+last_task_name TEXT           -- Stored task name for display stability
 scheduled_time INTEGER        -- Unix timestamp for scheduling
 status TEXT DEFAULT 'scheduled' -- See status flow below
 result TEXT                   -- Error message or success info

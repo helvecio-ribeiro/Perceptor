@@ -254,7 +254,6 @@ router.post('/pdf', (req, res) => {
   });
 
   doc.y = headerTop + 70;
-  doc.fontSize(sectionFontSize).font('Helvetica-Bold').text('Job Details');
   doc.moveDown(0.5);
   writeFieldBlock('Job Name', job.name);
   writeFieldBlock('Description', job.description);
@@ -262,7 +261,6 @@ router.post('/pdf', (req, res) => {
   writeFieldBlock('Status', job.status);
 
   drawSeparator();
-  doc.fontSize(sectionFontSize).font('Helvetica-Bold').text('Tasks');
   doc.moveDown(0.6);
 
   const tasks = Array.isArray(job.tasks) ? job.tasks : [];
@@ -278,8 +276,12 @@ router.post('/pdf', (req, res) => {
       const engineName = engineMap[task.engine_id] || task.engine_name || '';
       writeFieldBlock('Description', task.description || '');
       writeFieldBlock('Engine', engineName || task.engine_id || '');
-      writeFieldBlock('Output To', task.output_to || '');
-      writeFieldBlock('Max Retries', task.max_retries ?? '');
+      if (task.output_to) {
+        writeFieldBlock('Output To', task.output_to);
+      }
+      if (task.max_retries && Number(task.max_retries) > 0) {
+        writeFieldBlock('Max Retries', task.max_retries);
+      }
 
       const params = formatParams(task.parameters);
       if (params) {

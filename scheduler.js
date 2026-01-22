@@ -971,12 +971,15 @@ function executeTask(task) {
 // Update last_task_executed_id for crash recovery
 function updateLastTaskExecuted(runId, taskId) {
   const now = Math.floor(Date.now() / 1000);
+  const task = db.prepare('SELECT name FROM tasks WHERE id = ?').get(taskId);
+  const taskName = task ? task.name : null;
   db.prepare(`
     UPDATE runs 
     SET last_task_executed_id = ?,
+        last_task_name = ?,
         modified_date = ?
     WHERE id = ?
-  `).run(taskId, now, runId);
+  `).run(taskId, taskName, now, runId);
 }
 
 module.exports = {

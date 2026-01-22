@@ -6,7 +6,7 @@ import os
 import sqlite3
 import sys
 import time
-from typing import Tuple, Any, Dict
+from typing import Tuple, Any, Dict, Optional
 
 import boto3
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
@@ -25,7 +25,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--aws-secret-access-key", help="AWS secret access key (optional if using settings)")
     p.add_argument("--db-path", default=None, help="Path to perceptor.db (default: repo root)")
 
-    p.add_argument("--region", default=os.getenv("AWS_REGION", "us-east-1"), help="AWS region (default: us-east-1)")
+    p.add_argument("--region", default=None, help="AWS region (default: settings or env)")
     p.add_argument("--model-id", default="amazon.nova-lite-v1:0", help="Bedrock model id")
     p.add_argument("--max-tokens", type=int, default=2048, help="Max output tokens (default: 2048)")
     p.add_argument("--temperature", type=float, default=0.0, help="Sampling temperature (default: 0.0)")
@@ -93,17 +93,23 @@ def decrypt_setting(encrypted: str) -> str:
     return plaintext.decode("utf-8")
 
 
-def load_aws_creds_from_db(db_path: str) -> Tuple[str, str]:
+def load_setting_from_db(db_path: str, key: str) -> Optional[str]:
     with sqlite3.connect(db_path) as conn:
         conn.row_factory = sqlite3.Row
         cur = conn.cursor()
-        cur.execute("SELECT value FROM settings WHERE key = ?", ("AWS_KEY",))
-        key_row = cur.fetchone()
-        cur.execute("SELECT value FROM settings WHERE key = ?", ("AWS_SECRET",))
-        secret_row = cur.fetchone()
-    if not key_row or not secret_row:
+        cur.execute("SELECT value FROM settings WHERE key = ?", (key,))
+        row = cur.fetchone()
+    if not row:
+        return None
+    return decrypt_setting(row["value"])
+
+
+def load_aws_creds_from_db(db_path: str) -> Tuple[str, str]:
+    key_value = load_setting_from_db(db_path, "AWS_KEY")
+    secret_value = load_setting_from_db(db_path, "AWS_SECRET")
+    if not key_value or not secret_value:
         raise RuntimeError("Missing AWS_KEY or AWS_SECRET in settings")
-    return decrypt_setting(key_row["value"]), decrypt_setting(secret_row["value"])
+    return key_value, secret_value
 
 
 def load_prompts(path: str) -> Dict[str, Any]:
@@ -182,11 +188,16 @@ def main() -> int:
 
     access_key = args.aws_access_key_id
     secret_key = args.aws_secret_access_key
-    if not access_key or not secret_key:
+    settings_region = None
+    if not access_key or not secret_key or not args.region:
         if not os.path.isfile(db_path):
             print(f"ERROR: perceptor.db not found at {db_path}", file=sys.stderr)
             return 2
         access_key, secret_key = load_aws_creds_from_db(db_path)
+        settings_region = load_setting_from_db(db_path, "AWS_REGION")
+
+    if not args.region:
+        args.region = settings_region or os.getenv("AWS_REGION", "us-east-1")
 
     with open(args.input_text, "r", encoding="utf-8") as f:
         input_text = f.read()

@@ -33,7 +33,7 @@ router.get('/', (req, res) => {
       runs.repeat_value,
       runs.repeat_unit,
       jobs.name as job_name,
-      tasks.name as last_task_name
+      COALESCE(tasks.name, runs.last_task_name) as last_task_name
     FROM runs
     JOIN jobs ON runs.job_id = jobs.id
     LEFT JOIN tasks ON runs.last_task_executed_id = tasks.id

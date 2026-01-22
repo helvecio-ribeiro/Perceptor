@@ -31,12 +31,17 @@ textract.py --arg value
 It requires `ENCRYPTION_KEY` in the environment to decrypt values. You can
 override credentials via CLI flags if needed.
 
+`textract.py` also defaults:
+- `AWS_BUCKET` for the S3 upload bucket (if `--bucket` is omitted)
+- `AWS_REGION` for the region (if `--region` is omitted)
+
 ## Nova Lite
 
 `nova_lite.py` accepts:
 - input text file
 - prompts JSON file (system/instructions/output_format). If a bare filename is given, it is resolved under `prompts/`.
 - output CSV file
+It will default to `AWS_REGION` from settings/env if `--region` is omitted.
 
 Example task parameters:
 
