@@ -665,6 +665,8 @@ async function executeDatabaseQueryTask(task, resolve, reject) {
         writeToRunLog(task.runId, `Updated ${result.changes} row(s)\n`);
       } else if (result.operation === 'delete') {
         writeToRunLog(task.runId, `Deleted ${result.changes} row(s)\n`);
+      } else if (result.operation === 'upload') {
+        writeToRunLog(task.runId, `Uploaded ${result.rowsInserted} row(s)\n`);
       }
       
       writeToRunLog(task.runId, `\nTask #${task.id} completed successfully\n`);
@@ -983,4 +985,3 @@ module.exports = {
   taskQueue,
   LOGS_DIR
 };
-

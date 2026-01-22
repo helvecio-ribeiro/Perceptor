@@ -18,7 +18,7 @@ All requests use the same endpoint with different JSON structures based on the o
 
 ```json
 {
-  "operation": "select|insert|update|delete",
+  "operation": "select|insert|update|delete|upload",
   "table": "table_name",
   ...operation-specific fields
 }
@@ -279,11 +279,34 @@ Remove rows from a table. **Requires WHERE clause for safety.**
 }
 ```
 
+### 5. UPLOAD
+
+Upload rows from a CSV file into a table. The first row (headers) is ignored.
+The CSV must match the table schema order (excluding identity/PK columns).
+
+```json
+{
+  "operation": "upload",
+  "table": "customers",
+  "source": "customers.csv"
+}
+```
+
+#### Response Format
+
+```json
+{
+  "success": true,
+  "operation": "upload",
+  "rowsInserted": 120
+}
+```
+
 ## Field Reference
 
 ### Common Fields
 
-- **operation** (required): `"select"`, `"insert"`, `"update"`, or `"delete"`
+- **operation** (required): `"select"`, `"insert"`, `"update"`, `"delete"`, or `"upload"`
 - **table** (required): Name of the table to operate on
 
 ### SELECT Fields
@@ -308,6 +331,10 @@ Remove rows from a table. **Requires WHERE clause for safety.**
 ### DELETE Fields
 
 - **where** (required): WHERE clause object (required for safety)
+
+### UPLOAD Fields
+
+- **source** (required): CSV file path. Absolute path or filename under `logs/tmp/` (must end in `.csv`)
 
 ## WHERE Clause Structure
 

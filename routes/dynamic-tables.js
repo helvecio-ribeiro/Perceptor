@@ -520,6 +520,9 @@ router.post('/api/query', (req, res) => {
       case 'delete':
         result = handleDelete(query, tableName);
         break;
+      case 'upload':
+        result = handleUpload(query, tableName);
+        break;
       default:
         return res.status(400).json({ error: `Invalid operation: ${operation}` });
     }
@@ -764,6 +767,125 @@ function handleDelete(query, tableName) {
     success: true,
     operation: 'delete',
     changes: result.changes
+  };
+}
+
+function parseCsv(content) {
+  const rows = [];
+  let row = [];
+  let field = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < content.length; i++) {
+    const char = content[i];
+
+    if (inQuotes) {
+      if (char === '"') {
+        if (content[i + 1] === '"') {
+          field += '"';
+          i += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        field += char;
+      }
+      continue;
+    }
+
+    if (char === '"') {
+      inQuotes = true;
+    } else if (char === ',') {
+      row.push(field);
+      field = '';
+    } else if (char === '\n') {
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = '';
+    } else if (char === '\r') {
+      if (content[i + 1] === '\n') {
+        i += 1;
+      }
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = '';
+    } else {
+      field += char;
+    }
+  }
+
+  if (inQuotes) {
+    throw new Error('Invalid CSV format: unmatched quote');
+  }
+
+  if (field.length > 0 || row.length > 0) {
+    row.push(field);
+    rows.push(row);
+  }
+
+  return rows;
+}
+
+function coerceCsvValue(value) {
+  if (value == null) return null;
+  const trimmed = String(value).trim();
+  return trimmed === '' ? null : trimmed;
+}
+
+function handleUpload(query, tableName) {
+  if (!query.source || typeof query.source !== 'string') {
+    throw new Error('UPLOAD requires source CSV path');
+  }
+
+  if (!query.source.toLowerCase().endsWith('.csv')) {
+    throw new Error('UPLOAD source must be a .csv file');
+  }
+
+  const sourcePath = path.isAbsolute(query.source)
+    ? query.source
+    : path.join(__dirname, '..', 'logs', 'tmp', query.source);
+  const resolvedSourcePath = path.resolve(sourcePath);
+
+  if (!fs.existsSync(resolvedSourcePath)) {
+    throw new Error(`CSV source not found: ${resolvedSourcePath}`);
+  }
+
+  const csvContent = fs.readFileSync(resolvedSourcePath, 'utf8');
+  const rows = parseCsv(csvContent);
+  if (rows.length <= 1) {
+    return { success: true, operation: 'upload', rowsInserted: 0 };
+  }
+
+  const columns = db.prepare(`PRAGMA table_info(${tableName})`)
+    .all()
+    .filter(col => col.pk === 0)
+    .map(col => sanitizeName(col.name));
+  if (columns.length === 0) {
+    throw new Error(`Table ${tableName} has no columns`);
+  }
+
+  const placeholders = columns.map(() => '?').join(', ');
+  const sql = `INSERT INTO ${tableName} (${columns.join(', ')}) VALUES (${placeholders})`;
+  const stmt = db.prepare(sql);
+
+  let inserted = 0;
+  const dataRows = rows.slice(1).filter(row => row.some(cell => String(cell || '').trim() !== ''));
+
+  for (const row of dataRows) {
+    if (row.length !== columns.length) {
+      throw new Error(`CSV column count (${row.length}) does not match table schema (${columns.length}). Expected columns: ${columns.join(', ')}`);
+    }
+    const values = row.map(coerceCsvValue);
+    const result = stmt.run(...values);
+    inserted += result.changes;
+  }
+
+  return {
+    success: true,
+    operation: 'upload',
+    rowsInserted: inserted
   };
 }
 

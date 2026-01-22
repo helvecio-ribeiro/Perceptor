@@ -42,6 +42,17 @@ All operations use the same endpoint with different JSON structures:
 - Prevents accidental full table deletion
 - Returns changes count
 
+#### UPLOAD
+- Upload CSV rows into a table (headers ignored)
+- CSV must match table schema order (excluding identity/PK columns)
+- Returns rowsInserted count
+
+#### UPLOAD
+- Upload CSV rows (ignores header)
+- CSV must match table schema order
+- Inserts one row per CSV row
+- Returns rowsInserted count
+
 ### 3. Security Features
 
 1. **Name Sanitization**: All table/column names sanitized to prevent SQL injection
@@ -57,6 +68,7 @@ All operations use the same endpoint with different JSON structures:
 - `handleInsert(query, tableName)`: Processes INSERT with type conversion
 - `handleUpdate(query, tableName)`: Processes UPDATE operations
 - `handleDelete(query, tableName)`: Processes DELETE with safety checks
+- `handleUpload(query, tableName)`: Processes CSV upload into a table
 
 ### 5. Documentation
 

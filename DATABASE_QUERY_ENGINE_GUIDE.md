@@ -25,6 +25,13 @@ The **Database Query Engine** is a dedicated task engine that allows you to exec
 
 In the **Parameters** field, paste your JSON query. Here are some examples:
 
+**Supported operations:**
+- `select`
+- `insert`
+- `update`
+- `delete`
+- `upload` (CSV import)
+
 #### Example 1: Simple SELECT
 ```json
 {
@@ -101,6 +108,21 @@ Data (CSV format) written to: logs/tmp/alejandros.csv
   }
 }
 ```
+
+#### Example 6: UPLOAD (CSV)
+```json
+{
+  "operation": "upload",
+  "table": "products",
+  "source": "products.csv"
+}
+```
+
+- The first row (headers) is ignored.
+- The CSV must match the table schema order (excluding identity/PK columns).
+- `source` can be an absolute path or a filename under `logs/tmp/`.
+- The source file must end in `.csv`.
+- Any SQLite insert error fails the task.
 
 ### Step 4: Save and Run
 

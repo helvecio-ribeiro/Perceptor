@@ -139,7 +139,8 @@ The system supports pluggable execution engines:
 │   ├── runs.js           # Job execution history
 │   ├── analytics.js      # Dashboard statistics
 │   ├── layouts.js        # Layout metadata (admin)
-│   └── dynamic-tables.js # Excel upload & dynamic table CRUD (admin)
+│   ├── dynamic-tables.js # Excel upload & dynamic table CRUD (admin)
+│   └── files.js          # File-based CRUD for prompts/ui_flows
 ├── public/
 │   ├── index.html        # SPA shell with all modals/pages
 │   ├── app.js            # Frontend logic & routing
@@ -147,6 +148,7 @@ The system supports pluggable execution engines:
 │   └── grid-configs.json # Datagrid column configurations
 ├── python/               # Python task scripts and venv
 ├── prompts/              # JSON prompt templates for LLM tasks
+├── ui_flows/             # Puppeteer flow JSON files
 └── static/               # Static assets (if any)
 ```
 
@@ -410,6 +412,7 @@ These engines execute files directly without special handling:
 - Use `scripts/python-venv-wrapper.sh` as the engine spawn.
 - Keep dependencies in `python/requirements.txt`.
 - Create venv at `python/.venv`.
+- If the first parameter is a bare filename, the wrapper resolves it under `python/`.
 - For `textract.py`, set encrypted settings `AWS_KEY` and `AWS_SECRET` (requires `ENCRYPTION_KEY` for decryption).
 - `nova_lite.py` runs Bedrock Nova Lite using an input text file and prompts JSON to produce CSV output.
 
@@ -466,7 +469,13 @@ These engines require wrapper scripts to handle shell syntax, quoting, or specia
 4. **Create a task using Puppeteer:**
    - Engine: `Puppeteer`
   - Parameters: `ui_flows/your-flow.json`
-   - Each task can run a different JSON file using the same engine
+- Each task can run a different JSON file using the same engine
+- Task parameters should be just the JSON file path (the wrapper already runs the runner script)
+
+**Database Query engine note:**
+- The scheduler skips tasks when `engine.spawn` is empty, so keep a non-empty spawn value for the Database Query engine even though it uses a special handler.
+- `upload` operation imports a CSV from `logs/tmp/` (headers ignored, schema order assumed).
+- Upload ignores identity/PK columns when matching CSV schema.
 
 5. **Record a flow:**
    - Open Chrome DevTools (F12) → **Recorder** tab
@@ -572,7 +581,8 @@ Note: the Excel import pipeline expects a `layouts` table; this table is not cre
 │   ├── runs.js           # Job execution history
 │   ├── analytics.js      # Dashboard statistics
 │   ├── layouts.js        # Layout metadata CRUD (admin)
-│   └── dynamic-tables.js # Excel upload & table creation (admin)
+│   ├── dynamic-tables.js # Excel upload & table creation (admin)
+│   └── files.js          # File-based CRUD for prompts/ui_flows
 ├── public/
 │   ├── index.html        # SPA shell with all pages
 │   ├── app.js            # Frontend application logic
@@ -580,6 +590,7 @@ Note: the Excel import pipeline expects a `layouts` table; this table is not cre
 │   └── grid-configs.json # Column visibility configs
 ├── python/               # Python task scripts and venv
 ├── prompts/              # JSON prompt templates for LLM tasks
+├── ui_flows/             # Puppeteer flow JSON files
 └── static/               # Static assets
 ```
 
@@ -693,6 +704,12 @@ saveJobFromEditor()         // POST or PUT based on currentJob.id
 - Add/Edit/Delete are file-based operations backed by `/api/files`
 - Editor surfaces `system`, `instructions`, and `output_format` fields (no raw JSON editing)
 - Grid hides the `.json` extension; new names are normalized to lowercase with `_` and saved as `.json`
+
+#### UI Flows
+- UI Flows UI lists Puppeteer flow JSON files from `ui_flows/`
+- Add/Edit/Delete are file-based operations backed by `/api/files`
+- Editor allows raw JSON editing; grid hides the `.json` extension and normalizes new names
+- Puppeteer flows download files to `logs/tmp` (download directory is set by the runner)
 
 ### State Management
 
@@ -857,8 +874,14 @@ Standard CRUD operations with audit trail.
 **GET `/api/files?folder=prompts`**
 - Lists files for a supported folder (paged)
 
+**GET `/api/files?folder=ui_flows`**
+- Lists UI flow files (paged)
+
 **GET `/api/files/:name?folder=prompts`**
 - Returns file content
+
+**GET `/api/files/:name?folder=ui_flows`**
+- Returns UI flow file content
 
 **POST `/api/files`**
 - Body: `{ name, content, folder }`
@@ -870,6 +893,9 @@ Standard CRUD operations with audit trail.
 
 **DELETE `/api/files/:name?folder=prompts`**
 - Deletes a file
+
+**DELETE `/api/files/:name?folder=ui_flows`**
+- Deletes a UI flow file
 
 ## Security Features
 

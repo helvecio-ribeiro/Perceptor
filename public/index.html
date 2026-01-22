@@ -166,6 +166,13 @@
           </svg>
           <span>Prompts</span>
         </a></li>
+        <li><a href="#" onclick="showUIFlows()">
+          <svg class="menu-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="3" y="4" width="18" height="14" rx="2" stroke="white" stroke-width="2"/>
+            <path d="M9 20h6" stroke="white" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+          <span>UI Flows</span>
+        </a></li>
         <li id="settings-menu-item" style="display: none;"><a href="#" onclick="showSettings()">
           <svg class="menu-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
             <path d="M12 15a3 3 0 100-6 3 3 0 000 6z" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -368,6 +375,16 @@
           </div>
           <div id="prompts-list"></div>
           <div id="prompts-no-data" class="no-data-message" style="display: none;">No data found. Click '+' to add a new prompt.</div>
+        </div>
+      </div>
+      <div id="ui-flows-page" class="page" style="display: none;">
+        <div class="centered-content">
+          <div class="page-header">
+            <h3>UI Flows</h3>
+            <button onclick="addUIFlow()"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 5v14M5 12h14" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          </div>
+          <div id="ui-flows-list"></div>
+          <div id="ui-flows-no-data" class="no-data-message" style="display: none;">No data found. Click '+' to add a new UI flow.</div>
         </div>
       </div>
       <div id="settings-page" class="page" style="display: none;">
@@ -631,6 +648,39 @@
       <div class="modal-footer">
         <button onclick="confirmDeletePrompt()" id="delete-prompt-ok-btn">Ok</button>
         <button onclick="closeModal()" id="delete-prompt-cancel-btn" class="cancel-btn">Cancel</button>
+      </div>
+    </div>
+  </div>
+  <div id="edit-ui-flow-modal" class="modal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 id="ui-flow-modal-title">Edit UI Flow</h3>
+        <div id="ui-flow-error-message" class="error-message"></div>
+      </div>
+      <div class="modal-body">
+        <label>Name <input id="edit-ui-flow-name"></label>
+        <label>JSON <textarea id="edit-ui-flow-content" style="min-height: 260px;"></textarea></label>
+      </div>
+      <div class="modal-footer">
+        <button onclick="saveUIFlow()" id="ui-flow-ok-btn">Ok</button>
+        <button onclick="closeModal()" id="ui-flow-cancel-btn" class="cancel-btn">Cancel</button>
+      </div>
+    </div>
+  </div>
+  <div id="delete-ui-flow-modal" class="modal">
+    <div class="modal-content modal-delete">
+      <div class="modal-header">
+        <h3>Delete UI Flow</h3>
+      </div>
+      <div class="modal-body" style="text-align: center;">
+        <p style="margin: 15px 0; line-height: 1.6;">
+          <strong>Attention!</strong> You are about to delete the following UI flow:<br/><br/> <strong id="delete-ui-flow-name"></strong>.<br><br/>
+          Continue?
+        </p>
+      </div>
+      <div class="modal-footer">
+        <button onclick="confirmDeleteUIFlow()" id="delete-ui-flow-ok-btn">Ok</button>
+        <button onclick="closeModal()" id="delete-ui-flow-cancel-btn" class="cancel-btn">Cancel</button>
       </div>
     </div>
   </div>

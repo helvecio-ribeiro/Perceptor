@@ -11,6 +11,11 @@ server.cert
 .env
 logs/
 python/.venv/
+.vscode/
+ui_flows/*
+prompts/*
+!prompts/.gitkeep
+.vscode/
 
 # Puppeteer standalone test outputs
 replay-*.mp4

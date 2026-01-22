@@ -122,6 +122,9 @@ ls -lh logs/run_123_*
 # logs/run_123_error-step-4_replay_2.png  (Error screenshot for replay 2)
 ```
 
+**Downloads:**
+- The Puppeteer runner sets the browser download directory to `logs/tmp`
+
 **Clean up old runs:**
 ```bash
 # Delete all files for runs older than 7 days

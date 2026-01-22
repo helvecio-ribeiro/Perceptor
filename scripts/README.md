@@ -86,27 +86,26 @@ Use Chrome DevTools Recorder to record browser interactions:
 3. Add a task with:
    - **Engine:** `Puppeteer`
    - **Parameters:** Path to your JSON file
-   - Example: `ui_flows/my-flow.json`
-   - Note: The runner script is already in the engine's spawn command
+   - Example: `ui_flows/my-flow.json` or `my-flow.json` (default `ui_flows/`)
+   - Note: The wrapper already runs the Puppeteer runner internally
 
 ### 3. Run the Job
 
 - Click **Run** on the job
 - Monitor execution in the **Runs** page
-- Video output will be saved as `replay-<timestamp>.mp4` in the project root
-- Error screenshots saved as `error-step-<N>-<timestamp>.png` if steps fail
+- Video output will be saved as `logs/run_<runId>_replay*.mp4`
+- Error screenshots saved as `logs/run_<runId>_error-step-*.png` if steps fail
 
 ## Task Parameters Format
 
-The task parameters should contain two arguments:
+The task parameters should contain the JSON file path only:
 
 ```
-scripts/puppeteer-runner.js ui_flows/your-flow.json
+ui_flows/your-flow.json
 ```
 
 Where:
-- First argument: Path to the runner script
-- Second argument: Path to your Chrome Recorder JSON file
+- Path to your Chrome Recorder JSON file
 
 ## Features
 
@@ -132,6 +131,9 @@ If a replay file already exists for the run, additional replays are saved with a
 When run standalone (manual testing):
 - Videos saved as: `replay-<timestamp>.mp4` (project root)
 - Screenshots saved as: `error-step-<N>-<timestamp>.png` (project root)
+
+**Downloads:**
+- The runner sets the browser download directory to `logs/tmp`
 
 **Video Specifications:**
 - Format: MP4 (H.264/libx264)

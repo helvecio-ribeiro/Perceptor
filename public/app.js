@@ -68,6 +68,7 @@ let usersPage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 
 let enginesPage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 };
 let settingsPage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 };
 let promptsPage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 };
+let uiFlowsPage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 };
 
 // Load grid page size from settings
 async function loadGridPageSize() {
@@ -646,6 +647,12 @@ function showPrompts() {
   showPage('prompts-page');
   promptsPage.current = 1;
   loadPrompts();
+}
+
+function showUIFlows() {
+  showPage('ui-flows-page');
+  uiFlowsPage.current = 1;
+  loadUIFlows();
 }
 
 function showSettings() {
@@ -1518,10 +1525,10 @@ async function loadRunLogs(runId) {
     const isActive = activeStatuses.includes(response.status);
 
     if (isActive && !autoRefreshInterval) {
-      console.log('[Run Logs] Starting auto-refresh (5s interval)');
+      console.log('[Run Logs] Starting auto-refresh (2s interval)');
       autoRefreshInterval = setInterval(() => {
         loadRunLogs(runId);
-      }, 5000); // Refresh every 5 seconds
+      }, 2000); // Refresh every 2 seconds
     } else if (!isActive && autoRefreshInterval) {
       // Clear interval if status is finished/error/aborted
       console.log(`[Run Logs] Stopping auto-refresh (status: ${response.status})`);
@@ -1941,7 +1948,7 @@ function stripJsonExtension(name) {
   return name.toLowerCase().endsWith('.json') ? name.slice(0, -5) : name;
 }
 
-function normalizePromptName(name) {
+function normalizeJsonFileName(name) {
   const trimmed = (name || '').trim();
   const withoutExt = trimmed.replace(/\.[^/.]+$/, '');
   const normalizedBase = withoutExt.toLowerCase().replace(/\s+/g, '_');
@@ -2051,7 +2058,8 @@ async function editPrompt(row) {
   document.getElementById('edit-prompt-modal').style.display = 'flex';
 
   try {
-    const response = await get(`/api/files/${encodeURIComponent(row.name)}?folder=${encodeURIComponent(promptsFolder)}`);
+    const promptFile = row.file_name || row.name;
+    const response = await get(`/api/files/${encodeURIComponent(promptFile)}?folder=${encodeURIComponent(promptsFolder)}`);
     const content = response.content || '';
     try {
       const parsed = JSON.parse(content);
@@ -2089,10 +2097,10 @@ async function savePrompt() {
   }
 
   const rawName = document.getElementById('edit-prompt-name').value.trim();
-  const normalized = normalizePromptName(rawName);
+  const normalized = normalizeJsonFileName(rawName);
   const name = currentPromptName ? currentPromptName : normalized.fileName;
   const content = buildPromptContent();
-  if (!rawName && !currentPromptName) {
+  if ((!rawName || !normalized.baseName) && !currentPromptName) {
     document.getElementById('prompt-error-message').textContent = 'Name is required';
     return;
   }
@@ -2129,6 +2137,128 @@ async function confirmDeletePrompt() {
       closeModal();
       loadPrompts();
       promptToDelete = null;
+    }
+  }
+}
+
+// UI Flows (file-based)
+const uiFlowsFolder = 'ui_flows';
+let uiFlowToDelete = null;
+let currentUIFlowName = null;
+
+async function loadUIFlows() {
+  try {
+    const response = await get(`/api/files?folder=${encodeURIComponent(uiFlowsFolder)}&page=${uiFlowsPage.current}&pageSize=${uiFlowsPage.pageSize}`);
+    const files = response.data || response;
+    uiFlowsPage.total = response.total || files.length;
+
+    const flows = files.map((file) => ({
+      ...file,
+      file_name: file.name,
+      name: stripJsonExtension(file.name),
+    }));
+
+    const container = document.getElementById('ui-flows-list');
+    const noDataMsg = document.getElementById('ui-flows-no-data');
+    const configs = await loadGridConfigs();
+    const visibleColumns = configs.ui_flows;
+
+    if (flows.length === 0) {
+      container.style.display = 'none';
+      noDataMsg.style.display = 'block';
+    } else {
+      container.style.display = 'block';
+      noDataMsg.style.display = 'none';
+      createDataGrid(container, flows, (row) => editUIFlow(row), (row) => deleteUIFlow(row), visibleColumns, uiFlowsPage, loadUIFlows);
+    }
+  } catch (error) {
+    console.error('Error loading UI flows:', error);
+    const container = document.getElementById('ui-flows-list');
+    if (container) {
+      container.style.display = 'block';
+      container.textContent = 'Error loading UI flows: ' + (error.error || error.message || 'Unknown error');
+    }
+  }
+}
+
+function addUIFlow() {
+  if (!requireAdmin('Creating UI flows')) return;
+
+  currentUIFlowName = null;
+  document.getElementById('ui-flow-modal-title').textContent = 'Add UI Flow';
+  const nameInput = document.getElementById('edit-ui-flow-name');
+  nameInput.value = '';
+  nameInput.readOnly = false;
+  document.getElementById('edit-ui-flow-content').value = '';
+  document.getElementById('ui-flow-error-message').textContent = '';
+  document.getElementById('ui-flow-ok-btn').disabled = false;
+  document.getElementById('edit-ui-flow-modal').style.display = 'flex';
+}
+
+async function editUIFlow(row) {
+  if (!requireAdmin('Editing UI flows')) return;
+
+  currentUIFlowName = row.file_name || row.name;
+  document.getElementById('ui-flow-modal-title').textContent = 'Edit UI Flow';
+  const nameInput = document.getElementById('edit-ui-flow-name');
+  nameInput.value = stripJsonExtension(currentUIFlowName);
+  nameInput.readOnly = true;
+  document.getElementById('edit-ui-flow-content').value = '';
+  document.getElementById('ui-flow-error-message').textContent = '';
+  document.getElementById('ui-flow-ok-btn').disabled = false;
+  document.getElementById('edit-ui-flow-modal').style.display = 'flex';
+
+  try {
+    const response = await get(`/api/files/${encodeURIComponent(currentUIFlowName)}?folder=${encodeURIComponent(uiFlowsFolder)}`);
+    document.getElementById('edit-ui-flow-content').value = response.content || '';
+  } catch (error) {
+    document.getElementById('ui-flow-error-message').textContent = error.error || error.message || 'Error loading UI flow';
+  }
+}
+
+async function saveUIFlow() {
+  const rawName = document.getElementById('edit-ui-flow-name').value.trim();
+  const normalized = normalizeJsonFileName(rawName);
+  const name = currentUIFlowName ? currentUIFlowName : normalized.fileName;
+  const content = document.getElementById('edit-ui-flow-content').value || '';
+
+  if ((!rawName || !normalized.baseName) && !currentUIFlowName) {
+    document.getElementById('ui-flow-error-message').textContent = 'Name is required';
+    return;
+  }
+
+  let result;
+  if (currentUIFlowName) {
+    result = await put(`/api/files/${encodeURIComponent(currentUIFlowName)}`, { name, content, folder: uiFlowsFolder });
+  } else {
+    result = await post('/api/files', { name, content, folder: uiFlowsFolder });
+  }
+
+  if (result.success || result.name) {
+    document.getElementById('ui-flow-error-message').textContent = '';
+    closeModal();
+    loadUIFlows();
+  } else {
+    document.getElementById('ui-flow-error-message').textContent = result.error || 'Error saving UI flow';
+  }
+}
+
+function deleteUIFlow(row) {
+  if (!requireAdmin('Deleting UI flows')) return;
+
+  uiFlowToDelete = row;
+  document.getElementById('delete-ui-flow-name').textContent = row.name;
+  document.getElementById('delete-ui-flow-modal').style.display = 'flex';
+}
+
+async function confirmDeleteUIFlow() {
+  if (uiFlowToDelete) {
+    const fileName = uiFlowToDelete.file_name || uiFlowToDelete.name;
+    const result = await del(`/api/files/${encodeURIComponent(fileName)}?folder=${encodeURIComponent(uiFlowsFolder)}`);
+    if (result.success) {
+      closeModal();
+      loadUIFlows();
+      uiFlowToDelete = null;
     }
   }
 }

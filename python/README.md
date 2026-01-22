@@ -6,6 +6,7 @@ This folder holds Python scripts used by Perceptor tasks to execute service work
 - Keep filenames simple (no spaces) to avoid argument parsing issues.
 - Use the venv at `python/.venv` and list dependencies in `python/requirements.txt`.
 - Recommended engine spawn: `scripts/python-venv-wrapper.sh`
+- If the first parameter is a bare filename, the wrapper resolves it under `python/`.
 
 ## Quick Start
 

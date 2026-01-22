@@ -4,5 +4,6 @@
   "runs": ["id", "status", "job_name", "last_task_name", "start_datetime", "end_datetime"],
   "engines": ["id", "name", "description"],
   "settings": ["id", "key", "value"],
-  "prompts": ["name", "size", "modified_date"]
+  "prompts": ["name", "size", "modified_date"],
+  "ui_flows": ["name", "size", "modified_date"]
 }

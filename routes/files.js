@@ -13,6 +13,7 @@ router.use(requireAuth);
 
 const allowedFolders = {
   prompts: path.join(__dirname, '..', 'prompts'),
+  ui_flows: path.join(__dirname, '..', 'ui_flows'),
 };
 
 function resolveFolder(folderName) {

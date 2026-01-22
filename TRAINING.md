@@ -97,6 +97,8 @@ This document provides comprehensive context for AI assistants (like Claude 4.5)
   - Parameters field contains the JSON query object
   - Makes HTTP POST to `/api/dynamic-tables/api/query`
   - Logs results directly to run log (row count, data, insert ID, changes count)
+  - Supports `upload` operation (CSV source under `logs/tmp/`, headers ignored)
+  - Upload ignores identity/PK columns when matching CSV schema
   - Supports macro substitution in parameters
   - Includes retry logic like other engines
 - **Important Patterns:**
@@ -200,18 +202,27 @@ module.exports = router;
   - Access is restricted to run owners/admins
 
 #### `routes/files.js`
-- File-based CRUD for allowed folders (currently `prompts/`)
+- File-based CRUD for allowed folders (`prompts/`, `ui_flows/`)
 - **Endpoints:**
   - `GET /api/files?folder=prompts` - List files (paged)
+  - `GET /api/files?folder=ui_flows` - List UI flows (paged)
   - `GET /api/files/:name?folder=prompts` - Read file content
+  - `GET /api/files/:name?folder=ui_flows` - Read UI flow content
   - `POST /api/files` - Create file
   - `PUT /api/files/:name` - Update (and optionally rename) file
   - `DELETE /api/files/:name?folder=prompts` - Delete file
+  - `DELETE /api/files/:name?folder=ui_flows` - Delete UI flow file
 
 #### Prompts UI
 - Prompts grid lists files from `prompts/`
 - Edit modal exposes `system`, `instructions`, and `output_format` fields (saved back as JSON)
 - Grid hides the `.json` extension; new names are normalized to lowercase with `_` and saved as `.json`
+
+#### UI Flows UI
+- UI Flows grid lists files from `ui_flows/`
+- Edit modal allows raw JSON editing for Puppeteer flows
+- Grid hides the `.json` extension; new names are normalized to lowercase with `_` and saved as `.json`
+- Puppeteer flows download files to `logs/tmp` (runner sets the download directory)
 
 #### `routes/engines.js`
 - Engine configuration (Python, Bash, Node, Puppeteer, etc.)
@@ -222,7 +233,7 @@ module.exports = router;
 - **Puppeteer Engine:**
   - Name: "Puppeteer"
   - Spawn: `scripts/puppeteer-wrapper.sh` (wrapper script that calls node + runner)
-  - Tasks pass parameters: `ui_flows/flow.json` (just the JSON file)
+  - Tasks pass parameters: `ui_flows/flow.json` (just the JSON file; wrapper runs the runner)
   - Wrapper script internally executes: `node scripts/puppeteer-runner.js <json-file>`
   - This design allows multiple tasks to use different JSON files with same engine
   - See `scripts/README.md` for setup and usage
@@ -424,6 +435,7 @@ This directory contains execution engine implementations that extend Perceptor's
 #### `scripts/python-venv-wrapper.sh`
 - Wrapper to run Python tasks using the repo venv at `python/.venv`
 - Use as the engine spawn for Python scripts
+- If the first argument is a bare filename, it is resolved under `python/`
 - Dependencies live in `python/requirements.txt`
 - `textract.py` reads AWS credentials from encrypted settings (`AWS_KEY`, `AWS_SECRET`)
 - `nova_lite.py` runs Bedrock Nova Lite with an input text file and prompts JSON, returning CSV output
@@ -513,6 +525,9 @@ modified_by INTEGER
 **Why Wrappers?**
 - `spawn(command, args)` doesn't support shell syntax (pipes, redirects, etc.)
 - Users shouldn't need to understand spawn() limitations
+
+**Database Query engine note:**
+- The scheduler currently skips tasks when `engine.spawn` is empty, so keep a non-empty spawn value for the Database Query engine even though it uses a special handler.
 - Wrappers provide a clean interface: one parameter = one command/file
 
 
