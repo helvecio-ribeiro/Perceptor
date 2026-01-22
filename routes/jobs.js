@@ -1,6 +1,9 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../db');
+const PDFDocument = require('pdfkit');
+const path = require('path');
+const fs = require('fs');
 
 function requireAuth(req, res, next) {
   if (req.session.userId) next();
@@ -136,6 +139,160 @@ router.get('/:id/result', (req, res) => {
   const job = db.prepare('SELECT * FROM jobs WHERE id = ?').get(req.params.id);
   if (!job) return res.status(404).json({ error: 'Job not found' });
   res.json({ result: job.result ? JSON.parse(job.result) : null });
+});
+
+function sanitizeFileName(name) {
+  return (name || 'job')
+    .toString()
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .substring(0, 60) || 'job';
+}
+
+function normalizeJobData(payload) {
+  const job = payload || {};
+  const tasks = Array.isArray(job.tasks) ? job.tasks : [];
+  return {
+    id: job.id || null,
+    name: job.name || '',
+    description: job.description || '',
+    owner: job.owner || null,
+    owner_name: job.owner_name || job.ownerName || '',
+    status: job.status || '',
+    tasks
+  };
+}
+
+router.post('/pdf', (req, res) => {
+  const jobPayload = normalizeJobData(req.body);
+  let job = jobPayload;
+
+  if ((!job.tasks || job.tasks.length === 0) && job.id) {
+    const dbJob = db.prepare('SELECT id, name, description, owner, status FROM jobs WHERE id = ?').get(job.id);
+    if (!dbJob) return res.status(404).json({ error: 'Job not found' });
+    const ownerRow = db.prepare('SELECT username FROM users WHERE id = ?').get(dbJob.owner);
+    const tasks = db.prepare(`
+      SELECT t.id, t.name, t.description, t.engine_id, t.parameters, t.output_to, t.max_retries, t.task_order
+      FROM tasks t
+      WHERE t.job_id = ?
+      ORDER BY t.task_order ASC
+    `).all(dbJob.id);
+    job = {
+      ...dbJob,
+      owner_name: ownerRow ? ownerRow.username : '',
+      tasks
+    };
+  }
+
+  const engineRows = db.prepare('SELECT id, name FROM engines').all();
+  const engineMap = {};
+  engineRows.forEach(row => {
+    engineMap[row.id] = row.name;
+  });
+
+  const fileName = `${sanitizeFileName(job.name || 'job')}.pdf`;
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+
+  const doc = new PDFDocument({ margin: 48, size: 'A4' });
+  doc.pipe(res);
+
+  const ensureSpace = (minHeight) => {
+    if (doc.y + minHeight > doc.page.height - doc.page.margins.bottom) {
+      doc.addPage();
+    }
+  };
+
+  const pageWidth = doc.page.width - doc.page.margins.left - doc.page.margins.right;
+  const sectionFontSize = 13;
+  const bodyFontSize = 10;
+  const indentSize = 12;
+
+  const writeFieldBlock = (label, value) => {
+    const safeValue = value === null || value === undefined ? '' : String(value);
+    doc.font('Helvetica-Bold').fontSize(bodyFontSize).text(label);
+    doc.font('Helvetica').fontSize(bodyFontSize).text(safeValue, { indent: indentSize, width: pageWidth - indentSize });
+    doc.moveDown(0.4);
+  };
+
+  const drawSeparator = () => {
+    const y = doc.y + 4;
+    doc.save();
+    doc.strokeColor('#333333').lineWidth(1);
+    doc.moveTo(doc.page.margins.left, y).lineTo(doc.page.width - doc.page.margins.right, y).stroke();
+    doc.restore();
+    doc.moveDown(0.8);
+  };
+
+  const formatParams = (value) => {
+    if (value === null || value === undefined) return '';
+    if (typeof value === 'object') {
+      try {
+        return JSON.stringify(value, null, 2);
+      } catch (_) {
+        return String(value);
+      }
+    }
+    return String(value);
+  };
+
+  const logoPath = path.join(__dirname, '..', 'static', 'logo.png');
+  const headerTop = doc.page.margins.top;
+  if (fs.existsSync(logoPath)) {
+    doc.image(logoPath, doc.page.margins.left, headerTop, { width: 60 });
+  }
+
+  doc.y = headerTop;
+  doc.fontSize(18).font('Helvetica-Bold').text('Perceptor Job Summary', {
+    align: 'right',
+    width: pageWidth
+  });
+  doc.fontSize(9).font('Helvetica').text(`Generated: ${new Date().toISOString()}`, {
+    align: 'right',
+    width: pageWidth
+  });
+
+  doc.y = headerTop + 70;
+  doc.fontSize(sectionFontSize).font('Helvetica-Bold').text('Job Details');
+  doc.moveDown(0.5);
+  writeFieldBlock('Job Name', job.name);
+  writeFieldBlock('Description', job.description);
+  writeFieldBlock('Owner', job.owner_name || job.owner || '');
+  writeFieldBlock('Status', job.status);
+
+  drawSeparator();
+  doc.fontSize(sectionFontSize).font('Helvetica-Bold').text('Tasks');
+  doc.moveDown(0.6);
+
+  const tasks = Array.isArray(job.tasks) ? job.tasks : [];
+  if (tasks.length === 0) {
+    doc.font('Helvetica').fontSize(11).text('No tasks defined.');
+  } else {
+    tasks.forEach((task, index) => {
+      ensureSpace(140);
+      const taskName = task.name || '';
+      doc.font('Helvetica-Bold').fontSize(12).text(`Task ${index + 1}: ${taskName}`);
+      doc.moveDown(0.3);
+
+      const engineName = engineMap[task.engine_id] || task.engine_name || '';
+      writeFieldBlock('Description', task.description || '');
+      writeFieldBlock('Engine', engineName || task.engine_id || '');
+      writeFieldBlock('Output To', task.output_to || '');
+      writeFieldBlock('Max Retries', task.max_retries ?? '');
+
+      const params = formatParams(task.parameters);
+      if (params) {
+        doc.font('Helvetica-Bold').fontSize(bodyFontSize).text('Parameters');
+        doc.font('Courier').fontSize(9).text(params, { indent: indentSize, width: pageWidth - indentSize });
+        doc.font('Helvetica');
+      }
+
+      drawSeparator();
+    });
+  }
+
+  doc.end();
 });
 
 router.put('/:id', (req, res) => {

@@ -1106,6 +1106,66 @@ function renderEditorTasks() {
   });
 }
 
+function buildJobSummaryData() {
+  const ownerSelect = document.getElementById('jobOwner');
+  const ownerLabel = ownerSelect && ownerSelect.selectedOptions && ownerSelect.selectedOptions[0]
+    ? ownerSelect.selectedOptions[0].textContent
+    : '';
+  const ownerId = ownerSelect && ownerSelect.value ? parseInt(ownerSelect.value, 10) : currentJob.owner || null;
+
+  return {
+    id: currentJob.id || null,
+    name: document.getElementById('jobName').value.trim(),
+    description: document.getElementById('jobDescription').value.trim(),
+    owner: ownerId,
+    owner_name: ownerLabel || currentJob.ownerUsername || '',
+    status: document.getElementById('jobStatus').value || currentJob.status || '',
+    tasks: Array.isArray(currentJob.tasks) ? currentJob.tasks : []
+  };
+}
+
+async function exportJobPdf() {
+  const job = buildJobSummaryData();
+  const statusEl = document.getElementById('editorTaskStatus');
+
+  try {
+    const res = await fetch('/api/jobs/pdf', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(job)
+    });
+
+    if (res.status === 401) {
+      showAuth();
+      return;
+    }
+
+    if (!res.ok) {
+      const errorText = await res.text();
+      if (statusEl) statusEl.textContent = errorText || 'Failed to generate PDF.';
+      return;
+    }
+
+    const blob = await res.blob();
+    const disposition = res.headers.get('content-disposition') || '';
+    const match = disposition.match(/filename=\"?([^\";]+)\"?/i);
+    const fileName = match ? match[1] : `${(job.name || 'job').replace(/[^a-zA-Z0-9_-]+/g, '_')}.pdf`;
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+
+    if (statusEl) statusEl.textContent = '';
+  } catch (error) {
+    if (statusEl) statusEl.textContent = 'Failed to generate PDF.';
+  }
+}
+
 function createEditorInput(labelText, value, onChange, isTextarea) {
   const wrapper = document.createElement("div");
 

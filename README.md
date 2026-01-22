@@ -50,6 +50,9 @@ All dependencies are installed via `npm install`:
 The system supports pluggable execution engines:
 
 - **Puppeteer Engine**: Chrome DevTools Recorder playback with video capture
+
+### PDF Export Dependency
+- **pdfkit** is required for Job Editor PDF export (`POST /api/jobs/pdf`)
   - See [scripts/README.md](scripts/README.md) for setup instructions
   - Requires: Node.js, Puppeteer, FFmpeg
   - Records browser automation flows with MP4 output
@@ -680,6 +683,7 @@ saveJobFromEditor()         // POST or PUT based on currentJob.id
 - Owner dropdown populated from users API
 - Status dropdown (enabled/disabled)
 - Validation on save (name required)
+- Export PDF button downloads a job summary PDF with all tasks
 
 #### Modal System
 - Color-coded headers: green (add), blue (edit), red (delete)
@@ -795,6 +799,10 @@ RESTful API with session-based authentication. All endpoints require authenticat
 - Sets user_id to current user
 - Auto-assigns task_order to tasks
 - Returns: `{ id }`
+
+**POST `/api/jobs/pdf`**
+- Body: Job payload from the editor (job + tasks)
+- Returns a downloadable PDF summary
 
 **PUT `/api/jobs/:id`**
 - Body: Same as POST

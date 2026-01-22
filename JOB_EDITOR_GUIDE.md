@@ -25,6 +25,10 @@ When you click the "+ Add Job" button, you'll see a modal with:
      - **Max Retries**: Number of retry attempts (default: 0)
    - Click "Remove" on any task to delete it
 
+3. **Export PDF**:
+   - Click **Export PDF** to download a job summary PDF
+   - The PDF includes job metadata and full task details
+
 ### Data Structure
 When you save a job, it creates this structure:
 ```json

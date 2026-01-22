@@ -181,8 +181,12 @@ module.exports = router;
 - `GET /`: Returns jobs with task count via LEFT JOIN
 - `GET /:id`: Returns job with all tasks (ordered by `task_order`)
 - `POST /`: Creates job (sets `owner` to current user)
+- `POST /pdf`: Generates a job summary PDF from the editor payload
 - `PUT /:id`: Updates job
 - `DELETE /:id`: Deletes job (cascades to tasks)
+
+#### PDF Export Dependency
+- Job Editor PDF export (`POST /api/jobs/pdf`) requires `pdfkit`
 
 #### `routes/tasks.js`
 - Removed; task CRUD is handled via `routes/jobs.js` (jobs contain nested tasks)
@@ -356,6 +360,7 @@ closeModal()  // Closes current modal
 - `loadUsers()`: Admin user management grid
 - `loadJobs()`: Job list with edit/delete actions
 - `loadEngines()`: Engine configuration grid
+- `exportJobPdf()`: Downloads a job summary PDF from the Job Editor
 - `loadRuns()`: Run history with status pills and log viewer
 - `loadTasks()`: Task list (filtered by job if needed)
 
