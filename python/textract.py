@@ -32,7 +32,7 @@ def parse_args() -> argparse.Namespace:
     # Behavior
     p.add_argument("--region", default=None, help="AWS region (default: settings or env)")
     p.add_argument("--poll-seconds", type=float, default=2.0, help="Polling interval in seconds (default: 2.0)")
-    p.add_argument("--timeout-seconds", type=int, default=3 * 60, help="Overall timeout (default: 180s)")
+    p.add_argument("--timeout-seconds", type=int, default=5 * 60, help="Overall timeout (default: 300s)")
     p.add_argument("--keep-s3", action="store_true", help="Do NOT delete uploaded PDF from S3 after completion")
     return p.parse_args()
 
