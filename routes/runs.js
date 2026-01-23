@@ -56,9 +56,9 @@ router.get('/outcomes', (req, res) => {
     SELECT runs.id, runs.status, jobs.name as job_name
     FROM runs
     JOIN jobs ON runs.job_id = jobs.id
-    WHERE status IN ('finished', 'error', 'aborted')
-    ${hasJobFilter ? 'AND job_id = ?' : ''}
-    ORDER BY id ASC
+    WHERE runs.status IN ('finished', 'error', 'aborted')
+    ${hasJobFilter ? 'AND runs.job_id = ?' : ''}
+    ORDER BY runs.id ASC
   `).all(hasJobFilter ? [jobId] : []);
 
   const data = rows.map(row => ({

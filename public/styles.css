@@ -52,6 +52,12 @@ header h1 {
   font-size: 24px;
 }
 
+.auth-tile input,
+.auth-tile textarea,
+.auth-tile select {
+  margin: 10px 0;
+}
+
 .password-wrapper {
   position: relative;
   width: 100%;
@@ -97,12 +103,12 @@ header h1 {
 
 input, textarea, select {
   display: block;
-  margin: 10px 0;
-  padding: 4px;
+  margin: 0;
+  padding: 8px 12px;
   width: 100%;
   box-sizing: border-box;
-  border: 1px solid #adcbf1;
-  border-radius: 5px;
+  border: 1px solid #ccc;
+  border-radius: 10px;
   font-size: 13px;
 }
 
@@ -426,10 +432,10 @@ a:hover {
 }
 
 .chart-header select {
-  padding: 5px 10px;
+  padding: 8px 12px;
   border: 1px solid #ccc;
-  border-radius: 8px;
-  font-size: 14px;
+  border-radius: 10px;
+  font-size: 13px;
   cursor: pointer;
   width: auto;
   margin: 0;
@@ -564,7 +570,9 @@ li {
 }
 
 .modal-content label {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   margin: 10px 0;
   font-size: 13px;
 }
@@ -587,10 +595,10 @@ li {
 .modal-content textarea,
 .modal-content select {
   width: 100%;
-  padding: 4px;
-  margin-top: 4px;
-  border-radius: 5px;
-  border: 1px solid #adcbf1;
+  padding: 8px 12px;
+  margin: 0;
+  border-radius: 10px;
+  border: 1px solid #ccc;
   box-sizing: border-box;
   font-size: 13px;
 }
@@ -674,13 +682,18 @@ li {
 .task-row label {
   font-size: 13px;
   font-weight: normal;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .task-row input,
 .task-row textarea {
   font-size: 13px;
-  padding: 6px 8px;
-  border-radius: 4px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid #ccc;
+  margin: 0;
 }
 
 /* Job Editor Styles */
@@ -753,8 +766,9 @@ li {
 
 .job-fields label {
   font-size: 13px;
-  display: block;
-  margin-bottom: 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   margin-left: 0;
   padding-left: 4px;
 }
@@ -762,11 +776,12 @@ li {
 .job-fields input,
 .job-fields textarea {
   font-size: 13px;
-  padding: 4px;
+  padding: 8px 12px;
   width: 100%;
   box-sizing: border-box;
-  border-radius: 5px;
-  border: 1px solid #adcbf1;
+  border-radius: 10px;
+  border: 1px solid #ccc;
+  margin: 0;
 }
 
 .job-fields textarea {
@@ -842,9 +857,10 @@ li {
 
 .editor-task-header input {
   font-weight: bold;
-  font-size: 11px;
-  border: none;
-  padding: 0;
+  font-size: 13px;
+  border: 1px solid #ccc;
+  border-radius: 10px;
+  padding: 8px 12px;
   margin: 0;
   width: 100%;
   outline: none;
@@ -858,18 +874,20 @@ li {
 .editor-task-body label {
   font-size: 10px;
   color: #666666;
-  display: block;
-  margin-bottom: 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .editor-task-body input,
 .editor-task-body select,
 .editor-task-body textarea {
-  font-size: 10px;
+  font-size: 13px;
   color: #444444;
-  margin-bottom: 4px;
-  border-radius: 5px;
-  border: 1px solid #adcbf1;
+  margin: 0 0 4px 0;
+  border-radius: 10px;
+  border: 1px solid #ccc;
+  padding: 8px 12px;
   width: 100%;
   box-sizing: border-box;
 }

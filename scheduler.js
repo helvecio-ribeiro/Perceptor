@@ -202,8 +202,7 @@ async function notifyRunCompletion(runId, status) {
 function scheduleRepeatRun(run) {
   try {
     const now = Math.floor(Date.now() / 1000);
-    const scheduledTime = run.scheduled_time || now;
-    const baseTime = scheduledTime > now ? scheduledTime : now;
+    const baseTime = run.scheduled_time || run.start_datetime || now;
     
     // Calculate next run time based on repeat settings
     let deltaSeconds = 0;

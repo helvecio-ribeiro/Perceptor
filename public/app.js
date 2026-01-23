@@ -185,6 +185,12 @@ function showLogin() {
   document.getElementById('signup-error-message').textContent = '';
 }
 
+function showAuth() {
+  document.getElementById('auth').style.display = 'flex';
+  document.getElementById('app').style.display = 'none';
+  showLogin();
+}
+
 function togglePasswordVisibility(inputId, button) {
   const input = document.getElementById(inputId);
   if (input.type === 'password') {
@@ -918,6 +924,8 @@ async function login() {
   } else {
     errorEl.textContent = result.error;
   }
+}
+
 // WebSocket connection for connected users tracking
 function connectWebSocket() {
   // Close any existing connection before opening a new one
@@ -940,7 +948,6 @@ function connectWebSocket() {
   ws.onerror = function(e) {
     console.error('WebSocket error', e);
   };
-}
 }
 
 async function logout() {
@@ -1206,18 +1213,29 @@ function renderEditorTasks() {
     const actions = document.createElement("div");
     actions.className = "editor-task-actions";
 
+    const styleEditorActionButton = (button, isDisabled) => {
+      button.style.background = '#fff';
+      button.style.border = 'none';
+      button.style.padding = '2px';
+      button.style.cursor = isDisabled ? 'default' : 'pointer';
+      button.style.color = isDisabled ? '#999' : '#333';
+    };
+
     const upBtn = document.createElement("button");
-    upBtn.textContent = "↑";
+    upBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M6 15l6-6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     upBtn.disabled = (index === 0);
+    styleEditorActionButton(upBtn, upBtn.disabled);
     upBtn.addEventListener("click", () => moveEditorTask(index, index - 1));
 
     const downBtn = document.createElement("button");
-    downBtn.textContent = "↓";
+    downBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     downBtn.disabled = (index === currentJob.tasks.length - 1);
+    styleEditorActionButton(downBtn, downBtn.disabled);
     downBtn.addEventListener("click", () => moveEditorTask(index, index + 1));
 
     const removeBtn = document.createElement("button");
-    removeBtn.textContent = "Remove";
+    removeBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M3 6h18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 11v6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 11v6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    styleEditorActionButton(removeBtn, false);
     removeBtn.addEventListener("click", () => removeEditorTask(index));
 
     actions.appendChild(upBtn);
@@ -3121,7 +3139,7 @@ function showPreviewModal() {
 
     html += '<tr>';
     html += `<td style="padding: 8px; border: 1px solid #ddd; font-weight: bold; display: flex; align-items: center; gap: 6px;">
-      <input type="text" id="colname-${idx}" value="${escapeHtml(header)}" style="width: 100%; padding: 4px; font-weight: bold;" />
+      <input type="text" id="colname-${idx}" value="${escapeHtml(header)}" style="width: 100%; padding: 8px 12px; font-weight: bold;" />
       <button onclick="showDeletePreviewColModal('${escapeHtml(header)}')" title="Delete column" style="background: none; border: none; cursor: pointer; padding: 0; margin-left: 4px;">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
           <path d="M3 6h18" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
@@ -3132,7 +3150,7 @@ function showPreviewModal() {
       </button>
     </td>`;
     html += `<td style="padding: 8px; border: 1px solid #ddd;">
-      <select id="type-${idx}" data-header="${escapeHtml(header)}" style="width: 100%; padding: 4px;">
+      <select id="type-${idx}" data-header="${escapeHtml(header)}" style="width: 100%; padding: 8px 12px;">
         <option value="TEXT" ${detectedType === 'TEXT' ? 'selected' : ''}>TEXT</option>
         <option value="INTEGER" ${detectedType === 'INTEGER' ? 'selected' : ''}>INTEGER${isDateColumn ? ' (Date/Time)' : ''}</option>
         <option value="REAL" ${detectedType === 'REAL' ? 'selected' : ''}>REAL</option>

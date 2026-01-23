@@ -63,7 +63,7 @@ Added three new columns to the `runs` table:
    - Scheduler marks the run as 'finished'
    - `notifyRunCompletion()` is called with status 'finished'
    - Function checks if `repeat_enabled === 1`
-   - If yes, calculates next run time: `max(scheduled_time, now) + (repeat_value * unit_in_seconds)`
+   - If yes, calculates next run time: `scheduled_time + (repeat_value * unit_in_seconds)` (fallback to `start_datetime`/`now` if missing)
 
 3. **Next run is scheduled**:
    - A new run is created in the database with:

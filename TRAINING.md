@@ -106,7 +106,7 @@ This document provides comprehensive context for AI assistants (like Claude 4.5)
 - Run status flow: `scheduled → started → running → finished/error/aborted`
 - Repeat units support minutes, hours, days, or weeks
 - Recurring runs reschedule after finish or error (aborted runs do not repeat)
-- Next schedule uses `max(scheduled_time, now)` to avoid scheduling in the past
+- Next schedule uses the current run’s `scheduled_time` (fallback to `start_datetime`/`now` if missing)
 - Repeat value is validated in the UI to be at least 1
   - Log files: `logs/run_{id}.log` (one per run)
   - Email notifications sent at completion (finished/error/aborted) after awaiting log flush

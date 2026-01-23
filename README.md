@@ -98,7 +98,7 @@ The system supports pluggable execution engines:
 
 ### Key Features
 
-- **Recurring Runs**: Schedule jobs to repeat automatically at minute/hour/day/week intervals (repeats on success or error; aborted runs do not repeat; schedule uses `max(scheduled_time, now)` to avoid drift). Repeat value is validated in the UI to be at least 1. See [REPEAT_RUNS_FEATURE.md](REPEAT_RUNS_FEATURE.md).
+- **Recurring Runs**: Schedule jobs to repeat automatically at minute/hour/day/week intervals (repeats on success or error; aborted runs do not repeat; next run is scheduled from the current run’s `scheduled_time`, falling back to `start_datetime`/`now` when missing). Repeat value is validated in the UI to be at least 1. See [REPEAT_RUNS_FEATURE.md](REPEAT_RUNS_FEATURE.md).
 - **Task Retry Logic**: Automatically retry failed tasks with configurable retry counts
   - Note: `max_retries=3` means 4 total attempts (1 initial + 3 retries)
 -  - **Excel Import & Data Management**: Upload Excel/CSV files to create dynamic tables with full CRUD operations (see [EXCEL_IMPORT_FEATURE.md](EXCEL_IMPORT_FEATURE.md))
