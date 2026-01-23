@@ -20,6 +20,8 @@ CREATE TABLE IF NOT EXISTS jobs (
   description TEXT,
   owner INTEGER,
   status TEXT DEFAULT 'enabled' CHECK(status IN ('enabled', 'disabled')),
+  additional_notification_recipients TEXT,
+  email_failures_only INTEGER DEFAULT 0,
   result TEXT,
   created_date INTEGER,
   modified_date INTEGER,
@@ -73,6 +75,7 @@ CREATE TABLE IF NOT EXISTS runs (
   scheduled_time INTEGER DEFAULT 0,
   status TEXT DEFAULT 'scheduled' CHECK(status IN ('scheduled', 'started', 'running', 'aborted', 'finished', 'error')),
   result TEXT,
+  additional_notification_recipients TEXT,
   created_date INTEGER,
   modified_date INTEGER,
   modified_by INTEGER,
@@ -151,6 +154,16 @@ try {
   db.exec(`ALTER TABLE jobs ADD COLUMN modified_by INTEGER;`);
 } catch (e) {}
 
+// Add additional_notification_recipients to jobs if missing
+try {
+  db.exec(`ALTER TABLE jobs ADD COLUMN additional_notification_recipients TEXT;`);
+} catch (e) {}
+
+// Add email_failures_only to jobs if missing
+try {
+  db.exec(`ALTER TABLE jobs ADD COLUMN email_failures_only INTEGER DEFAULT 0;`);
+} catch (e) {}
+
 // Add audit columns to engines
 try {
   db.exec(`ALTER TABLE engines ADD COLUMN created_date INTEGER;`);
@@ -180,6 +193,11 @@ try {
 // Add scheduled_time to runs if missing
 try {
   db.exec(`ALTER TABLE runs ADD COLUMN scheduled_time INTEGER DEFAULT 0;`);
+} catch (e) {}
+
+// Add additional_notification_recipients to runs if missing
+try {
+  db.exec(`ALTER TABLE runs ADD COLUMN additional_notification_recipients TEXT;`);
 } catch (e) {}
 
 // Add last_task_executed_id to runs if missing

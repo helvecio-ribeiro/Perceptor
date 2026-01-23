@@ -16,7 +16,8 @@ router.get('/', (req, res) => {
   // Support ?all=true for dropdowns that need all results
   if (req.query.all === 'true') {
     const jobs = db.prepare(`
-      SELECT id, name, description, owner, status, result, created_date, modified_date, modified_by
+      SELECT id, name, description, owner, status, result, created_date, modified_date, modified_by,
+             additional_notification_recipients, email_failures_only
       FROM jobs
     `).all();
     
@@ -60,7 +61,8 @@ router.get('/', (req, res) => {
   const totalCount = db.prepare('SELECT COUNT(*) as count FROM jobs').get().count;
   
   const jobs = db.prepare(`
-    SELECT id, name, description, owner, status, result, created_date, modified_date, modified_by
+    SELECT id, name, description, owner, status, result, created_date, modified_date, modified_by,
+           additional_notification_recipients, email_failures_only
     FROM jobs
     LIMIT ? OFFSET ?
   `).all(pageSize, offset);
@@ -98,11 +100,25 @@ router.get('/', (req, res) => {
 });
 
 router.post('/', (req, res) => {
-  const { name, description, owner, status, tasks } = req.body;
+  const { name, description, owner, status, tasks, additional_notification_recipients, email_failures_only } = req.body;
   const now = Math.floor(Date.now() / 1000);
   
-  const stmt = db.prepare('INSERT INTO jobs (user_id, name, description, owner, status, created_date, modified_date, modified_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
-  const result = stmt.run(req.session.userId, name, description, owner, status || 'enabled', now, now, req.session.userId);
+  const stmt = db.prepare(`
+    INSERT INTO jobs (user_id, name, description, owner, status, additional_notification_recipients, email_failures_only, created_date, modified_date, modified_by)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  const result = stmt.run(
+    req.session.userId,
+    name,
+    description,
+    owner,
+    status || 'enabled',
+    additional_notification_recipients || '',
+    email_failures_only ? 1 : 0,
+    now,
+    now,
+    req.session.userId
+  );
   const jobId = result.lastInsertRowid;
   
   // Insert tasks
@@ -160,6 +176,8 @@ function normalizeJobData(payload) {
     owner: job.owner || null,
     owner_name: job.owner_name || job.ownerName || '',
     status: job.status || '',
+    additional_notification_recipients: job.additional_notification_recipients || '',
+    email_failures_only: job.email_failures_only || 0,
     tasks
   };
 }
@@ -299,13 +317,26 @@ router.post('/pdf', (req, res) => {
 
 router.put('/:id', (req, res) => {
   const { id } = req.params;
-  const { name, description, owner, status, tasks } = req.body;
+  const { name, description, owner, status, tasks, additional_notification_recipients, email_failures_only } = req.body;
   const job = db.prepare('SELECT * FROM jobs WHERE id = ?').get(id);
   if (!job) return res.status(404).json({ error: 'Job not found' });
   
   const now = Math.floor(Date.now() / 1000);
-  db.prepare('UPDATE jobs SET name = ?, description = ?, owner = ?, status = ?, modified_date = ?, modified_by = ? WHERE id = ?')
-    .run(name, description, owner, status || job.status, now, req.session.userId, id);
+  db.prepare(`
+    UPDATE jobs
+    SET name = ?, description = ?, owner = ?, status = ?, additional_notification_recipients = ?, email_failures_only = ?, modified_date = ?, modified_by = ?
+    WHERE id = ?
+  `).run(
+    name,
+    description,
+    owner,
+    status || job.status,
+    additional_notification_recipients || '',
+    email_failures_only ? 1 : 0,
+    now,
+    req.session.userId,
+    id
+  );
   
   // Update tasks if provided
   if (tasks && Array.isArray(tasks)) {

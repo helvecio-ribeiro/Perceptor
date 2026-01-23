@@ -53,14 +53,21 @@ function getTransporter() {
  * @param {string} jobName - The job name
  * @param {string} status - The run status (finished, error, aborted)
  * @param {string} ownerEmail - The job owner's email
+ * @param {string} additionalRecipients - Semicolon-separated email list
  */
-async function sendRunCompletionEmail(runId, jobName, status, ownerEmail) {
+async function sendRunCompletionEmail(runId, jobName, status, ownerEmail, additionalRecipients = '') {
   if (!ownerEmail) {
     console.log(`[Email] No email address for run #${runId}, skipping notification`);
     return;
   }
   
-  console.log(`[Email] Attempting to send ${status} notification for run #${runId} to ${ownerEmail}`);
+  const ccList = additionalRecipients
+    .split(';')
+    .map(entry => entry.trim())
+    .filter(Boolean);
+  const ccDisplay = ccList.length > 0 ? ` (cc: ${ccList.join(', ')})` : '';
+
+  console.log(`[Email] Attempting to send ${status} notification for run #${runId} to ${ownerEmail}${ccDisplay}`);
   
   try {
     // Read the run log file
@@ -145,6 +152,7 @@ This is an automated message from GBM Perceptor.
     const mailOptions = {
       from: FROM_EMAIL,
       to: ownerEmail,
+      cc: ccList.length > 0 ? ccList : undefined,
       subject: subject,
       text: textBody,
       html: htmlBody

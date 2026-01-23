@@ -1,4 +1,4 @@
-# GBM Perceptor MVP
+# Perceptor MVP
 
 A full-stack web application for managing jobs with nested task workflows, user management, and system configuration. Built with Node.js, Express, and SQLite.
 
@@ -199,6 +199,8 @@ CREATE TABLE jobs (
   owner INTEGER,                   -- FK to users.id (assigned owner)
   status TEXT DEFAULT 'enabled' 
     CHECK(status IN ('enabled', 'disabled')),
+  additional_notification_recipients TEXT, -- Semicolon-separated emails for CC
+  email_failures_only INTEGER DEFAULT 0,   -- Send emails only on failure statuses
   result TEXT,                     -- JSON output from execution
   created_date INTEGER,
   modified_date INTEGER,
@@ -499,6 +501,8 @@ These engines require wrapper scripts to handle shell syntax, quoting, or specia
 ## Email Notification Configuration
 
 The system sends email notifications to job owners when runs complete (finished, error, or aborted).
+Jobs can define **Additional Notification Recipients** (semicolon-separated emails) to be CC'ed on run result emails.
+Jobs can also enable **Send emails only on failures** to suppress success notifications.
 
 ### Development Mode (Default)
 

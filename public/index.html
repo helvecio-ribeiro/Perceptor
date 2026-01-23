@@ -303,12 +303,22 @@
                   <option value="">-- Select Owner --</option>
                 </select>
               </div>
+              <div class="full-width">
+                <label for="jobAdditionalRecipients">Additional Notification Recipients</label>
+                <input type="text" id="jobAdditionalRecipients" placeholder="user1@example.com; user2@example.com">
+              </div>
               <div>
                 <label for="jobStatus">Status</label>
                 <select id="jobStatus">
                   <option value="enabled">Enabled</option>
                   <option value="disabled">Disabled</option>
                 </select>
+              </div>
+              <div class="full-width">
+                <label class="inline-checkbox">
+                  <input type="checkbox" id="jobEmailFailuresOnly">
+                  Send emails only on failures
+                </label>
               </div>
             </div>
             <div class="editor-actions">

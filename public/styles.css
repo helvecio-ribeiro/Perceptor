@@ -766,15 +766,14 @@ li {
 
 .job-fields label {
   font-size: 13px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-left: 0;
+  display: block;
+  margin: 0 0 6px;
   padding-left: 4px;
 }
 
 .job-fields input,
-.job-fields textarea {
+.job-fields textarea,
+.job-fields select {
   font-size: 13px;
   padding: 8px 12px;
   width: 100%;
@@ -874,9 +873,8 @@ li {
 .editor-task-body label {
   font-size: 10px;
   color: #666666;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  display: block;
+  margin: 0 0 6px;
 }
 
 .editor-task-body input,
@@ -890,6 +888,20 @@ li {
   padding: 8px 12px;
   width: 100%;
   box-sizing: border-box;
+}
+
+.job-fields label.inline-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding-left: 0;
+}
+
+.job-fields label.inline-checkbox input[type="checkbox"] {
+  width: auto;
+  display: inline-block;
+  margin: 0;
 }
 
 .editor-task-body textarea {

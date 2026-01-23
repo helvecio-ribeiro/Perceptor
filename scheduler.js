@@ -175,8 +175,9 @@ function getQueueStatus() {
 async function notifyRunCompletion(runId, status) {
   try {
     const run = db.prepare(`
-      SELECT r.id, r.job_id, r.scheduled_time, r.repeat_enabled, r.repeat_value, r.repeat_unit, 
-             j.name as job_name, j.owner, u.email as owner_email
+      SELECT r.id, r.job_id, r.scheduled_time, r.repeat_enabled, r.repeat_value, r.repeat_unit,
+             r.additional_notification_recipients,
+             j.name as job_name, j.owner, j.email_failures_only, u.email as owner_email
       FROM runs r
       LEFT JOIN jobs j ON r.job_id = j.id
       LEFT JOIN users u ON j.owner = u.id
@@ -184,7 +185,13 @@ async function notifyRunCompletion(runId, status) {
     `).get(runId);
     
     if (run && run.owner_email) {
-      await sendRunCompletionEmail(runId, run.job_name, status, run.owner_email);
+      if (status === 'finished' && run.email_failures_only === 1) {
+        const logMessage = `[Email] Skipping success notification for run #${runId} (failure-only enabled)`;
+        console.log(logMessage);
+        writeToRunLog(runId, `\n${logMessage}`);
+      } else {
+        await sendRunCompletionEmail(runId, run.job_name, status, run.owner_email, run.additional_notification_recipients);
+      }
     } else {
       console.log(`[Email] No owner email found for run #${runId}`);
     }
@@ -229,8 +236,8 @@ function scheduleRepeatRun(run) {
     
     // Create the new scheduled run
     const stmt = db.prepare(`
-      INSERT INTO runs (job_id, scheduled_time, status, repeat_enabled, repeat_value, repeat_unit, created_date, modified_date, modified_by)
-      VALUES (?, ?, 'scheduled', ?, ?, ?, ?, ?, ?)
+      INSERT INTO runs (job_id, scheduled_time, status, repeat_enabled, repeat_value, repeat_unit, additional_notification_recipients, created_date, modified_date, modified_by)
+      VALUES (?, ?, 'scheduled', ?, ?, ?, ?, ?, ?, ?)
     `);
     
     // Get the owner of the job to use as modified_by
@@ -243,6 +250,7 @@ function scheduleRepeatRun(run) {
       run.repeat_enabled,
       run.repeat_value,
       run.repeat_unit,
+      run.additional_notification_recipients || '',
       now,
       now,
       owner

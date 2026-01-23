@@ -115,15 +115,17 @@ function requireAdmin(action) {
   return true;
 }
 
-async function post(url, data) {
+async function post(url, data, options = {}) {
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data)
   });
   if (res.status === 401) {
-    showAuth();
-    throw new Error('Unauthorized - please log in');
+    if (!options.allowUnauthorized) {
+      showAuth();
+      throw new Error('Unauthorized - please log in');
+    }
   }
   return res.json();
 }
@@ -861,8 +863,8 @@ function refreshLogs() {
 }
 
 async function signup() {
-  const username = document.getElementById('signup-username').value;
-  const email = document.getElementById('signup-email').value;
+  const username = document.getElementById('signup-username').value.trim();
+  const email = document.getElementById('signup-email').value.trim();
   const password = document.getElementById('signup-password').value;
   const errorEl = document.getElementById('signup-error-message');
 
@@ -881,7 +883,7 @@ async function signup() {
     return;
   }
 
-  const result = await post('/api/auth/signup', { username, email, password });
+  const result = await post('/api/auth/signup', { username, email, password }, { allowUnauthorized: true });
   if (result.success) {
     errorEl.textContent = '';
     showLogin();
@@ -891,10 +893,10 @@ async function signup() {
 }
 
 async function login() {
-  const username = document.getElementById('login-username').value;
+  const username = document.getElementById('login-username').value.trim();
   const password = document.getElementById('login-password').value;
   const errorEl = document.getElementById('login-error-message');
-  const result = await post('/api/auth/login', { username, password });
+  const result = await post('/api/auth/login', { username, password }, { allowUnauthorized: true });
   if (result.success) {
     errorEl.textContent = '';
     document.getElementById('auth').style.display = 'none';
@@ -998,6 +1000,8 @@ function editJob(row) {
     name: row.name || '',
     description: row.description || '',
     owner: row.owner || null,
+    additional_notification_recipients: row.additional_notification_recipients || '',
+    email_failures_only: row.email_failures_only || 0,
     tasks: row.tasks || []
   };
   renderJobEditor();
@@ -1035,6 +1039,8 @@ let currentJob = {
   description: "",
   owner: "",
   name: "",
+  additional_notification_recipients: "",
+  email_failures_only: 0,
   tasks: []
 };
 
@@ -1054,6 +1060,8 @@ function newJob() {
     description: "",
     owner: "",
     name: "",
+    additional_notification_recipients: "",
+    email_failures_only: 0,
     tasks: []
   };
   renderJobEditor();
@@ -1062,6 +1070,8 @@ function newJob() {
 async function renderJobEditor() {
   document.getElementById('jobDescription').value = currentJob.description || "";
   document.getElementById('jobName').value = currentJob.name || "";
+  document.getElementById('jobAdditionalRecipients').value = currentJob.additional_notification_recipients || "";
+  document.getElementById('jobEmailFailuresOnly').checked = currentJob.email_failures_only === 1;
 
   // Load users and populate owner dropdown
   const users = await get('/api/users?all=true');
@@ -1247,6 +1257,26 @@ function renderEditorTasks() {
   });
 }
 
+function normalizeEmailList(value) {
+  if (!value) return '';
+  const emails = value
+    .split(';')
+    .map(entry => entry.trim())
+    .filter(Boolean);
+  return emails.join('; ');
+}
+
+function validateEmailList(value) {
+  if (!value) return [];
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  const emails = value
+    .split(';')
+    .map(entry => entry.trim())
+    .filter(Boolean);
+  const invalid = emails.filter(email => !emailRegex.test(email));
+  return invalid;
+}
+
 function buildJobSummaryData() {
   const ownerSelect = document.getElementById('jobOwner');
   const ownerLabel = ownerSelect && ownerSelect.selectedOptions && ownerSelect.selectedOptions[0]
@@ -1261,6 +1291,10 @@ function buildJobSummaryData() {
     owner: ownerId,
     owner_name: ownerLabel || currentJob.ownerUsername || '',
     status: document.getElementById('jobStatus').value || currentJob.status || '',
+    additional_notification_recipients: normalizeEmailList(
+      document.getElementById('jobAdditionalRecipients').value.trim()
+    ),
+    email_failures_only: document.getElementById('jobEmailFailuresOnly').checked ? 1 : 0,
     tasks: Array.isArray(currentJob.tasks) ? currentJob.tasks : []
   };
 }
@@ -1359,6 +1393,10 @@ function updateJobFieldsFromInputs() {
   currentJob.owner = parseInt(document.getElementById('jobOwner').value) || null;
   currentJob.name = document.getElementById('jobName').value || "";
   currentJob.status = document.getElementById('jobStatus').value || 'enabled';
+  currentJob.additional_notification_recipients = normalizeEmailList(
+    document.getElementById('jobAdditionalRecipients').value.trim()
+  );
+  currentJob.email_failures_only = document.getElementById('jobEmailFailuresOnly').checked ? 1 : 0;
   // Ensure output_to is updated from editor inputs
   if (currentJob.tasks && Array.isArray(currentJob.tasks)) {
     currentJob.tasks.forEach((task, idx) => {
@@ -1383,6 +1421,13 @@ function validateJobEditor() {
 
   if (!currentJob.owner) {
     errors.push("Job owner is required");
+  }
+
+  if (currentJob.additional_notification_recipients) {
+    const invalid = validateEmailList(currentJob.additional_notification_recipients);
+    if (invalid.length > 0) {
+      errors.push(`Additional recipients invalid: ${invalid.join(', ')}`);
+    }
   }
 
   if (!currentJob.tasks || currentJob.tasks.length === 0) {
@@ -1419,6 +1464,8 @@ async function saveJobFromEditor() {
     description: currentJob.description,
     owner: currentJob.owner,
     status: currentJob.status || 'enabled',
+    additional_notification_recipients: currentJob.additional_notification_recipients || '',
+    email_failures_only: currentJob.email_failures_only || 0,
     tasks: currentJob.tasks
   };
 

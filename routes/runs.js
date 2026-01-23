@@ -73,10 +73,13 @@ router.get('/outcomes', (req, res) => {
 router.post('/', (req, res) => {
   const { job_id, start_datetime, end_datetime, last_task_id, scheduled_time, status, result, repeat_enabled, repeat_value, repeat_unit } = req.body;
   const now = Math.floor(Date.now() / 1000);
+
+  const job = db.prepare('SELECT additional_notification_recipients FROM jobs WHERE id = ?').get(job_id);
+  const additionalRecipients = job ? job.additional_notification_recipients || '' : '';
   
   const stmt = db.prepare(`
-    INSERT INTO runs (job_id, start_datetime, end_datetime, last_task_id, scheduled_time, status, result, repeat_enabled, repeat_value, repeat_unit, created_date, modified_date, modified_by)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO runs (job_id, start_datetime, end_datetime, last_task_id, scheduled_time, status, result, repeat_enabled, repeat_value, repeat_unit, additional_notification_recipients, created_date, modified_date, modified_by)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   
   const info = stmt.run(
@@ -90,6 +93,7 @@ router.post('/', (req, res) => {
     repeat_enabled || 0,
     repeat_value || 0,
     repeat_unit || 'hours',
+    additionalRecipients,
     now,
     now,
     req.session.userId
@@ -121,7 +125,8 @@ router.put('/:id', async (req, res) => {
   // If status is 'aborted', send email notification
   if (status === 'aborted') {
     const run = db.prepare(`
-      SELECT r.id, r.job_id, j.name as job_name, j.owner, u.email as owner_email
+      SELECT r.id, r.job_id, r.additional_notification_recipients,
+             j.name as job_name, j.owner, u.email as owner_email
       FROM runs r
       LEFT JOIN jobs j ON r.job_id = j.id
       LEFT JOIN users u ON j.owner = u.id
@@ -129,7 +134,7 @@ router.put('/:id', async (req, res) => {
     `).get(req.params.id);
     
     if (run && run.owner_email) {
-      sendRunCompletionEmail(run.id, run.job_name, 'aborted', run.owner_email)
+      sendRunCompletionEmail(run.id, run.job_name, 'aborted', run.owner_email, run.additional_notification_recipients)
         .catch(err => console.error('[Email] Error sending aborted notification:', err));
     }
   }

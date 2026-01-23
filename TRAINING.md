@@ -367,6 +367,8 @@ closeModal()  // Closes current modal
 - `loadEngines()`: Engine configuration grid
 - `exportJobPdf()`: Downloads a job summary PDF from the Job Editor
 - `loadRuns()`: Run history with status pills, log viewer, job filter dropdown, and outcome chart (finished=100, error/aborted=0) with click-to-open logs
+- Job Editor supports **Additional Notification Recipients** (semicolon-separated emails) to CC on run completion emails
+- Job Editor supports **Send emails only on failures** to suppress success notifications
 - `loadTasks()`: Task list (filtered by job if needed)
 
 **Modification Tips:**
@@ -486,6 +488,8 @@ name TEXT                     -- Job name
 description TEXT              -- Job description
 owner INTEGER                 -- Owner (FK to users)
 status TEXT DEFAULT 'enabled' -- 'enabled' or 'disabled'
+additional_notification_recipients TEXT -- Semicolon-separated emails for CC
+email_failures_only INTEGER DEFAULT 0   -- 1=send only on failure statuses
 result TEXT                   -- Execution result (JSON)
 created_date INTEGER
 modified_date INTEGER
@@ -558,6 +562,7 @@ last_task_name TEXT           -- Stored task name for display stability
 scheduled_time INTEGER        -- Unix timestamp for scheduling
 status TEXT DEFAULT 'scheduled' -- See status flow below
 result TEXT                   -- Error message or success info
+additional_notification_recipients TEXT -- Semicolon-separated emails for CC
 created_date INTEGER
 modified_date INTEGER
 modified_by INTEGER
