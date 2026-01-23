@@ -66,6 +66,7 @@ let jobsPage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 }
 let runsPage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 };
 let runsJobFilterId = '';
 let runsJobsCache = null;
+let runsOutcomeChart = null;
 let usersPage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 };
 let enginesPage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 };
 let settingsPage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 };
@@ -610,6 +611,69 @@ function renderRunsPerDayChart(data) {
         legend: {
           display: false
         }
+      }
+    }
+  });
+}
+
+async function loadRunsOutcomeChart(jobId) {
+  const jobParam = jobId ? `?job_id=${encodeURIComponent(jobId)}` : '';
+  const data = await get(`/api/runs/outcomes${jobParam}`);
+  renderRunsOutcomeChart(Array.isArray(data) ? data : []);
+}
+
+function renderRunsOutcomeChart(data) {
+  const canvas = document.getElementById('runs-outcome-chart');
+  if (!canvas) return;
+
+  const ctx = canvas.getContext('2d');
+
+  if (runsOutcomeChart) {
+    runsOutcomeChart.destroy();
+  }
+
+  const labels = data.map(d => d.id);
+  const values = data.map(d => d.value);
+
+  runsOutcomeChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        label: 'Run Outcomes',
+        data: values,
+        borderColor: 'rgba(0, 123, 255, 0.8)',
+        backgroundColor: 'rgba(0, 0, 0, 0)',
+        borderWidth: 2,
+        tension: 0.4,
+        pointRadius: 2,
+        pointHoverRadius: 4,
+        fill: false
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      scales: {
+        y: {
+          min: 0,
+          max: 100,
+          ticks: {
+            stepSize: 20
+          }
+        }
+      },
+      plugins: {
+        legend: {
+          display: false
+        }
+      },
+      onClick: (evt, elements) => {
+        if (!elements || elements.length === 0) return;
+        const idx = elements[0].index;
+        const point = data[idx];
+        if (!point || !point.id) return;
+        viewRunResult({ id: point.id, job_name: point.job_name });
       }
     }
   });
@@ -1585,6 +1649,8 @@ async function loadRuns() {
     const response = await get(`/api/runs?page=${runsPage.current}&pageSize=${runsPage.pageSize}${jobParam}`);
     const runs = response.data || response;
     runsPage.total = response.total || runs.length;
+
+    await loadRunsOutcomeChart(runsJobFilterId);
 
     console.log('Loaded runs:', runs);
     const container = document.getElementById('runs-list');

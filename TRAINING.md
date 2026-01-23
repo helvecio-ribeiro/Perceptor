@@ -366,7 +366,7 @@ closeModal()  // Closes current modal
 - `loadJobs()`: Job list with edit/delete actions
 - `loadEngines()`: Engine configuration grid
 - `exportJobPdf()`: Downloads a job summary PDF from the Job Editor
-- `loadRuns()`: Run history with status pills, log viewer, and job filter dropdown
+- `loadRuns()`: Run history with status pills, log viewer, job filter dropdown, and outcome chart (finished=100, error/aborted=0) with click-to-open logs
 - `loadTasks()`: Task list (filtered by job if needed)
 
 **Modification Tips:**

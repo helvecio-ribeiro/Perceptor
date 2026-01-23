@@ -48,6 +48,28 @@ router.get('/', (req, res) => {
   res.json({ data: runs, total: totalCount });
 });
 
+router.get('/outcomes', (req, res) => {
+  const jobId = req.query.job_id ? parseInt(req.query.job_id, 10) : null;
+  const hasJobFilter = Number.isInteger(jobId) && jobId > 0;
+
+  const rows = db.prepare(`
+    SELECT runs.id, runs.status, jobs.name as job_name
+    FROM runs
+    JOIN jobs ON runs.job_id = jobs.id
+    WHERE status IN ('finished', 'error', 'aborted')
+    ${hasJobFilter ? 'AND job_id = ?' : ''}
+    ORDER BY id ASC
+  `).all(hasJobFilter ? [jobId] : []);
+
+  const data = rows.map(row => ({
+    id: row.id,
+    value: row.status === 'finished' ? 100 : 0,
+    job_name: row.job_name
+  }));
+
+  res.json(data);
+});
+
 router.post('/', (req, res) => {
   const { job_id, start_datetime, end_datetime, last_task_id, scheduled_time, status, result, repeat_enabled, repeat_value, repeat_unit } = req.body;
   const now = Math.floor(Date.now() / 1000);

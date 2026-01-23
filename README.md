@@ -870,6 +870,8 @@ Standard CRUD operations with audit trail.
 - In the Runs UI, `start_datetime` shows `scheduled_time` when status is `scheduled`
 - Runs UI includes a job filter dropdown to scope the list to a single job
 - Optional query: `job_id` to return runs for a single job
+- Runs UI shows a line chart of run outcomes (finished=100, error/aborted=0) filtered by job
+- Clicking a chart point opens the Run Logs modal for that run
 
 **GET `/api/runs/:id/replays`**
 - Returns replay video files for a run (max 5, owners/admins only)
