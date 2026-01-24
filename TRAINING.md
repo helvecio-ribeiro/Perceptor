@@ -253,7 +253,7 @@ module.exports = router;
 - Key/value pairs stored in database
 
 #### `routes/layouts.js`
-- **Purpose:** CRUD operations for layout metadata (admin-only)
+- **Purpose:** CRUD operations for layout metadata
 - **Key Endpoints:**
   - `GET /api/layouts` - List all layouts (paginated)
   - `POST /api/layouts` - Create layout record
@@ -263,7 +263,7 @@ module.exports = router;
 - **Note:** The `layouts` table is required but not created in `db.js`; ensure your DB schema includes it.
 
 #### `routes/dynamic-tables.js`
-- **Purpose:** Excel/CSV import, dynamic table management, and unified CRUD API for engines (admin-only)
+- **Purpose:** Excel/CSV import, dynamic table management, and unified CRUD API for engines
 - **Key Functions:**
   - `sanitizeName()` - SQL injection prevention for table/column names
   - `inferColumnType()` - Auto-detect TEXT/INTEGER/REAL from data

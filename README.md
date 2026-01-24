@@ -141,8 +141,8 @@ The system supports pluggable execution engines:
 │   ├── settings.js       # Encrypted settings (admin)
 │   ├── runs.js           # Job execution history
 │   ├── analytics.js      # Dashboard statistics
-│   ├── layouts.js        # Layout metadata (admin)
-│   ├── dynamic-tables.js # Excel upload & dynamic table CRUD (admin)
+│   ├── layouts.js        # Layout metadata
+│   ├── dynamic-tables.js # Excel upload & dynamic table CRUD
 │   └── files.js          # File-based CRUD for prompts/ui_flows
 ├── public/
 │   ├── index.html        # SPA shell with all modals/pages
@@ -543,7 +543,7 @@ View all sent emails in the web interface at http://localhost:1080
 
 ## Excel Import Feature
 
-The system includes a powerful Excel import feature that allows administrators to upload Excel files and automatically create SQLite tables from the data. This feature is available through the Layouts menu (visible to admins only).
+The system includes a powerful Excel import feature that allows users to upload Excel files and automatically create SQLite tables from the data. This feature is available through the Layouts menu.
 
 ### Key Features
 - **Drag-and-drop Excel Upload**: Support for .xlsx, .xls, and .csv files (max 10MB)
@@ -551,10 +551,9 @@ The system includes a powerful Excel import feature that allows administrators t
 - **Preview & Adjust**: Review detected schema and modify column types before import
 - **Layouts Registry**: Central tracking of all dynamically created tables
 - **Data Grid View**: Paginated viewing of imported table data
-- **Admin-Only Access**: All operations require administrator privileges
 
 ### Quick Start
-1. Login as an admin user
+1. Login
 2. Click the Layouts menu item (grid icon with 4 squares)
 3. Click the + button to upload an Excel file
 4. Enter a layout name and optional description
@@ -589,8 +588,8 @@ Note: the Excel import pipeline expects a `layouts` table; this table is not cre
 │   ├── settings.js       # Encrypted settings (admin)
 │   ├── runs.js           # Job execution history
 │   ├── analytics.js      # Dashboard statistics
-│   ├── layouts.js        # Layout metadata CRUD (admin)
-│   ├── dynamic-tables.js # Excel upload & table creation (admin)
+│   ├── layouts.js        # Layout metadata CRUD
+│   ├── dynamic-tables.js # Excel upload & table creation
 │   └── files.js          # File-based CRUD for prompts/ui_flows
 ├── public/
 │   ├── index.html        # SPA shell with all pages

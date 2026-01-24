@@ -25,12 +25,6 @@ function requireAuth(req, res, next) {
   else res.status(401).json({ error: 'Not logged in' });
 }
 
-function requireAdmin(req, res, next) {
-  const user = db.prepare('SELECT admin FROM users WHERE id = ?').get(req.session.userId);
-  if (user && user.admin) next();
-  else res.status(403).json({ error: 'Admin access required' });
-}
-
 router.use(requireAuth);
 
 // Sanitize table/column names

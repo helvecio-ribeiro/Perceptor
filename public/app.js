@@ -1,7 +1,5 @@
 // Show upload modal for Layouts (Excel/CSV import)
 function openUploadModal() {
-  if (!requireAdmin('Upload Excel')) return;
-
   document.getElementById('upload-layout-name').value = '';
   document.getElementById('upload-description').value = '';
   document.getElementById('excel-file-input').value = '';
@@ -1044,6 +1042,8 @@ let currentJob = {
   tasks: []
 };
 
+let additionalRecipientsTokens = [];
+
 function addJob() {
   if (!requireAdmin('Creating jobs')) return;
 
@@ -1064,13 +1064,19 @@ function newJob() {
     email_failures_only: 0,
     tasks: []
   };
+  additionalRecipientsTokens = [];
   renderJobEditor();
 }
 
 async function renderJobEditor() {
   document.getElementById('jobDescription').value = currentJob.description || "";
   document.getElementById('jobName').value = currentJob.name || "";
-  document.getElementById('jobAdditionalRecipients').value = currentJob.additional_notification_recipients || "";
+  const recipients = currentJob.additional_notification_recipients || "";
+  additionalRecipientsTokens = recipients
+    .split(/[;,]/)
+    .map(entry => entry.trim())
+    .filter(Boolean);
+  renderRecipientsTokens();
   document.getElementById('jobEmailFailuresOnly').checked = currentJob.email_failures_only === 1;
 
   // Load users and populate owner dropdown
@@ -1090,6 +1096,63 @@ async function renderJobEditor() {
 
   renderEditorTasks();
 }
+
+function renderRecipientsTokens() {
+  const list = document.getElementById('jobAdditionalRecipientsList');
+  const input = document.getElementById('jobAdditionalRecipientsInput');
+  if (!list || !input) return;
+
+  list.innerHTML = '';
+  additionalRecipientsTokens.forEach((token, index) => {
+    const chip = document.createElement('span');
+    chip.className = 'token-chip';
+    chip.textContent = token;
+
+    const removeBtn = document.createElement('button');
+    removeBtn.type = 'button';
+    removeBtn.textContent = '×';
+    removeBtn.addEventListener('click', () => {
+      additionalRecipientsTokens.splice(index, 1);
+      renderRecipientsTokens();
+    });
+
+    chip.appendChild(removeBtn);
+    list.appendChild(chip);
+  });
+
+  input.value = '';
+}
+
+function addRecipientsFromInput() {
+  const input = document.getElementById('jobAdditionalRecipientsInput');
+  if (!input) return;
+  const raw = input.value.trim();
+  if (!raw) return;
+  const entries = raw
+    .split(/[;,]/)
+    .map(entry => entry.trim())
+    .filter(Boolean);
+  entries.forEach(entry => {
+    if (!additionalRecipientsTokens.includes(entry)) {
+      additionalRecipientsTokens.push(entry);
+    }
+  });
+  renderRecipientsTokens();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const input = document.getElementById('jobAdditionalRecipientsInput');
+  if (!input) return;
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' || event.key === ',' || event.key === ';') {
+      event.preventDefault();
+      addRecipientsFromInput();
+    }
+  });
+  input.addEventListener('blur', () => {
+    addRecipientsFromInput();
+  });
+});
 
 function renderEditorTasks() {
   const taskListEl = document.getElementById('editorTaskList');
@@ -1260,17 +1323,17 @@ function renderEditorTasks() {
 function normalizeEmailList(value) {
   if (!value) return '';
   const emails = value
-    .split(';')
+    .split(/[;,]/)
     .map(entry => entry.trim())
     .filter(Boolean);
-  return emails.join('; ');
+  return emails.join(', ');
 }
 
 function validateEmailList(value) {
   if (!value) return [];
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   const emails = value
-    .split(';')
+    .split(/[;,]/)
     .map(entry => entry.trim())
     .filter(Boolean);
   const invalid = emails.filter(email => !emailRegex.test(email));
@@ -1292,7 +1355,7 @@ function buildJobSummaryData() {
     owner_name: ownerLabel || currentJob.ownerUsername || '',
     status: document.getElementById('jobStatus').value || currentJob.status || '',
     additional_notification_recipients: normalizeEmailList(
-      document.getElementById('jobAdditionalRecipients').value.trim()
+      additionalRecipientsTokens.join(', ')
     ),
     email_failures_only: document.getElementById('jobEmailFailuresOnly').checked ? 1 : 0,
     tasks: Array.isArray(currentJob.tasks) ? currentJob.tasks : []
@@ -1394,7 +1457,7 @@ function updateJobFieldsFromInputs() {
   currentJob.name = document.getElementById('jobName').value || "";
   currentJob.status = document.getElementById('jobStatus').value || 'enabled';
   currentJob.additional_notification_recipients = normalizeEmailList(
-    document.getElementById('jobAdditionalRecipients').value.trim()
+    additionalRecipientsTokens.join(', ')
   );
   currentJob.email_failures_only = document.getElementById('jobEmailFailuresOnly').checked ? 1 : 0;
   // Ensure output_to is updated from editor inputs
@@ -2288,8 +2351,6 @@ async function loadPrompts() {
 }
 
 function addPrompt() {
-  if (!requireAdmin('Creating prompts')) return;
-
   currentPromptName = null;
   promptJsonInvalid = false;
   document.getElementById('prompt-modal-title').textContent = 'Add Prompt';
@@ -2305,8 +2366,6 @@ function addPrompt() {
 }
 
 async function editPrompt(row) {
-  if (!requireAdmin('Editing prompts')) return;
-
   currentPromptName = row.file_name || row.name;
   promptJsonInvalid = false;
   document.getElementById('prompt-modal-title').textContent = 'Edit Prompt';
@@ -2385,8 +2444,6 @@ async function savePrompt() {
 }
 
 function deletePrompt(row) {
-  if (!requireAdmin('Deleting prompts')) return;
-
   promptToDelete = row;
   document.getElementById('delete-prompt-name').textContent = row.name;
   document.getElementById('delete-prompt-modal').style.display = 'flex';
@@ -2445,8 +2502,6 @@ async function loadUIFlows() {
 }
 
 function addUIFlow() {
-  if (!requireAdmin('Creating UI flows')) return;
-
   currentUIFlowName = null;
   document.getElementById('ui-flow-modal-title').textContent = 'Add UI Flow';
   const nameInput = document.getElementById('edit-ui-flow-name');
@@ -2459,8 +2514,6 @@ function addUIFlow() {
 }
 
 async function editUIFlow(row) {
-  if (!requireAdmin('Editing UI flows')) return;
-
   currentUIFlowName = row.file_name || row.name;
   document.getElementById('ui-flow-modal-title').textContent = 'Edit UI Flow';
   const nameInput = document.getElementById('edit-ui-flow-name');
@@ -2507,8 +2560,6 @@ async function saveUIFlow() {
 }
 
 function deleteUIFlow(row) {
-  if (!requireAdmin('Deleting UI flows')) return;
-
   uiFlowToDelete = row;
   document.getElementById('delete-ui-flow-name').textContent = row.name;
   document.getElementById('delete-ui-flow-modal').style.display = 'flex';
