@@ -551,6 +551,7 @@ The system includes a powerful Excel import feature that allows users to upload 
 - **Preview & Adjust**: Review detected schema and modify column types before import
 - **Layouts Registry**: Central tracking of all dynamically created tables
 - **Data Grid View**: Paginated viewing of imported table data
+- **Audit Columns**: Dynamic tables include `created_date`, `modified_date`, `modified_by`
 
 ### Quick Start
 1. Login

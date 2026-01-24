@@ -264,6 +264,7 @@ module.exports = router;
 
 #### `routes/dynamic-tables.js`
 - **Purpose:** Excel/CSV import, dynamic table management, and unified CRUD API for engines
+- **Audit Columns:** Dynamic tables include `created_date`, `modified_date`, `modified_by`
 - **Key Functions:**
   - `sanitizeName()` - SQL injection prevention for table/column names
   - `inferColumnType()` - Auto-detect TEXT/INTEGER/REAL from data

@@ -1646,6 +1646,23 @@ function editUser(row) {
   document.getElementById('edit-admin').checked = !!row.admin;
   document.getElementById('edit-approved').checked = !!row.approved;
   document.getElementById('error-message').textContent = '';
+
+  document.getElementById('user-audit-fields').style.display = 'block';
+  document.getElementById('edit-user-created-date').value = formatEpochDate(row.created_date);
+  document.getElementById('edit-user-modified-date').value = formatEpochDate(row.modified_date);
+
+  if (row.modified_by) {
+    get('/api/users').then((usersResponse) => {
+      const users = usersResponse.data || usersResponse;
+      const user = users.find(u => u.id === row.modified_by);
+      document.getElementById('edit-user-modified-by').value = user ? user.username : row.modified_by;
+    }).catch(() => {
+      document.getElementById('edit-user-modified-by').value = row.modified_by;
+    });
+  } else {
+    document.getElementById('edit-user-modified-by').value = '';
+  }
+
   modal.style.display = 'flex';
 }
 
@@ -1667,6 +1684,7 @@ function addUser() {
   document.getElementById('edit-admin').checked = false;
   document.getElementById('edit-approved').checked = false;
   document.getElementById('error-message').textContent = '';
+  document.getElementById('user-audit-fields').style.display = 'none';
   modal.style.display = 'flex';
 }
 
@@ -3600,7 +3618,12 @@ function openAddDynamicRowModal() {
       const data = result.data || result;
       if (data.length > 0) {
         const sampleRow = data[0];
-        Object.keys(sampleRow).forEach(key => {
+        const auditFields = ['id', 'created_date', 'modified_date', 'modified_by'];
+        const sortedKeys = [
+          ...Object.keys(sampleRow).filter(k => !auditFields.includes(k.toLowerCase())),
+          ...auditFields.filter(field => Object.keys(sampleRow).some(k => k.toLowerCase() === field))
+        ];
+        sortedKeys.forEach(key => {
           const label = document.createElement('label');
           const displayName = key.split('_').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
 
@@ -3608,8 +3631,8 @@ function openAddDynamicRowModal() {
           input.id = `edit-field-${key}`;
           input.value = '';
 
-          // Make ID field readonly and auto-filled
-          if (key.toLowerCase() === 'id') {
+          // Make audit/id fields readonly and auto-filled
+          if (['id', 'created_date', 'modified_date', 'modified_by'].includes(key.toLowerCase())) {
             input.readOnly = true;
             input.style.backgroundColor = '#f5f5f5';
             input.placeholder = 'Auto-generated';
@@ -3642,24 +3665,45 @@ function openEditDynamicRowModal(row) {
   modalTitle.textContent = 'Edit Row';
   modalTitle.style.color = '#1e3a5f'; // Dark blue
 
+  const auditFields = ['id', 'created_date', 'modified_date', 'modified_by'];
+  const sortedKeys = [
+    ...Object.keys(row).filter(key => !auditFields.includes(key.toLowerCase())),
+    ...auditFields.filter(field => Object.keys(row).some(key => key.toLowerCase() === field))
+  ];
+  const usersPromise = row.modified_by ? get('/api/users') : Promise.resolve(null);
+
   // Generate form fields for each column
-  Object.keys(row).forEach(key => {
-    const label = document.createElement('label');
-    const displayName = key.split('_').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
+  Promise.resolve(usersPromise).then(usersResponse => {
+    const users = usersResponse ? (usersResponse.data || usersResponse) : [];
+    const modifiedByUser = users.find(u => u.id === row.modified_by);
 
-    const input = document.createElement('input');
-    input.id = `edit-field-${key}`;
-    input.value = row[key] != null ? row[key] : '';
+    sortedKeys.forEach(key => {
+      const keyLower = key.toLowerCase();
+      const label = document.createElement('label');
+      const displayName = key.split('_').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
 
-    // Make ID field readonly if it exists
-    if (key.toLowerCase() === 'id') {
-      input.readOnly = true;
-      input.style.backgroundColor = '#f5f5f5';
-    }
+      const input = document.createElement('input');
+      input.id = `edit-field-${key}`;
+      let value = row[key] != null ? row[key] : '';
 
-    label.textContent = displayName + ' ';
-    label.appendChild(input);
-    fieldsContainer.appendChild(label);
+      if (keyLower === 'created_date' || keyLower === 'modified_date') {
+        value = formatEpochDate(value) || '';
+      }
+      if (keyLower === 'modified_by' && modifiedByUser) {
+        value = modifiedByUser.username;
+      }
+      input.value = value;
+
+      // Make audit/id fields readonly
+      if (auditFields.includes(keyLower)) {
+        input.readOnly = true;
+        input.style.backgroundColor = '#f5f5f5';
+      }
+
+      label.textContent = displayName + ' ';
+      label.appendChild(input);
+      fieldsContainer.appendChild(label);
+    });
   });
 
   // Set up OK button click handler
@@ -3684,8 +3728,12 @@ async function saveDynamicRow() {
 
     inputs.forEach(input => {
       const key = input.id.replace('edit-field-', '');
+      const keyLower = key.toLowerCase();
       // Skip ID field for add mode
-      if (isAddingNewRow && key.toLowerCase() === 'id') {
+      if (isAddingNewRow && keyLower === 'id') {
+        return;
+      }
+      if (['created_date', 'modified_date', 'modified_by'].includes(keyLower)) {
         return;
       }
       rowData[key] = input.value;

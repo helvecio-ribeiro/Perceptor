@@ -235,6 +235,47 @@ try {
 
 db.exec(`UPDATE users SET approved = 1 WHERE username = 'admin';`);
 
+function backfillDynamicTableAuditColumns() {
+  try {
+    const layoutsTable = db.prepare(
+      "SELECT name FROM sqlite_master WHERE type='table' AND name='layouts'"
+    ).get();
+    if (!layoutsTable) return;
+
+    const rows = db.prepare('SELECT table_name FROM layouts').all();
+    const now = Math.floor(Date.now() / 1000);
+    const fallbackUserId = 1;
+
+    rows.forEach(row => {
+      const tableName = row.table_name;
+      if (!tableName || !/^[A-Za-z0-9_]+$/.test(tableName)) {
+        console.warn(`[Database] Skipping audit migration for unsafe table name: ${tableName}`);
+        return;
+      }
+
+      const columns = db.prepare(`PRAGMA table_info(${tableName})`).all();
+      const columnNames = columns.map(col => col.name.toLowerCase());
+
+      if (!columnNames.includes('created_date')) {
+        db.exec(`ALTER TABLE ${tableName} ADD COLUMN created_date INTEGER;`);
+        db.prepare(`UPDATE ${tableName} SET created_date = ? WHERE created_date IS NULL;`).run(now);
+      }
+      if (!columnNames.includes('modified_date')) {
+        db.exec(`ALTER TABLE ${tableName} ADD COLUMN modified_date INTEGER;`);
+        db.prepare(`UPDATE ${tableName} SET modified_date = ? WHERE modified_date IS NULL;`).run(now);
+      }
+      if (!columnNames.includes('modified_by')) {
+        db.exec(`ALTER TABLE ${tableName} ADD COLUMN modified_by INTEGER;`);
+        db.prepare(`UPDATE ${tableName} SET modified_by = ? WHERE modified_by IS NULL;`).run(fallbackUserId);
+      }
+    });
+  } catch (error) {
+    console.error('[Database] Failed to backfill dynamic table audit columns:', error.message);
+  }
+}
+
+backfillDynamicTableAuditColumns();
+
 // Add default LOG_SYNC_DELAY setting if missing
 try {
   db.exec(`INSERT OR IGNORE INTO settings (key, value) VALUES ('LOG_SYNC_DELAY', '300');`);

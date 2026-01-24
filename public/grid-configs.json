@@ -1,5 +1,5 @@
 {
-  "users": ["id", "username", "admin", "approved", "created_date", "modified_date", "modified_by"],
+  "users": ["id", "username", "admin", "approved"],
   "jobs": ["id", "name", "status", "owner", "created_date", "modified_date"],
   "runs": ["id", "status", "job_name", "last_task_name", "start_datetime", "end_datetime"],
   "engines": ["id", "name", "description"],

@@ -510,8 +510,13 @@
         <label id="password-label" style="display: none;">Password <input id="edit-password" type="password"></label>
         <label>Name <input id="edit-name"></label>
         <label>Picture <input id="edit-picture"></label>
-        <label>Admin <input id="edit-admin" type="checkbox"></label>
-        <label>Approved <input id="edit-approved" type="checkbox"></label>
+        <label class="inline-checkbox"><input id="edit-admin" type="checkbox">Admin</label>
+        <label class="inline-checkbox"><input id="edit-approved" type="checkbox">Approved</label>
+        <div id="user-audit-fields" style="display: none;">
+          <label>Created Date <input id="edit-user-created-date" readonly></label>
+          <label>Modified Date <input id="edit-user-modified-date" readonly></label>
+          <label>Modified By <input id="edit-user-modified-by" readonly></label>
+        </div>
       </div>
       <div class="modal-footer">
         <button onclick="saveUser()" id="ok-btn">Ok</button>
@@ -780,8 +785,8 @@
         </select>
         
         <div style="margin-top: 15px;">
-          <label style="display: flex; align-items: center; cursor: pointer;">
-            <input type="checkbox" id="schedule-later" style="margin-right: 8px;">
+          <label class="inline-checkbox">
+            <input type="checkbox" id="schedule-later">
             <span>Schedule for later</span>
           </label>
         </div>
@@ -791,8 +796,8 @@
           <input type="datetime-local" id="schedule-datetime" style="width: 100%;">
           
           <div style="margin-top: 15px;">
-            <label style="display: flex; align-items: center; cursor: pointer;">
-              <input type="checkbox" id="repeat-enabled" style="margin-right: 8px;">
+            <label class="inline-checkbox">
+              <input type="checkbox" id="repeat-enabled">
               <span>Repeat this run</span>
             </label>
           </div>

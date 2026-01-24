@@ -591,6 +591,10 @@ li {
   padding: 0;
 }
 
+input[type="checkbox"]:checked {
+  accent-color: #333;
+}
+
 .modal-content input,
 .modal-content textarea,
 .modal-content select {
@@ -956,6 +960,18 @@ li {
   width: auto;
   display: inline-block;
   margin: 0;
+}
+
+.inline-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.inline-checkbox input[type="checkbox"] {
+  width: auto;
+  margin: 0;
+  padding: 0;
 }
 
 .editor-task-body textarea {

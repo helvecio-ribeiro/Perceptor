@@ -236,18 +236,41 @@ router.post('/create-table', (req, res) => {
     const now = Math.floor(Date.now() / 1000);
     const safeTableName = sanitizeName(tableName);
     
+    const auditColumns = [
+      { name: 'created_date', type: 'INTEGER' },
+      { name: 'modified_date', type: 'INTEGER' },
+      { name: 'modified_by', type: 'INTEGER' },
+    ];
+    const normalizedInputColumns = columns.map(col => ({
+      ...col,
+      name: col.name.trim()
+    }));
+    const inputColumnNames = normalizedInputColumns.map(col => col.name.toLowerCase());
+    const auditDefs = auditColumns
+      .filter(col => !inputColumnNames.includes(col.name))
+      .map(col => `${col.name} ${col.type}`);
+
     // Build CREATE TABLE statement
-    const columnDefs = columns.map(col => `${col.name} ${col.type}`).join(', ');
-    const createTableSQL = `CREATE TABLE ${safeTableName} (id INTEGER PRIMARY KEY AUTOINCREMENT, ${columnDefs})`;
+    const columnDefs = normalizedInputColumns.map(col => `${col.name} ${col.type}`).join(', ');
+    const allDefs = [columnDefs, ...auditDefs].filter(Boolean).join(', ');
+    const createTableSQL = `CREATE TABLE ${safeTableName} (id INTEGER PRIMARY KEY AUTOINCREMENT, ${allDefs})`;
     
     // Create the table
     db.prepare(createTableSQL).run();
     
     // Insert data
     if (data.length > 0) {
-      const columnNames = columns.map(c => c.name);
+      const columnNames = normalizedInputColumns.map(c => c.name);
+      const hasCreatedDate = columnNames.some(name => name.toLowerCase() === 'created_date');
+      const hasModifiedDate = columnNames.some(name => name.toLowerCase() === 'modified_date');
+      const hasModifiedBy = columnNames.some(name => name.toLowerCase() === 'modified_by');
+      const insertColumns = [...columnNames];
+      if (!hasCreatedDate) insertColumns.push('created_date');
+      if (!hasModifiedDate) insertColumns.push('modified_date');
+      if (!hasModifiedBy) insertColumns.push('modified_by');
       const placeholders = columnNames.map(() => '?').join(', ');
-      const insertSQL = `INSERT INTO ${safeTableName} (${columnNames.join(', ')}) VALUES (${placeholders})`;
+      const allPlaceholders = insertColumns.map(() => '?').join(', ');
+      const insertSQL = `INSERT INTO ${safeTableName} (${insertColumns.join(', ')}) VALUES (${allPlaceholders})`;
       const insertStmt = db.prepare(insertSQL);
       
       // Batch insert
@@ -309,6 +332,9 @@ router.post('/create-table', (req, res) => {
               console.warn(`Row ${i}, column ${col}: Unexpected type ${typeof val}, converting to string`);
               return String(val);
             });
+            if (!hasCreatedDate) values.push(now);
+            if (!hasModifiedDate) values.push(now);
+            if (!hasModifiedBy) values.push(req.session.userId);
             insertStmt.run(...values);
           } catch (err) {
             console.error(`Error inserting row ${i}:`, err.message);
@@ -417,6 +443,7 @@ router.put('/:tableName', (req, res) => {
   }
   
   try {
+    const now = Math.floor(Date.now() / 1000);
     // Find the ID column (case insensitive)
     const columns = Object.keys(rowData);
     const idColumn = columns.find(col => col.toLowerCase() === 'id');
@@ -429,6 +456,15 @@ router.put('/:tableName', (req, res) => {
     
     // Build UPDATE statement
     const updateColumns = columns.filter(col => col.toLowerCase() !== 'id');
+    const lowerColumns = updateColumns.map(col => col.toLowerCase());
+    if (!lowerColumns.includes('modified_date')) {
+      updateColumns.push('modified_date');
+      rowData.modified_date = now;
+    }
+    if (!lowerColumns.includes('modified_by')) {
+      updateColumns.push('modified_by');
+      rowData.modified_by = req.session.userId;
+    }
     const setClause = updateColumns.map(col => `${sanitizeName(col)} = ?`).join(', ');
     const values = updateColumns.map(col => rowData[col]);
     
@@ -509,7 +545,7 @@ router.post('/api/query', (req, res) => {
         result = handleInsert(query, tableName);
         break;
       case 'update':
-        result = handleUpdate(query, tableName);
+        result = handleUpdate({ ...query, userId: req.session.userId }, tableName);
         break;
       case 'delete':
         result = handleDelete(query, tableName);
@@ -696,8 +732,17 @@ function handleUpdate(query, tableName) {
   
   const setClauses = [];
   const params = [];
+  const now = Math.floor(Date.now() / 1000);
+  const valuesWithAudit = { ...query.values };
+  const valueKeys = Object.keys(valuesWithAudit).map(key => key.toLowerCase());
+  if (!valueKeys.includes('modified_date')) {
+    valuesWithAudit.modified_date = now;
+  }
+  if (!valueKeys.includes('modified_by')) {
+    valuesWithAudit.modified_by = query.userId || null;
+  }
   
-  for (const [column, value] of Object.entries(query.values)) {
+  for (const [column, value] of Object.entries(valuesWithAudit)) {
     setClauses.push(`${sanitizeName(column)} = ?`);
     
     // Convert value
