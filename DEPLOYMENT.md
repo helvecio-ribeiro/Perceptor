@@ -77,6 +77,21 @@ npm --version
 ffmpeg -version
 ```
 
+---
+
+## Raspberry Pi 5 (Pi OS 64-bit)
+
+Use the bundled script to install dependencies, set up SSL, and run Perceptor with PM2:
+
+```bash
+sudo bash scripts/deploy-pi.sh
+```
+
+**Notes:**
+- The script installs Node.js 20.x, Chromium, FFmpeg, and PM2.
+- A self-signed certificate is created if `server.key`/`server.cert` are missing.
+- Access the app at `https://<pi-hostname>:3000` (browser will warn for self-signed cert).
+
 ### Amazon Linux 2023 (no domain, self-signed SSL, Nginx on 443)
 
 Use the bundled script to install dependencies, configure Nginx, and start Perceptor:
