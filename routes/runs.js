@@ -16,11 +16,23 @@ router.get('/', (req, res) => {
   const offset = (page - 1) * pageSize;
   const jobId = req.query.job_id ? parseInt(req.query.job_id, 10) : null;
   const hasJobFilter = Number.isInteger(jobId) && jobId > 0;
+  const runIdMin = req.query.run_id_min ? parseInt(req.query.run_id_min, 10) : null;
+  const hasRunIdMin = hasJobFilter && Number.isInteger(runIdMin) && runIdMin > 0;
+  const whereClauses = [];
+  const params = [];
+
+  if (hasJobFilter) {
+    whereClauses.push('runs.job_id = ?');
+    params.push(jobId);
+  }
+  if (hasRunIdMin) {
+    whereClauses.push('runs.id >= ?');
+    params.push(runIdMin);
+  }
+  const whereSql = whereClauses.length ? `WHERE ${whereClauses.join(' AND ')}` : '';
   
   // Get total count
-  const totalCount = hasJobFilter
-    ? db.prepare('SELECT COUNT(*) as count FROM runs WHERE job_id = ?').get(jobId).count
-    : db.prepare('SELECT COUNT(*) as count FROM runs').get().count;
+  const totalCount = db.prepare(`SELECT COUNT(*) as count FROM runs ${whereSql}`).get(params).count;
   
   const runs = db.prepare(`
     SELECT 
@@ -41,25 +53,38 @@ router.get('/', (req, res) => {
     FROM runs
     JOIN jobs ON runs.job_id = jobs.id
     LEFT JOIN tasks ON runs.last_task_executed_id = tasks.id
-    ${hasJobFilter ? 'WHERE runs.job_id = ?' : ''}
+    ${whereSql}
     ORDER BY runs.created_date DESC
     LIMIT ? OFFSET ?
-  `).all(hasJobFilter ? [jobId, pageSize, offset] : [pageSize, offset]);
+  `).all([...params, pageSize, offset]);
   res.json({ data: runs, total: totalCount });
 });
 
 router.get('/outcomes', (req, res) => {
   const jobId = req.query.job_id ? parseInt(req.query.job_id, 10) : null;
   const hasJobFilter = Number.isInteger(jobId) && jobId > 0;
+  const runIdMin = req.query.run_id_min ? parseInt(req.query.run_id_min, 10) : null;
+  const hasRunIdMin = hasJobFilter && Number.isInteger(runIdMin) && runIdMin > 0;
+  const whereClauses = ["runs.status IN ('finished', 'error', 'aborted')"];
+  const params = [];
+
+  if (hasJobFilter) {
+    whereClauses.push('runs.job_id = ?');
+    params.push(jobId);
+  }
+  if (hasRunIdMin) {
+    whereClauses.push('runs.id >= ?');
+    params.push(runIdMin);
+  }
+  const whereSql = whereClauses.length ? `WHERE ${whereClauses.join(' AND ')}` : '';
 
   const rows = db.prepare(`
     SELECT runs.id, runs.status, jobs.name as job_name
     FROM runs
     JOIN jobs ON runs.job_id = jobs.id
-    WHERE runs.status IN ('finished', 'error', 'aborted')
-    ${hasJobFilter ? 'AND runs.job_id = ?' : ''}
+    ${whereSql}
     ORDER BY runs.id ASC
-  `).all(hasJobFilter ? [jobId] : []);
+  `).all(params);
 
   const data = rows.map(row => ({
     id: row.id,

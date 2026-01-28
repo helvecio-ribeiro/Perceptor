@@ -63,6 +63,8 @@ function escapeHtml(text) {
 let jobsPage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 };
 let runsPage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 };
 let runsJobFilterId = '';
+let runsMinIdFilter = '';
+let runsMinIdDebounce = null;
 let runsJobsCache = null;
 let runsOutcomeChart = null;
 let usersPage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 };
@@ -624,7 +626,8 @@ function renderRunsPerDayChart(data) {
 
 async function loadRunsOutcomeChart(jobId) {
   const jobParam = jobId ? `?job_id=${encodeURIComponent(jobId)}` : '';
-  const data = await get(`/api/runs/outcomes${jobParam}`);
+  const minIdParam = jobId && runsMinIdFilter ? `${jobParam ? '&' : '?'}run_id_min=${encodeURIComponent(runsMinIdFilter)}` : '';
+  const data = await get(`/api/runs/outcomes${jobParam}${minIdParam}`);
   renderRunsOutcomeChart(Array.isArray(data) ? data : []);
 }
 
@@ -755,10 +758,54 @@ function renderRunsJobFilter(jobs) {
   select.addEventListener('change', (e) => {
     runsJobFilterId = e.target.value;
     runsPage.current = 1;
+    if (!runsJobFilterId) {
+      runsMinIdFilter = '';
+    }
     loadRuns();
   });
 
   filterRow.appendChild(select);
+
+  if (runsJobFilterId) {
+    const minIdWrapper = document.createElement('div');
+    minIdWrapper.style.display = 'flex';
+    minIdWrapper.style.alignItems = 'center';
+    minIdWrapper.style.gap = '8px';
+    minIdWrapper.style.marginLeft = '20px';
+
+    const minIdLabel = document.createElement('label');
+    minIdLabel.textContent = 'From run #:';
+    minIdLabel.style.fontSize = '13px';
+
+    const minIdInput = document.createElement('input');
+    minIdInput.type = 'number';
+    minIdInput.min = '1';
+    minIdInput.placeholder = 'e.g. 120';
+    minIdInput.value = runsMinIdFilter;
+    minIdInput.style.width = '140px';
+    minIdInput.style.padding = '8px 12px';
+    minIdInput.style.fontSize = '13px';
+    minIdInput.style.border = '1px solid #ccc';
+    minIdInput.style.borderRadius = '10px';
+    minIdInput.style.boxSizing = 'border-box';
+
+    minIdInput.addEventListener('input', (e) => {
+      const value = e.target.value.trim();
+      runsMinIdFilter = value;
+      runsPage.current = 1;
+      if (runsMinIdDebounce) {
+        clearTimeout(runsMinIdDebounce);
+      }
+      runsMinIdDebounce = setTimeout(() => {
+        loadRuns();
+      }, 350);
+    });
+
+    minIdWrapper.appendChild(minIdLabel);
+    minIdWrapper.appendChild(minIdInput);
+    filterRow.appendChild(minIdWrapper);
+  }
+
   container.appendChild(filterRow);
 }
 
@@ -1792,7 +1839,8 @@ async function loadRuns() {
     const jobs = await ensureRunsJobsLoaded();
     renderRunsJobFilter(jobs);
     const jobParam = runsJobFilterId ? `&job_id=${encodeURIComponent(runsJobFilterId)}` : '';
-    const response = await get(`/api/runs?page=${runsPage.current}&pageSize=${runsPage.pageSize}${jobParam}`);
+    const minIdParam = runsJobFilterId && runsMinIdFilter ? `&run_id_min=${encodeURIComponent(runsMinIdFilter)}` : '';
+    const response = await get(`/api/runs?page=${runsPage.current}&pageSize=${runsPage.pageSize}${jobParam}${minIdParam}`);
     const runs = response.data || response;
     runsPage.total = response.total || runs.length;
 

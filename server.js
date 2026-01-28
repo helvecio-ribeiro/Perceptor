@@ -183,6 +183,10 @@ app.get('/api/runs/:id/logs', (req, res) => {
   }
   
   const { id } = req.params;
+
+  if (!canAccessRun(req.session.userId, id)) {
+    return res.status(403).json({ error: 'Access denied' });
+  }
   
   // Get run status
   const run = db.prepare('SELECT status FROM runs WHERE id = ?').get(id);
