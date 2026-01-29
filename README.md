@@ -636,6 +636,17 @@ npm start
 - Check server logs for email errors
 - For development, use Mailhog or similar SMTP testing tool
 
+## Local HTTPS with Nginx (Mac mini / internal)
+
+If you're deploying on a local Mac (e.g., Mac mini) and want HTTPS without browser warnings, use Nginx as a reverse proxy with a locally trusted certificate:
+
+- Script: `tools/install_nginx.sh`
+  - Installs `nginx` and `mkcert`
+  - Creates a trusted cert for `perceptor.internal`
+  - Configures Nginx to proxy `https://perceptor.internal` → `https://localhost:3000`
+
+After running the script, make sure `perceptor.internal` resolves to the Mac mini (DNS or `/etc/hosts`), then start Perceptor with `npm start`.
+
 ## Frontend Architecture
 
 ### Single Page Application (SPA)

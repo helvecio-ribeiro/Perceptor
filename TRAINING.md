@@ -148,7 +148,20 @@ This document provides comprehensive context for AI assistants (like Claude 4.5)
 - **Modification Tips:**
   - Invoked via `npm start` (package.json)
   - Add conditional services here (e.g., redis, workers)
-  - Uses `spawn()` with `inherit` to pass through stdout/stderr
+- Uses `spawn()` with `inherit` to pass through stdout/stderr
+
+---
+
+## Local HTTPS (Mac mini / internal)
+
+For internal/local deployments on macOS where you want HTTPS without warnings, use Nginx as a reverse proxy with a locally trusted cert:
+
+- Script: `tools/install_nginx.sh`
+  - Installs `nginx` and `mkcert`
+  - Generates a trusted certificate for `perceptor.internal`
+  - Configures Nginx to terminate TLS on 443 and proxy to `https://localhost:3000`
+
+After running the script, ensure `perceptor.internal` resolves to the Mac mini (DNS or `/etc/hosts`), then start Perceptor with `npm start`.
 
 ### Backend Routes (`routes/`)
 
