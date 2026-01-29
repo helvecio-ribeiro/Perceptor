@@ -20,3 +20,5 @@ prompts/*
 # Puppeteer standalone test outputs
 replay-*.mp4
 error-*.png
+.DS_Store
+tools/certs/
