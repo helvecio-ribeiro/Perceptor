@@ -145,10 +145,11 @@ The system supports pluggable execution engines:
 │   ├── dynamic-tables.js # Excel upload & dynamic table CRUD
 │   └── files.js          # File-based CRUD for prompts/ui_flows
 ├── public/
-│   ├── index.html        # SPA shell with all modals/pages
-│   ├── app.js            # Frontend logic & routing
+│   ├── index.html        # SPA shell with component placeholders
+│   ├── app.js            # Frontend logic, routing, component loader
 │   ├── styles.css        # Global styles
 │   └── grid-configs.json # Datagrid column configurations
+│   └── components/       # Async-loaded UI components (see below)
 ├── python/               # Python task scripts and venv
 ├── prompts/              # JSON prompt templates for LLM tasks
 ├── ui_flows/             # Puppeteer flow JSON files
@@ -593,10 +594,11 @@ Note: the Excel import pipeline expects a `layouts` table; this table is not cre
 │   ├── dynamic-tables.js # Excel upload & table creation
 │   └── files.js          # File-based CRUD for prompts/ui_flows
 ├── public/
-│   ├── index.html        # SPA shell with all pages
-│   ├── app.js            # Frontend application logic
+│   ├── index.html        # SPA shell with component placeholders
+│   ├── app.js            # Frontend logic, routing, component loader
 │   ├── styles.css        # Application styles
 │   └── grid-configs.json # Column visibility configs
+│   └── components/       # Async-loaded UI components
 ├── python/               # Python task scripts and venv
 ├── prompts/              # JSON prompt templates for LLM tasks
 ├── ui_flows/             # Puppeteer flow JSON files
@@ -654,11 +656,10 @@ After running the script, make sure `perceptor.internal` resolves to the Mac min
 The frontend is built without frameworks, using vanilla JavaScript with a simple routing system.
 
 **File: `public/index.html`**
-- Contains all page sections and modals in hidden `<div>` elements
+- SPA shell with placeholders (`data-component`) for async-loaded sections
 - Auth forms (login, signup)
 - Main application shell (header, sidebar, content area)
-- All CRUD modals pre-rendered (users, jobs, engines, settings)
-- Job editor as full-page interface
+- Dashboard stays inline; other sections load via `public/components/*/view.html`
 
 **File: `public/app.js`**
 - Client-side router: `showPage(pageName)` toggles visibility
@@ -703,10 +704,17 @@ saveJobFromEditor()         // POST or PUT based on currentJob.id
 - Export PDF button downloads a job summary PDF with all tasks
 
 #### Modal System
-- Color-coded headers: green (add), blue (edit), red (delete)
-- Reusable modals for all entities
-- Form population from selected row data
-- Enter key support for form submission
+- Modals live inside the owning component `view.html` (self-contained)
+- Global shell modal handles restricted access
+
+#### Component Loader
+- Components are async-loaded from `public/components/<name>/view.html`
+- Each component emits `loading` and `loaded` events
+- Errors emit `component-error`, show a dashboard banner, and are logged client + server
+
+#### Client Error Logging
+- `POST /api/client-logs` logs client-side errors into `logs/server.log`
+- Payload includes `component`, `message`, optional `context`
 
 #### Chart Integration (Chart.js)
 - Dashboard analytics with interactive charts
@@ -762,6 +770,13 @@ RESTful API with session-based authentication. All endpoints require authenticat
 
 **POST `/api/auth/logout`**
 - Destroys session
+- Returns: `{ success: true }`
+
+### Client Logs (`/api/client-logs`)
+
+**POST `/api/client-logs`**
+- Used by the frontend to log component errors into server logs
+- Body: `{ level, message, component, context?, error? }`
 - Returns: `{ success: true }`
 
 ### Users (`/api/users`) - Admin Only
@@ -989,9 +1004,11 @@ Self-signup sets `created_by` and `modified_by` to own user ID.
 3. **Create route file** in `routes/` directory
 4. **Implement CRUD endpoints** with session checks
 5. **Register route** in `server.js`
-6. **Add frontend page** in `index.html`
-7. **Add grid rendering** in `app.js` with `createDataGrid()`
-8. **Add menu item** in sidebar navigation
+6. **Add frontend placeholder** in `index.html` with `data-component`
+7. **Create component view** in `public/components/<name>/view.html`
+8. **Register component** in `uiComponentMap` (app.js) and add a `show<Name>()` that awaits `ensureComponentLoaded`
+9. **Add grid rendering** in `app.js` with `createDataGrid()`
+10. **Add menu item** in sidebar navigation
 
 ### Modifying Job/Task Logic
 

@@ -27,7 +27,7 @@ This document provides comprehensive context for AI assistants (like Claude 4.5)
 ┌─────────────────────────────────────────────────────────────┐
 │                     Browser (SPA)                           │
 │  index.html + app.js + styles.css                          │
-│  Client-side routing, dynamic grids, modal dialogs, editable/deletable columns in preview │
+│  Async components in public/components/*/view.html         │
   - **Preview Modal:** Before creating a table from Excel/CSV, users can rename columns or delete unwanted columns directly in the preview modal. This allows for custom schema adjustment before import.
 └─────────────────────┬───────────────────────────────────────┘
                       │ HTTP/JSON API
@@ -62,6 +62,7 @@ This document provides comprehensive context for AI assistants (like Claude 4.5)
   - API route mounting under `/api/*`
   - Scheduler integration (runs in same process)
   - HTTPS server using `server.key` and `server.cert` in the project root
+  - Client log endpoint: `POST /api/client-logs` (frontend component error logging)
 - **Modification Tips:**
   - Add new route files here: `app.use('/api/newroute', require('./routes/newroute'))`
   - Middleware changes affect all routes
@@ -329,25 +330,24 @@ module.exports = router;
 ### Frontend Files (`public/`)
 
 #### `index.html`
-- **Purpose:** Single-page app shell with all pages pre-rendered
+- **Purpose:** SPA shell with placeholders for async components
 - **Structure:**
   - Auth section: Login and signup forms
   - Main app: Sidebar navigation + content area
-  - Pages: Dashboard, Users, Jobs, Engines, Prompts, Settings, Runs, Tasks
-  - Modals: Pre-defined for all CRUD operations
-  - Job Editor: Full-page interface for editing jobs with nested tasks
-- **Key IDs:**
-  - Pages: `#{page-name}-page` (e.g., `#dashboard-page`)
-  - Modals: `#{entity}-modal` (e.g., `#job-modal`)
-  - Forms: `#{entity}-form` (e.g., `#job-form`)
-  - Buttons: `#btn-{action}-{entity}` (e.g., `#btn-save-job`)
+  - Dashboard content stays inline
+  - Other pages use placeholders: `<div data-component="jobs">`, etc.
 - **Modification Tips:**
-  - Add new pages: Create hidden `<div id="new-page" class="page">`
-  - Add modals: Follow existing modal structure with close button
-  - Use `data-*` attributes for dynamic behavior
+  - Add new pages: Create a placeholder `<div id="new-page" class="page" data-component="new-page"></div>`
+  - Put the actual markup in `public/components/new-page/view.html`
+  - Keep modals inside the owning component for self-contained UI
+
+#### `public/components/*/view.html`
+- Each component owns its markup + modals
+- Example path: `public/components/runs/view.html`
+- Loaded asynchronously by the component loader in `app.js`
 
 #### `app.js`
-- **Purpose:** Frontend application logic (SPA routing, API client, UI rendering)
+- **Purpose:** Frontend application logic (SPA routing, API client, UI rendering, component loader)
 - **Key Functions:**
 
 **Routing:**
@@ -374,6 +374,16 @@ openModal(modalId, titleColor)  // Opens modal with colored header
 closeModal()  // Closes current modal
 ```
 
+**Component Loader:**
+- `loadUiComponents()` loads all components asynchronously
+- `ensureComponentLoaded(name)` ensures a component is loaded before use
+- Components emit `loading` and `loaded` events
+- Errors emit `component-error` (banner + server log)
+
+**Component Init Hooks:**
+- `componentInit` maps component name → init function
+- Use this to bind event listeners that rely on component DOM
+
 **Page Loaders:**
 - `loadDashboardCharts()`: Fetches analytics and renders charts
 - `loadUsers()`: Admin user management grid
@@ -386,8 +396,9 @@ closeModal()  // Closes current modal
 - `loadTasks()`: Task list (filtered by job if needed)
 
 **Modification Tips:**
-- Add new pages: Create `showNewPage()` function
-- Add new modals: Create `openNewModal()` and form handlers
+- Add new pages: create `public/components/<name>/view.html`, add to `uiComponentMap`, add a `show<Name>()` that awaits `ensureComponentLoaded`
+- Add modals inside the owning component’s `view.html`
+- Add per-component bindings in `componentInit`
 - Grid columns: Edit arrays in `createDataGrid()` calls
 - Status colors: Edit `statusColors` object
 - Auto-refresh: Add `setInterval()` like runs page (line ~424)
@@ -399,8 +410,8 @@ closeModal()  // Closes current modal
   - `.modal`: Overlay with centered content
   - `.modal-header`: Colored header (blue/green/red)
   - `.status-pill`: Colored badges for run/job status
-  - `.data-grid`: Responsive table with priority columns
-  - `.col-priority-1/2/3`: Responsive column hiding
+- `.data-grid`: Responsive table with priority columns
+- `.col-priority-1/2/3`: Responsive column hiding
 - **Modification Tips:**
   - Add new status colors in `.status-pill.{status}` classes
   - Adjust responsive breakpoints in `@media` queries
@@ -410,6 +421,11 @@ closeModal()  // Closes current modal
 - **Purpose:** Stores user column visibility preferences
 - **Structure:** `{ "tableName": ["col1", "col2", ...] }`
 - **Usage:** Loaded/saved via localStorage in `app.js`
+
+#### Client Error Logging
+- Frontend emits `component-error` events for component failures
+- `POST /api/client-logs` logs client errors into `logs/server.log`
+- Useful for monitoring async component failures in production
 
 ### Engine Scripts (`scripts/`)
 
@@ -891,22 +907,26 @@ const columns = ['id', 'name', 'description', 'priority', 'status'];
 
 ### Adding a New Page
 
-1. **Add HTML in `index.html`:**
+1. **Add placeholder in `index.html`:**
 ```html
-<div id="reports-page" class="page" style="display: none;">
-  <h2>Reports</h2>
-  <div id="reports-grid"></div>
-</div>
+<div id="reports-page" class="page" style="display: none;" data-component="reports"></div>
 ```
 
-2. **Add sidebar link:**
+2. **Add component view:**
+- Create `public/components/reports/view.html` with your markup and modals.
+
+3. **Add sidebar link:**
 ```html
 <a href="#reports" onclick="showReports()">Reports</a>
 ```
 
-3. **Add loader in `app.js`:**
+4. **Wire the loader and show function in `app.js`:**
 ```javascript
-function showReports() {
+// Add to uiComponentMap
+reports: 'components/reports/view.html'
+
+async function showReports() {
+  await ensureComponentLoaded('reports');
   showPage('reports-page');
   loadReports();
 }
@@ -917,7 +937,7 @@ async function loadReports() {
 }
 ```
 
-4. **Add backend route:**
+5. **Add backend route:**
 ```javascript
 // routes/reports.js
 router.get('/', (req, res) => {
@@ -1138,7 +1158,7 @@ When working with this codebase:
 - Check how other routes/pages handle similar patterns
 - Look at existing migrations in `db.js`
 - Review error handling in `scheduler.js`
-- Examine modal patterns in `index.html`
+- Examine modal patterns in the relevant component `view.html`
 
 ---
 

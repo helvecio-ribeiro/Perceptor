@@ -5,6 +5,7 @@
 ```
 Browser (SPA)
   public/index.html + public/app.js + public/styles.css
+  public/components/*/view.html (async UI components)
         |
         | HTTPS + JSON (session cookie)
         v

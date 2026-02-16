@@ -1,0 +1,49 @@
+<div class="centered-content">
+  <div class="page-header">
+    <h3>Settings</h3>
+    <button onclick="addSetting()"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 5v14M5 12h14" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+  </div>
+  <div id="settings-list"></div>
+  <div id="settings-no-data" class="no-data-message" style="display: none;">No data found. Click '+' to add a new item.</div>
+</div>
+
+<div id="edit-settings-modal" class="modal">
+  <div class="modal-content">
+    <div class="modal-header">
+      <h3>Edit Setting</h3>
+      <div id="settings-error-message" class="error-message"></div>
+    </div>
+    <div class="modal-body">
+      <label>ID <input id="edit-settings-id" readonly></label>
+      <label>Key <input id="edit-settings-key"></label>
+      <label>Value <textarea id="edit-settings-value"></textarea></label>
+      <div id="settings-audit-fields">
+        <label>Created Date <input id="edit-settings-created-date" readonly></label>
+        <label>Modified Date <input id="edit-settings-modified-date" readonly></label>
+        <label>Modified By <input id="edit-settings-modified-by" readonly></label>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button onclick="saveSetting()" id="settings-ok-btn">Ok</button>
+      <button onclick="closeModal()" id="settings-cancel-btn" class="cancel-btn">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<div id="delete-settings-modal" class="modal">
+  <div class="modal-content modal-delete">
+    <div class="modal-header">
+      <h3>Delete Setting</h3>
+    </div>
+    <div class="modal-body" style="text-align: center;">
+      <p style="margin: 15px 0; line-height: 1.6;">
+        <strong>Attention!</strong> You are about to delete the key: <br/><br/> <strong id="delete-settings-key"></strong>.<br><br/>
+        Continue?
+      </p>
+    </div>
+    <div class="modal-footer">
+      <button onclick="confirmDeleteSetting()" id="delete-settings-ok-btn">Ok</button>
+      <button onclick="closeModal()" id="delete-settings-cancel-btn" class="cancel-btn">Cancel</button>
+    </div>
+  </div>
+</div>

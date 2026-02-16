@@ -1,0 +1,91 @@
+<div class="centered-content">
+  <div class="page-header">
+    <h3>Layouts</h3>
+    <button onclick="openUploadModal();"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 5v14M5 12h14" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+  </div>
+  <div id="layouts-list"></div>
+  <div id="layouts-no-data" class="no-data-message" style="display: none;">No data found. Click '+' to upload an Excel file.</div>
+</div>
+
+<!-- Delete Preview Column Modal -->
+<div id="delete-preview-col-modal" class="modal">
+  <div class="modal-content modal-delete">
+    <div class="modal-header">
+      <h3>Delete Column</h3>
+    </div>
+    <div class="modal-body" style="text-align: center;">
+      <p style="margin: 15px 0; line-height: 1.6;">
+        <strong>Warning!</strong> You are about to delete the column: <br/><br/><strong id="delete-preview-col-name"></strong>.<br/><br/>
+        This column will not be included in the table.<br><br>
+        This action cannot be undone. Continue?
+      </p>
+    </div>
+    <div class="modal-footer">
+      <button onclick="confirmDeletePreviewCol()" id="delete-preview-col-ok-btn">Delete</button>
+      <button onclick="closeModal()" id="delete-preview-col-cancel-btn" class="cancel-btn">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Upload Excel Modal -->
+<div id="upload-modal" class="modal">
+  <div class="modal-content">
+    <div class="modal-header">
+      <h3>Upload Excel File</h3>
+      <div id="upload-error-message" class="error-message"></div>
+    </div>
+    <div class="modal-body">
+      <label>Layout Name <input id="upload-layout-name" placeholder="Enter layout name"></label>
+      <label>Description <textarea id="upload-description" placeholder="Optional description"></textarea></label>
+      <div style="margin: 20px 0; border: 2px dashed #ccc; padding: 40px; text-align: center; border-radius: 4px; background: #f9f9f9;" id="drop-zone">
+        <input type="file" id="excel-file-input" accept=".xlsx,.xls,.csv" style="display: none;" onchange="handleFileSelect(event)">
+        <p style="margin: 0 0 10px 0; color: #666;">Drag & drop an Excel file here or</p>
+        <button onclick="document.getElementById('excel-file-input').click()" style="background: #4CAF50; color: white; border: none; padding: 10px 20px; border-radius: 4px; cursor: pointer;">Browse Files</button>
+        <p style="margin: 10px 0 0 0; color: #999; font-size: 12px;">Accepted formats: .xlsx, .xls, .csv (max 10MB)</p>
+        <p id="selected-file-name" style="margin: 10px 0 0 0; color: #333; font-weight: bold;"></p>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button onclick="uploadAndPreview()" id="upload-ok-btn">Preview</button>
+      <button onclick="closeModal()" id="upload-cancel-btn" class="cancel-btn">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Preview Excel Modal -->
+<div id="preview-modal" class="modal">
+  <div class="modal-content" style="max-width: 900px; width: 90%;">
+    <div class="modal-header">
+      <h3>Preview Data & Configure Types</h3>
+      <div id="preview-error-message" class="error-message"></div>
+    </div>
+    <div class="modal-body">
+      <p style="margin: 0 0 15px 0; color: #666;">Review the detected column types and sample data. You can change the type for any column before creating the table.</p>
+      <div id="preview-content" style="max-height: 400px; overflow: auto;"></div>
+    </div>
+    <div class="modal-footer">
+      <button onclick="confirmImport()" id="preview-ok-btn">Create</button>
+      <button onclick="closeModal()" id="preview-cancel-btn" class="cancel-btn">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Delete Layout Modal -->
+<div id="delete-layout-modal" class="modal">
+  <div class="modal-content modal-delete">
+    <div class="modal-header">
+      <h3>Delete Layout</h3>
+    </div>
+    <div class="modal-body" style="text-align: center;">
+      <p style="margin: 15px 0; line-height: 1.6;">
+        <strong>Warning!</strong> You are about to delete the layout: <br/> <br/> <strong id="delete-layout-name"></strong>.<br/><br/1|>
+        This will permanently delete the entire table and all its data.<br><br>
+        This action cannot be undone. Continue?
+      </p>
+    </div>
+    <div class="modal-footer">
+      <button onclick="confirmDeleteLayout()" id="delete-layout-ok-btn">Delete</button>
+      <button onclick="closeModal()" id="delete-layout-cancel-btn" class="cancel-btn">Cancel</button>
+    </div>
+  </div>
+</div>

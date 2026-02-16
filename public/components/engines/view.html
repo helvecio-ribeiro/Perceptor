@@ -1,0 +1,50 @@
+<div class="centered-content">
+  <div class="page-header">
+    <h3>Engines</h3>
+    <button onclick="addEngine()"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 5v14M5 12h14" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+  </div>
+  <div id="engines-list"></div>
+  <div id="engines-no-data" class="no-data-message" style="display: none;">No data found. Click '+' to add a new item.</div>
+</div>
+
+<div id="edit-engine-modal" class="modal">
+  <div class="modal-content">
+    <div class="modal-header">
+      <h3>Edit Engine</h3>
+      <div id="engine-error-message" class="error-message"></div>
+    </div>
+    <div class="modal-body">
+      <label>ID <input id="edit-engine-id" readonly></label>
+      <label>Name <input id="edit-engine-name"></label>
+      <label>Description <textarea id="edit-engine-description"></textarea></label>
+      <label>Spawn <input id="edit-engine-spawn" placeholder="e.g., python3, bash (optional)"></label>
+      <div id="engine-audit-fields">
+        <label>Created Date <input id="edit-engine-created-date" readonly></label>
+        <label>Modified Date <input id="edit-engine-modified-date" readonly></label>
+        <label>Modified By <input id="edit-engine-modified-by" readonly></label>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button onclick="saveEngine()" id="engine-ok-btn">Ok</button>
+      <button onclick="closeModal()" id="engine-cancel-btn" class="cancel-btn">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<div id="delete-engine-modal" class="modal">
+  <div class="modal-content modal-delete">
+    <div class="modal-header">
+      <h3>Delete Engine</h3>
+    </div>
+    <div class="modal-body" style="text-align: center;">
+      <p style="margin: 15px 0; line-height: 1.6;">
+        <strong>Attention!</strong> You are about to delete the following engine:<br/><br/> <strong id="delete-engine-name"></strong>.<br><br/>
+        Continue?
+      </p>
+    </div>
+    <div class="modal-footer">
+      <button onclick="confirmDeleteEngine()" id="delete-engine-ok-btn">Ok</button>
+      <button onclick="closeModal()" id="delete-engine-cancel-btn" class="cancel-btn">Cancel</button>
+    </div>
+  </div>
+</div>

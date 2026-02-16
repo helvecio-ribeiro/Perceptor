@@ -162,8 +162,10 @@ Each uploaded Excel file creates a new table with:
 - **server.js**: Route registration for new endpoints
 
 ### Frontend Files
-- **public/index.html**: UI structure (pages and modals)
-- **public/app.js**: JavaScript functions for layouts management
+- **public/index.html**: SPA shell with placeholders (`data-component`)
+- **public/components/layouts/view.html**: Layouts page + upload/preview/delete modals
+- **public/components/dynamic-table/view.html**: Dynamic table page + row modals
+- **public/app.js**: JavaScript functions for layouts management and component loader
 - **public/styles.css**: Existing styles (no changes needed)
 
 ### Dependencies

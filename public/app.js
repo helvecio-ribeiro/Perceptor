@@ -73,6 +73,258 @@ let settingsPage = { current: 1, get pageSize() { return gridPageSize; }, total:
 let promptsPage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 };
 let uiFlowsPage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 };
 
+const uiComponentMap = {
+  jobs: 'components/jobs/view.html',
+  runs: 'components/runs/view.html',
+  users: 'components/users/view.html',
+  engines: 'components/engines/view.html',
+  prompts: 'components/prompts/view.html',
+  'ui-flows': 'components/ui-flows/view.html',
+  settings: 'components/settings/view.html',
+  layouts: 'components/layouts/view.html',
+  'dynamic-table': 'components/dynamic-table/view.html',
+  logs: 'components/logs/view.html',
+  shell: 'components/shell/view.html',
+};
+
+const uiComponentPromises = {};
+
+function emitComponentEvent(target, eventName, detail) {
+  if (!target) return;
+  target.dispatchEvent(new CustomEvent(eventName, { detail, bubbles: true }));
+}
+
+function emitComponentError(name, message, error, context) {
+  const host = document.querySelector(`[data-component="${name}"]`);
+  const detail = {
+    name,
+    message,
+    error: error ? String(error) : undefined,
+    context: context || null
+  };
+  emitComponentEvent(host, 'component-error', detail);
+}
+
+async function logClientError(detail) {
+  const payload = {
+    level: 'error',
+    message: detail.message || 'Component error',
+    component: detail.name || 'unknown',
+    context: detail.context || null,
+    error: detail.error || null
+  };
+  console.error(`[Component Error] ${payload.component}: ${payload.message}`, payload);
+  try {
+    await post('/api/client-logs', payload, { allowUnauthorized: true });
+  } catch (err) {
+    console.warn('Failed to send client log:', err);
+  }
+}
+
+document.addEventListener('component-error', (event) => {
+  const detail = event.detail || {};
+  showDashboardErrorBanner(detail.message || `Component error in ${detail.name || 'unknown'}`);
+  logClientError(detail);
+});
+
+function bindOnce(element, key, bindFn) {
+  if (!element) return;
+  if (element.dataset[key]) return;
+  element.dataset[key] = 'true';
+  bindFn(element);
+}
+
+function setupAdditionalRecipientsInput() {
+  const input = document.getElementById('jobAdditionalRecipientsInput');
+  bindOnce(input, 'recipientsBound', (el) => {
+    el.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ',' || event.key === ';') {
+        event.preventDefault();
+        addRecipientsFromInput();
+      }
+    });
+    el.addEventListener('blur', () => {
+      addRecipientsFromInput();
+    });
+  });
+}
+
+function setupJobFieldSync() {
+  const jobDesc = document.getElementById('jobDescription');
+  const jobOwner = document.getElementById('jobOwner');
+  const jobName = document.getElementById('jobName');
+
+  bindOnce(jobDesc, 'jobDescBound', (el) => {
+    el.addEventListener('input', () => {
+      currentJob.description = el.value;
+    });
+  });
+
+  bindOnce(jobOwner, 'jobOwnerBound', (el) => {
+    el.addEventListener('input', () => {
+      currentJob.owner = el.value;
+    });
+  });
+
+  bindOnce(jobName, 'jobNameBound', (el) => {
+    el.addEventListener('input', () => {
+      currentJob.name = el.value;
+    });
+  });
+}
+
+function setupRunScheduleControls() {
+  const scheduleLaterCheckbox = document.getElementById('schedule-later');
+  bindOnce(scheduleLaterCheckbox, 'scheduleLaterBound', (el) => {
+    el.addEventListener('change', (e) => {
+      const container = document.getElementById('schedule-datetime-container');
+      if (container) {
+        container.style.display = e.target.checked ? 'block' : 'none';
+      }
+
+      if (!e.target.checked) {
+        const repeatEnabled = document.getElementById('repeat-enabled');
+        const repeatOptions = document.getElementById('repeat-options-container');
+        if (repeatEnabled) repeatEnabled.checked = false;
+        if (repeatOptions) repeatOptions.style.display = 'none';
+      }
+    });
+  });
+
+  const repeatEnabledCheckbox = document.getElementById('repeat-enabled');
+  bindOnce(repeatEnabledCheckbox, 'repeatEnabledBound', (el) => {
+    el.addEventListener('change', (e) => {
+      const container = document.getElementById('repeat-options-container');
+      if (container) {
+        container.style.display = e.target.checked ? 'block' : 'none';
+      }
+    });
+  });
+
+  const repeatValueInput = document.getElementById('repeat-value');
+  bindOnce(repeatValueInput, 'repeatValueBound', (el) => {
+    el.addEventListener('input', () => {
+      const value = parseInt(el.value, 10);
+      if (!value || value < 1) {
+        el.value = '1';
+      }
+    });
+  });
+}
+
+function setupExcelUploadDragDrop() {
+  const dropZone = document.getElementById('drop-zone');
+  bindOnce(dropZone, 'dropZoneBound', (el) => {
+    const preventDefaults = (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+    };
+
+    ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+      el.addEventListener(eventName, preventDefaults, false);
+    });
+
+    ['dragenter', 'dragover'].forEach(eventName => {
+      el.addEventListener(eventName, () => {
+        el.style.borderColor = '#4CAF50';
+        el.style.background = '#e8f5e9';
+      }, false);
+    });
+
+    ['dragleave', 'drop'].forEach(eventName => {
+      el.addEventListener(eventName, () => {
+        el.style.borderColor = '#ccc';
+        el.style.background = '#f9f9f9';
+      }, false);
+    });
+
+    el.addEventListener('drop', (event) => {
+      const files = event.dataTransfer.files;
+      if (files.length > 0) {
+        const fileInput = document.getElementById('excel-file-input');
+        if (fileInput) {
+          fileInput.files = files;
+          handleFileSelect({ target: fileInput });
+        }
+      }
+    }, false);
+  });
+}
+
+const componentInit = {
+  jobs: () => {
+    setupAdditionalRecipientsInput();
+    setupJobFieldSync();
+  },
+  runs: () => {
+    setupRunScheduleControls();
+  },
+  layouts: () => {
+    setupExcelUploadDragDrop();
+  },
+};
+
+function showDashboardErrorBanner(message) {
+  const container = document.getElementById('dashboard-banner-container');
+  if (!container) return;
+
+  const banner = document.createElement('div');
+  banner.className = 'dashboard-banner';
+
+  const text = document.createElement('div');
+  text.className = 'dashboard-banner-text';
+  text.textContent = message;
+
+  const closeBtn = document.createElement('button');
+  closeBtn.className = 'dashboard-banner-close';
+  closeBtn.type = 'button';
+  closeBtn.innerHTML = '&times;';
+  closeBtn.addEventListener('click', () => banner.remove());
+
+  banner.appendChild(text);
+  banner.appendChild(closeBtn);
+  container.appendChild(banner);
+}
+
+async function loadUiComponent(name, path) {
+  const host = document.querySelector(`[data-component="${name}"]`);
+  if (!host) return;
+
+  emitComponentEvent(host, 'loading', { name });
+  try {
+    const response = await fetch(path, { cache: 'no-store' });
+    if (!response.ok) {
+      throw new Error(`Failed to load ${name}: ${response.status}`);
+    }
+    const html = await response.text();
+    host.innerHTML = html;
+    host.dataset.componentLoaded = 'true';
+    if (componentInit[name]) {
+      bindOnce(host, 'componentInit', () => componentInit[name]());
+    }
+    emitComponentEvent(host, 'loaded', { name });
+  } catch (error) {
+    host.dataset.componentLoaded = 'error';
+    emitComponentEvent(host, 'loaded', { name, error: error.message });
+    emitComponentError(name, `Failed to load ${name} component: ${error.message}`, error);
+  }
+}
+
+function loadUiComponents() {
+  const tasks = Object.entries(uiComponentMap).map(([name, path]) => loadUiComponent(name, path));
+  return Promise.allSettled(tasks);
+}
+
+async function ensureComponentLoaded(name) {
+  const host = document.querySelector(`[data-component="${name}"]`);
+  if (!host) return;
+  if (host.dataset.componentLoaded === 'true') return;
+  if (!uiComponentPromises[name]) {
+    uiComponentPromises[name] = loadUiComponent(name, uiComponentMap[name]);
+  }
+  await uiComponentPromises[name];
+}
+
 // Load grid page size from settings
 async function loadGridPageSize() {
   try {
@@ -88,6 +340,13 @@ async function loadGridPageSize() {
   }
 }
 
+document.addEventListener('DOMContentLoaded', () => {
+  loadUiComponents();
+  if (componentInit.jobs) {
+    componentInit.jobs();
+  }
+});
+
 // Check if current user is admin
 function isAdmin() {
   return currentUser && currentUser.admin === 1;
@@ -95,8 +354,11 @@ function isAdmin() {
 
 // Show restricted access modal
 function showRestrictedModal() {
-  const modal = document.getElementById('restricted-modal');
-  modal.style.display = 'flex';
+  ensureComponentLoaded('shell').then(() => {
+    const modal = document.getElementById('restricted-modal');
+    if (!modal) return;
+    modal.style.display = 'flex';
+  });
 }
 
 // Close restricted modal
@@ -283,30 +545,42 @@ let usersChart = null;
 let jobsChart = null;
 let runsPerDayChart = null;
 
-function setupChartPillHandlers() {
-  const pillBtns = document.querySelectorAll('.pill-btn');
-  pillBtns.forEach(btn => {
-    btn.addEventListener('click', function () {
-      const chartType = this.dataset.chart;
-      const days = this.dataset.days;
-
-      // Update active state for this chart's pills
-      document.querySelectorAll(`.pill-btn[data-chart="${chartType}"]`).forEach(p => p.classList.remove('active'));
-      this.classList.add('active');
-
-      // Reload the specific chart or label
-      if (chartType === 'users') {
-        loadUsersChart(days);
-      } else if (chartType === 'jobs') {
-        loadJobsChart(days);
-      } else if (chartType === 'runs') {
-        loadRunsCount(days);
-      } else if (chartType === 'runs-per-day') {
-        loadRunsPerDay(days);
+function applyDashboardRange(days) {
+  const chartTypes = ['users', 'jobs', 'runs', 'runs-per-day'];
+  chartTypes.forEach((chartType) => {
+    const pills = document.querySelectorAll(`.pill-btn[data-chart="${chartType}"]`);
+    pills.forEach((pill) => {
+      if (pill.dataset.days === String(days)) {
+        pill.classList.add('active');
+      } else {
+        pill.classList.remove('active');
       }
     });
   });
+
+  loadUsersChart(days);
+  loadJobsChart(days);
+  loadRunsCount(days);
+  loadRunsPerDay(days);
 }
+
+function setupChartPillHandlers() {
+  const pillBtns = document.querySelectorAll('.pill-btn');
+  pillBtns.forEach(btn => {
+    if (btn.dataset.dashboardBound) return;
+    btn.dataset.dashboardBound = 'true';
+    btn.addEventListener('click', function () {
+      const days = this.dataset.days;
+      const event = new CustomEvent('dashboard-range-change', { detail: { days } });
+      document.dispatchEvent(event);
+    });
+  });
+}
+
+document.addEventListener('dashboard-range-change', (event) => {
+  const days = event?.detail?.days || 7;
+  applyDashboardRange(days);
+});
 
 async function loadDashboardCharts() {
   const usersDays = document.querySelector('.pill-btn[data-chart="users"].active')?.dataset.days || 7;
@@ -682,21 +956,25 @@ function renderRunsOutcomeChart(data) {
         const idx = elements[0].index;
         const point = data[idx];
         if (!point || !point.id) return;
-        viewRunResult({ id: point.id, job_name: point.job_name });
+        ensureComponentLoaded('runs').then(() => {
+          viewRunResult({ id: point.id, job_name: point.job_name });
+        });
       }
     }
   });
 }
 
-function showJobs() {
+async function showJobs() {
+  await ensureComponentLoaded('jobs');
   showPage('jobs-page');
   loadJobs();
 }
 
-function showRuns() {
+async function showRuns() {
+  await ensureComponentLoaded('runs');
   showPage('runs-page');
   runsJobsCache = null;
-  loadRuns();
+  await loadRuns();
 
   // Clear any existing runs interval
   if (window.runsInterval) {
@@ -809,34 +1087,40 @@ function renderRunsJobFilter(jobs) {
   container.appendChild(filterRow);
 }
 
-function showUsers() {
+async function showUsers() {
+  await ensureComponentLoaded('users');
   showPage('users-page');
-  loadUsers(); // Placeholder
+  loadUsers();
 }
 
-function showEngines() {
+async function showEngines() {
+  await ensureComponentLoaded('engines');
   showPage('engines-page');
   loadEngines();
 }
 
-function showPrompts() {
+async function showPrompts() {
+  await ensureComponentLoaded('prompts');
   showPage('prompts-page');
   promptsPage.current = 1;
   loadPrompts();
 }
 
-function showUIFlows() {
+async function showUIFlows() {
+  await ensureComponentLoaded('ui-flows');
   showPage('ui-flows-page');
   uiFlowsPage.current = 1;
   loadUIFlows();
 }
 
-function showSettings() {
+async function showSettings() {
+  await ensureComponentLoaded('settings');
   showPage('settings-page');
   loadSettings();
 }
 
-function showLogs() {
+async function showLogs() {
+  await ensureComponentLoaded('logs');
   showPage('logs-page');
   loadLogs();
 }
@@ -857,6 +1141,7 @@ async function loadLogs() {
     }
   } catch (error) {
     console.error('Error loading logs:', error);
+    emitComponentError('logs', 'Error loading server logs', error);
     document.getElementById('logs-terminal').textContent = 'Error loading logs: ' + error.message;
   }
 }
@@ -1015,24 +1300,29 @@ async function logout() {
 }
 
 async function loadJobs() {
-  const response = await get(`/api/jobs?page=${jobsPage.current}&pageSize=${jobsPage.pageSize}`);
-  const jobs = response.data || response; // Support both old and new format
-  jobsPage.total = response.total || jobs.length;
+  try {
+    const response = await get(`/api/jobs?page=${jobsPage.current}&pageSize=${jobsPage.pageSize}`);
+    const jobs = response.data || response; // Support both old and new format
+    jobsPage.total = response.total || jobs.length;
 
-  const container = document.getElementById('jobs-list');
-  const noDataMsg = document.getElementById('jobs-no-data');
-  const configs = await loadGridConfigs();
-  const visibleColumns = configs.jobs;
+    const container = document.getElementById('jobs-list');
+    const noDataMsg = document.getElementById('jobs-no-data');
+    const configs = await loadGridConfigs();
+    const visibleColumns = configs.jobs;
 
-  if (jobs.length === 0) {
-    container.style.display = 'none';
-    noDataMsg.style.display = 'block';
-  } else {
-    container.style.display = 'block';
-    noDataMsg.style.display = 'none';
-    createDataGrid(container, jobs, (row) => editJob(row), async (row) => {
-      deleteJob(row);
-    }, visibleColumns, jobsPage, loadJobs);
+    if (jobs.length === 0) {
+      container.style.display = 'none';
+      noDataMsg.style.display = 'block';
+    } else {
+      container.style.display = 'block';
+      noDataMsg.style.display = 'none';
+      createDataGrid(container, jobs, (row) => editJob(row), async (row) => {
+        deleteJob(row);
+      }, visibleColumns, jobsPage, loadJobs);
+    }
+  } catch (error) {
+    emitComponentError('jobs', 'Error loading jobs', error);
+    console.error('Error loading jobs:', error);
   }
 }
 
@@ -1186,20 +1476,6 @@ function addRecipientsFromInput() {
   });
   renderRecipientsTokens();
 }
-
-document.addEventListener('DOMContentLoaded', () => {
-  const input = document.getElementById('jobAdditionalRecipientsInput');
-  if (!input) return;
-  input.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter' || event.key === ',' || event.key === ';') {
-      event.preventDefault();
-      addRecipientsFromInput();
-    }
-  });
-  input.addEventListener('blur', () => {
-    addRecipientsFromInput();
-  });
-});
 
 function renderEditorTasks() {
   const taskListEl = document.getElementById('editorTaskList');
@@ -1653,28 +1929,6 @@ function loadExampleJob() {
 }
 
 // Keep job fields in sync
-document.addEventListener('DOMContentLoaded', () => {
-  const jobDesc = document.getElementById('jobDescription');
-  const jobOwner = document.getElementById('jobOwner');
-  const jobName = document.getElementById('jobName');
-
-  if (jobDesc) {
-    jobDesc.addEventListener('input', () => {
-      currentJob.description = jobDesc.value;
-    });
-  }
-  if (jobOwner) {
-    jobOwner.addEventListener('input', () => {
-      currentJob.owner = jobOwner.value;
-    });
-  }
-  if (jobName) {
-    jobName.addEventListener('input', () => {
-      currentJob.name = jobName.value;
-    });
-  }
-});
-
 function editUser(row) {
   if (!requireAdmin('Editing users')) return;
 
@@ -1794,22 +2048,27 @@ async function loadGridConfigs() {
 }
 
 async function loadUsers() {
-  const response = await get(`/api/users?page=${usersPage.current}&pageSize=${usersPage.pageSize}`);
-  const users = response.data || response;
-  usersPage.total = response.total || users.length;
+  try {
+    const response = await get(`/api/users?page=${usersPage.current}&pageSize=${usersPage.pageSize}`);
+    const users = response.data || response;
+    usersPage.total = response.total || users.length;
 
-  const container = document.getElementById('users-list');
-  const noDataMsg = document.getElementById('users-no-data');
-  const configs = await loadGridConfigs();
-  const visibleColumns = configs.users;
+    const container = document.getElementById('users-list');
+    const noDataMsg = document.getElementById('users-no-data');
+    const configs = await loadGridConfigs();
+    const visibleColumns = configs.users;
 
-  if (users.length === 0) {
-    container.style.display = 'none';
-    noDataMsg.style.display = 'block';
-  } else {
-    container.style.display = 'block';
-    noDataMsg.style.display = 'none';
-    createDataGrid(container, users, (row) => editUser(row), (row) => deleteUser(row), visibleColumns, usersPage, loadUsers);
+    if (users.length === 0) {
+      container.style.display = 'none';
+      noDataMsg.style.display = 'block';
+    } else {
+      container.style.display = 'block';
+      noDataMsg.style.display = 'none';
+      createDataGrid(container, users, (row) => editUser(row), (row) => deleteUser(row), visibleColumns, usersPage, loadUsers);
+    }
+  } catch (error) {
+    emitComponentError('users', 'Error loading users', error);
+    console.error('Error loading users:', error);
   }
 }
 
@@ -1867,6 +2126,7 @@ async function loadRuns() {
     }
   } catch (error) {
     console.error('Error loading runs:', error);
+    emitComponentError('runs', 'Error loading runs', error);
   }
 }
 
@@ -1925,6 +2185,7 @@ async function loadRunLogs(runId) {
     }
   } catch (error) {
     console.error('Error loading run logs:', error);
+    emitComponentError('runs', 'Error loading run logs', error, { runId });
     document.getElementById('run-logs-terminal').textContent = 'Error loading logs: ' + error.message;
   }
 }
@@ -1962,6 +2223,7 @@ async function loadRunReplays(runId) {
     });
   } catch (error) {
     console.error('Error loading run replays:', error);
+    emitComponentError('runs', 'Error loading run replays', error, { runId });
   }
 }
 
@@ -1990,6 +2252,7 @@ async function loadRunScreenshots(runId) {
     });
   } catch (error) {
     console.error('Error loading run screenshots:', error);
+    emitComponentError('runs', 'Error loading run screenshots', error, { runId });
   }
 }
 
@@ -2086,76 +2349,6 @@ async function openAddRunModal() {
 }
 
 // Toggle schedule datetime visibility
-document.addEventListener('DOMContentLoaded', () => {
-  const scheduleLaterCheckbox = document.getElementById('schedule-later');
-  if (scheduleLaterCheckbox) {
-    scheduleLaterCheckbox.addEventListener('change', (e) => {
-      const container = document.getElementById('schedule-datetime-container');
-      container.style.display = e.target.checked ? 'block' : 'none';
-
-      // Hide repeat options if schedule is disabled
-      if (!e.target.checked) {
-        document.getElementById('repeat-enabled').checked = false;
-        document.getElementById('repeat-options-container').style.display = 'none';
-      }
-    });
-  }
-
-  const repeatEnabledCheckbox = document.getElementById('repeat-enabled');
-  if (repeatEnabledCheckbox) {
-    repeatEnabledCheckbox.addEventListener('change', (e) => {
-      const container = document.getElementById('repeat-options-container');
-      container.style.display = e.target.checked ? 'block' : 'none';
-    });
-  };
-
-  const repeatValueInput = document.getElementById('repeat-value');
-  if (repeatValueInput) {
-    repeatValueInput.addEventListener('input', () => {
-      const value = parseInt(repeatValueInput.value, 10);
-      if (!value || value < 1) {
-        repeatValueInput.value = '1';
-      }
-    });
-  }
-
-  // Setup drag-and-drop for Excel upload
-  const dropZone = document.getElementById('drop-zone');
-  if (dropZone) {
-    ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
-      dropZone.addEventListener(eventName, preventDefaults, false);
-    });
-
-    function preventDefaults(e) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
-
-    ['dragenter', 'dragover'].forEach(eventName => {
-      dropZone.addEventListener(eventName, () => {
-        dropZone.style.borderColor = '#4CAF50';
-        dropZone.style.background = '#e8f5e9';
-      }, false);
-    });
-
-    ['dragleave', 'drop'].forEach(eventName => {
-      dropZone.addEventListener(eventName, () => {
-        dropZone.style.borderColor = '#ccc';
-        dropZone.style.background = '#f9f9f9';
-      }, false);
-    });
-
-    dropZone.addEventListener('drop', (e) => {
-      const files = e.dataTransfer.files;
-      if (files.length > 0) {
-        const fileInput = document.getElementById('excel-file-input');
-        fileInput.files = files;
-        handleFileSelect({ target: fileInput });
-      }
-    }, false);
-  }
-});
-
 
 function handleFileSelect(event) {
   const file = event.target.files[0];
@@ -2215,27 +2408,33 @@ async function saveNewRun() {
     await loadRuns();
   } catch (error) {
     console.error('Error creating run:', error);
+    emitComponentError('runs', 'Error creating run', error);
     errorMsg.textContent = 'Failed to create run: ' + error.message;
   }
 }
 
 async function loadEngines() {
-  const response = await get(`/api/engines?page=${enginesPage.current}&pageSize=${enginesPage.pageSize}`);
-  const engines = response.data || response;
-  enginesPage.total = response.total || engines.length;
+  try {
+    const response = await get(`/api/engines?page=${enginesPage.current}&pageSize=${enginesPage.pageSize}`);
+    const engines = response.data || response;
+    enginesPage.total = response.total || engines.length;
 
-  const container = document.getElementById('engines-list');
-  const noDataMsg = document.getElementById('engines-no-data');
-  const configs = await loadGridConfigs();
-  const visibleColumns = configs.engines;
+    const container = document.getElementById('engines-list');
+    const noDataMsg = document.getElementById('engines-no-data');
+    const configs = await loadGridConfigs();
+    const visibleColumns = configs.engines;
 
-  if (engines.length === 0) {
-    container.style.display = 'none';
-    noDataMsg.style.display = 'block';
-  } else {
-    container.style.display = 'block';
-    noDataMsg.style.display = 'none';
-    createDataGrid(container, engines, (row) => editEngine(row), (row) => deleteEngine(row), visibleColumns, enginesPage, loadEngines);
+    if (engines.length === 0) {
+      container.style.display = 'none';
+      noDataMsg.style.display = 'block';
+    } else {
+      container.style.display = 'block';
+      noDataMsg.style.display = 'none';
+      createDataGrid(container, engines, (row) => editEngine(row), (row) => deleteEngine(row), visibleColumns, enginesPage, loadEngines);
+    }
+  } catch (error) {
+    emitComponentError('engines', 'Error loading engines', error);
+    console.error('Error loading engines:', error);
   }
 }
 
@@ -2358,6 +2557,11 @@ async function loadFileGrid(folderName, listId, noDataId, pageState, visibleColu
     pageState.total = response.total || files.length;
   } catch (error) {
     console.error('Error loading files:', error);
+    if (folderName === promptsFolder) {
+      emitComponentError('prompts', 'Error loading prompts', error);
+    } else if (folderName === 'ui_flows') {
+      emitComponentError('ui-flows', 'Error loading UI flows', error);
+    }
     const container = document.getElementById(listId);
     if (container) {
       container.style.display = 'block';
@@ -2408,6 +2612,7 @@ async function loadPrompts() {
     }
   } catch (error) {
     console.error('Error loading files:', error);
+    emitComponentError('prompts', 'Error loading prompts', error);
     const container = document.getElementById('prompts-list');
     if (container) {
       container.style.display = 'block';
@@ -2559,6 +2764,7 @@ async function loadUIFlows() {
     }
   } catch (error) {
     console.error('Error loading UI flows:', error);
+    emitComponentError('ui-flows', 'Error loading UI flows', error);
     const container = document.getElementById('ui-flows-list');
     if (container) {
       container.style.display = 'block';
@@ -2644,22 +2850,27 @@ async function confirmDeleteUIFlow() {
 }
 
 async function loadSettings() {
-  const response = await get(`/api/settings?page=${settingsPage.current}&pageSize=${settingsPage.pageSize}`);
-  const settings = response.data || response;
-  settingsPage.total = response.total || settings.length;
+  try {
+    const response = await get(`/api/settings?page=${settingsPage.current}&pageSize=${settingsPage.pageSize}`);
+    const settings = response.data || response;
+    settingsPage.total = response.total || settings.length;
 
-  const container = document.getElementById('settings-list');
-  const noDataMsg = document.getElementById('settings-no-data');
-  const configs = await loadGridConfigs();
-  const visibleColumns = configs.settings;
+    const container = document.getElementById('settings-list');
+    const noDataMsg = document.getElementById('settings-no-data');
+    const configs = await loadGridConfigs();
+    const visibleColumns = configs.settings;
 
-  if (settings.length === 0) {
-    container.style.display = 'none';
-    noDataMsg.style.display = 'block';
-  } else {
-    container.style.display = 'block';
-    noDataMsg.style.display = 'none';
-    createDataGrid(container, settings, (row) => editSetting(row), (row) => deleteSetting(row), visibleColumns, settingsPage, loadSettings);
+    if (settings.length === 0) {
+      container.style.display = 'none';
+      noDataMsg.style.display = 'block';
+    } else {
+      container.style.display = 'block';
+      noDataMsg.style.display = 'none';
+      createDataGrid(container, settings, (row) => editSetting(row), (row) => deleteSetting(row), visibleColumns, settingsPage, loadSettings);
+    }
+  } catch (error) {
+    emitComponentError('settings', 'Error loading settings', error);
+    console.error('Error loading settings:', error);
   }
 }
 
@@ -3153,7 +3364,8 @@ let currentLayoutTableName = null;
 let uploadedPreviewData = null;
 
 // Show Layouts page
-function showLayouts() {
+async function showLayouts() {
+  await ensureComponentLoaded('layouts');
   document.querySelectorAll('.page').forEach(p => p.style.display = 'none');
   document.getElementById('layouts-page').style.display = 'block';
 
@@ -3204,6 +3416,7 @@ async function loadLayouts() {
 
   } catch (error) {
     console.error('Failed to load layouts:', error);
+    emitComponentError('layouts', 'Failed to load layouts', error);
     const list = document.getElementById('layouts-list');
     if (list) {
       list.innerHTML = `<div style="padding: 20px; color: #d32f2f;">Failed to load layouts: ${error.message}</div>`;
@@ -3414,6 +3627,7 @@ async function viewLayoutTable(tableName, layoutName) {
   currentLayoutTableName = tableName;
   dynamicTablePage.current = 1;
 
+  await ensureComponentLoaded('dynamic-table');
   document.querySelectorAll('.page').forEach(p => p.style.display = 'none');
   document.getElementById('dynamic-table-page').style.display = 'block';
   document.getElementById('dynamic-table-title').textContent = layoutName;
@@ -3633,6 +3847,7 @@ async function loadDynamicTable() {
 
   } catch (error) {
     console.error('Failed to load table data:', error);
+    emitComponentError('dynamic-table', 'Failed to load table data', error, { table: currentLayoutTableName });
     const list = document.getElementById('dynamic-table-list');
     if (list) {
       list.innerHTML = `<div style="padding: 20px; color: #d32f2f;">Failed to load table data: ${error.message}</div>`;

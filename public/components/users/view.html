@@ -1,0 +1,55 @@
+<div class="centered-content">
+  <div class="page-header">
+    <h3>Users Management</h3>
+    <button onclick="addUser()"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 5v14M5 12h14" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+  </div>
+  <div id="users-list"></div>
+  <div id="users-no-data" class="no-data-message" style="display: none;">No data found. Click '+' to add a new item.</div>
+</div>
+
+<div id="edit-user-modal" class="modal">
+  <div class="modal-content">
+    <div class="modal-header">
+      <h3>Edit User</h3>
+      <div id="error-message" class="error-message"></div>
+    </div>
+    <div class="modal-body">
+      <label>ID <input id="edit-id" readonly></label>
+      <label>Username <input id="edit-username"></label>
+      <label>Email <input id="edit-email" type="email"></label>
+      <label id="password-label" style="display: none;">Password <input id="edit-password" type="password"></label>
+      <label>Name <input id="edit-name"></label>
+      <label>Picture <input id="edit-picture"></label>
+      <label class="inline-checkbox"><input id="edit-admin" type="checkbox">Admin</label>
+      <label class="inline-checkbox"><input id="edit-approved" type="checkbox">Approved</label>
+      <div id="user-audit-fields" style="display: none;">
+        <label>Created Date <input id="edit-user-created-date" readonly></label>
+        <label>Modified Date <input id="edit-user-modified-date" readonly></label>
+        <label>Modified By <input id="edit-user-modified-by" readonly></label>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button onclick="saveUser()" id="ok-btn">Ok</button>
+      <button onclick="closeModal()" id="cancel-btn" class="cancel-btn">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<div id="delete-user-modal" class="modal">
+  <div class="modal-content modal-delete">
+    <div class="modal-header">
+      <h3>Delete User</h3>
+    </div>
+    <div class="modal-body" style="text-align: center;">
+      <p style="margin: 15px 0; line-height: 1.6;">
+        <strong>Attention!</strong> You are about to delete the following user:<br/><br/> <strong id="delete-username"></strong>.<br/><br/>
+        They will lose access to Perceptor.<br><br>
+        Continue?
+      </p>
+    </div>
+    <div class="modal-footer">
+      <button onclick="confirmDeleteUser()" id="delete-ok-btn">Ok</button>
+      <button onclick="closeModal()" id="delete-cancel-btn" class="cancel-btn">Cancel</button>
+    </div>
+  </div>
+</div>

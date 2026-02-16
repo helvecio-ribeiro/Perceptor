@@ -1,0 +1,27 @@
+<div class="centered-content">
+  <div class="page-header">
+    <h3>Jobs</h3>
+    <button onclick="addJob()"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 5v14M5 12h14" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+  </div>
+  <div id="jobs-list"></div>
+  <div id="jobs-no-data" class="no-data-message" style="display: none;">No data found. Click '+' to add a new item.</div>
+</div>
+
+<div id="delete-job-modal" class="modal">
+  <div class="modal-content modal-delete">
+    <div class="modal-header">
+      <h3>Delete Job</h3>
+    </div>
+    <div class="modal-body" style="text-align: center;">
+      <p style="margin: 15px 0; line-height: 1.6;">
+        <strong>Attention!</strong> You are about to delete the following job: <br/><br/> <strong id="delete-job-name"></strong>.<br/><br/>
+        This will also delete all associated tasks.<br><br>
+        Continue?
+      </p>
+    </div>
+    <div class="modal-footer">
+      <button onclick="confirmDeleteJob()" id="delete-job-ok-btn">Ok</button>
+      <button onclick="closeModal()" id="delete-job-cancel-btn" class="cancel-btn">Cancel</button>
+    </div>
+  </div>
+</div>

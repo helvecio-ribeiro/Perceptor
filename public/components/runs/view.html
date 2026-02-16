@@ -1,0 +1,139 @@
+<div class="centered-content">
+  <div class="page-header">
+    <h3>Runs</h3>
+    <div style="display: flex; align-items: center; gap: 10px;">
+      <button onclick="loadRuns()" style="background: transparent; border: none; padding: 8px; cursor: pointer; display: flex; align-items: center; justify-content: center;">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M23 4v6h-6M1 20v-6h6" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+      <button onclick="openAddRunModal()" class="add-btn">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M12 5v14M5 12h14" stroke="#333" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div id="runs-filter-bar"></div>
+  <div id="runs-chart-container" style="width: 100%; margin-bottom: 10px;">
+    <canvas id="runs-outcome-chart" style="width: 100%; height: 200px;"></canvas>
+  </div>
+  <div id="runs-list"></div>
+  <div id="runs-no-data" class="no-data-message" style="display: none;">No data found. Click '+' to add a new item.</div>
+</div>
+
+<!-- Result Modal -->
+<div id="result-modal" class="modal">
+  <div class="modal-content">
+    <div class="modal-header">
+      <h3>Run Result</h3>
+    </div>
+    <div class="modal-body">
+      <pre id="result-content" style="background-color: #f4f4f4; padding: 10px; border-radius: 5px; overflow-x: auto; max-height: 400px;"></pre>
+    </div>
+    <div class="modal-footer">
+      <button onclick="closeModal()">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- Run Logs Modal -->
+<div id="run-logs-modal" class="modal">
+  <div class="modal-content" style="width: 90%; max-width: 1200px; height: 80vh;">
+    <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center;">
+      <h3 style="max-width: 400px; margin: 0;">Run Logs - Run #<span id="run-logs-id"></span> (<span id="run-logs-job"></span>)</h3>
+      <div style="display: flex; align-items: center; gap: 8px;">
+        <div id="run-replays" style="display: flex; align-items: center; gap: 6px;"></div>
+        <div id="run-screenshots" style="display: flex; align-items: center; gap: 6px;"></div>
+        <button onclick="refreshRunLogs()" style="background: transparent; border: none; padding: 4px; cursor: pointer; display: flex; align-items: center;">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M23 4v6h-6M1 20v-6h6" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+    <div class="modal-body" style="flex: 1; overflow: hidden; display: flex; flex-direction: column; padding: 0;">
+      <div style="padding: 15px 20px 10px 20px;">
+        <input id="run-logs-search" type="text" placeholder="Search logs..." style="width: 100%; padding: 8px 12px; font-size: 13px; border: 1px solid #ccc; border-radius: 10px; box-sizing: border-box;" oninput="highlightRunLogsSearch()">
+      </div>
+      <div id="run-logs-terminal" style="background: #1e1e1e; color: #d4d4d4; font-family: 'Courier New', monospace; font-size: 13px; padding: 15px 20px; flex: 1; overflow-y: auto; white-space: pre-wrap; word-wrap: break-word; margin: 0 20px 20px 20px; border-radius: 10px;"></div>
+    </div>
+    <div class="modal-footer">
+      <button onclick="closeModal()">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- Abort Run Modal -->
+<div id="abort-run-modal" class="modal">
+  <div class="modal-content modal-delete">
+    <div class="modal-header">
+      <h3>Abort Run</h3>
+    </div>
+    <div class="modal-body" style="text-align: center;">
+      <p style="margin: 15px 0; line-height: 1.6;">
+        <strong>Attention!</strong> You are about to abort run <strong>#<span id="abort-run-id"></span></strong> for job <strong id="abort-run-job-name"></strong>.<br><br>
+        This will set the run status to 'aborted' and mark it as finished.<br><br>
+        Continue?
+      </p>
+    </div>
+    <div class="modal-footer">
+      <button onclick="confirmAbortRun()" id="abort-run-ok-btn">Ok</button>
+      <button onclick="closeModal()" id="abort-run-cancel-btn" class="cancel-btn">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Add Run Modal -->
+<div id="add-run-modal" class="modal">
+  <div class="modal-content modal-add">
+    <div class="modal-header">
+      <h3>New Run</h3>
+    </div>
+    <div id="run-error-message" class="error-message"></div>
+    <div class="modal-body">
+      <label for="run-job">Job *</label>
+      <select id="run-job" required>
+        <option value="">-- Select Job --</option>
+      </select>
+      
+      <div style="margin-top: 15px;">
+        <label class="inline-checkbox">
+          <input type="checkbox" id="schedule-later">
+          <span>Schedule for later</span>
+        </label>
+      </div>
+      
+      <div id="schedule-datetime-container" style="display: none; margin-top: 15px;">
+        <label for="schedule-datetime">Scheduled Date & Time</label>
+        <input type="datetime-local" id="schedule-datetime" style="width: 100%;">
+        
+        <div style="margin-top: 15px;">
+          <label class="inline-checkbox">
+            <input type="checkbox" id="repeat-enabled">
+            <span>Repeat this run</span>
+          </label>
+        </div>
+        
+        <div id="repeat-options-container" style="display: none; margin-top: 15px;">
+          <label for="repeat-config">Repeat every</label>
+          <div style="display: flex; gap: 10px;">
+            <input type="number" id="repeat-value" min="1" value="1" style="width: 80px;">
+            <select id="repeat-unit" style="flex: 1;">
+              <option value="minutes">minute(s)</option>
+              <option value="hours">hour(s)</option>
+              <option value="days">day(s)</option>
+              <option value="weeks">week(s)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button onclick="saveNewRun()">Ok</button>
+      <button onclick="closeModal()" class="cancel-btn">Cancel</button>
+    </div>
+  </div>
+</div>

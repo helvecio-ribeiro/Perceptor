@@ -133,6 +133,26 @@ app.use('/api/layouts', require('./routes/layouts'));
 app.use('/api/dynamic-tables', require('./routes/dynamic-tables'));
 app.use('/api/files', require('./routes/files'));
 
+// Client-side error logging
+app.post('/api/client-logs', (req, res) => {
+  const { level, message, component, context, error } = req.body || {};
+  const userId = req.session && req.session.userId ? req.session.userId : 'anonymous';
+  const payload = {
+    userId,
+    component: component || 'unknown',
+    message: message || 'Client log',
+    context: context || null,
+    error: error || null
+  };
+
+  if (level === 'error') {
+    console.error('[Client]', payload);
+  } else {
+    console.log('[Client]', payload);
+  }
+  res.json({ success: true });
+});
+
 // REST endpoint for polling
 app.get('/api/connected-users', (req, res) => {
   res.json({ count: activeConnections });

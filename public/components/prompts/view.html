@@ -1,0 +1,45 @@
+<div class="centered-content">
+  <div class="page-header">
+    <h3>Prompts</h3>
+    <button onclick="addPrompt()"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 5v14M5 12h14" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+  </div>
+  <div id="prompts-list"></div>
+  <div id="prompts-no-data" class="no-data-message" style="display: none;">No data found. Click '+' to add a new prompt.</div>
+</div>
+
+<div id="edit-prompt-modal" class="modal">
+  <div class="modal-content">
+    <div class="modal-header">
+      <h3 id="prompt-modal-title">Edit Prompt</h3>
+      <div id="prompt-error-message" class="error-message"></div>
+    </div>
+    <div class="modal-body">
+      <label>Name <input id="edit-prompt-name"></label>
+      <label>System <textarea id="edit-prompt-system" style="min-height: 120px;"></textarea></label>
+      <label>Instructions <textarea id="edit-prompt-instructions" style="min-height: 160px;"></textarea></label>
+      <label>Output Format <textarea id="edit-prompt-output-format" style="min-height: 140px;"></textarea></label>
+    </div>
+    <div class="modal-footer">
+      <button onclick="savePrompt()" id="prompt-ok-btn">Ok</button>
+      <button onclick="closeModal()" id="prompt-cancel-btn" class="cancel-btn">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<div id="delete-prompt-modal" class="modal">
+  <div class="modal-content modal-delete">
+    <div class="modal-header">
+      <h3>Delete Prompt</h3>
+    </div>
+    <div class="modal-body" style="text-align: center;">
+      <p style="margin: 15px 0; line-height: 1.6;">
+        <strong>Attention!</strong> You are about to delete the following prompt:<br/><br/> <strong id="delete-prompt-name"></strong>.<br><br/>
+        Continue?
+      </p>
+    </div>
+    <div class="modal-footer">
+      <button onclick="confirmDeletePrompt()" id="delete-prompt-ok-btn">Ok</button>
+      <button onclick="closeModal()" id="delete-prompt-cancel-btn" class="cancel-btn">Cancel</button>
+    </div>
+  </div>
+</div>
