@@ -1,4 +1,4 @@
-# Perceptor MVP
+# Versa MVP
 
 A full-stack web application for managing jobs with nested task workflows, user management, and system configuration. Built with Node.js, Express, and SQLite.
 
@@ -399,7 +399,7 @@ users (1) ──< (N) users [modified_by] # Self-referencing audit trail
 
 ## Setting Up Execution Engines
 
-Engines define how tasks are executed. Create engines via the **Engines** page in Perceptor.
+Engines define how tasks are executed. Create engines via the **Engines** page in Versa.
 
 ### Simple Engines (Direct Execution)
 
@@ -411,7 +411,7 @@ These engines execute files directly without special handling:
 | **Node.js** | `node` | `app.js --port 3000` | JavaScript execution |
 
 **How it works:**
-- Perceptor calls: `spawn("python3", ["script.py", "arg1", "arg2"])`
+- Versa calls: `spawn("python3", ["script.py", "arg1", "arg2"])`
 - User only needs to know: Put the script path and arguments in the task parameters
 
 **Python venv wrapper (recommended):**
@@ -466,7 +466,7 @@ These engines require wrapper scripts to handle shell syntax, quoting, or specia
    sudo apt-get install ffmpeg
    ```
 
-3. **Create Puppeteer engine in Perceptor:**
+3. **Create Puppeteer engine in Versa:**
    - Go to **Engines** page
    - Click **New Engine**
    - Name: `Puppeteer`
@@ -647,7 +647,7 @@ If you're deploying on a local Mac (e.g., Mac mini) and want HTTPS without brows
   - Creates a trusted cert for `perceptor.internal`
   - Configures Nginx to proxy `https://perceptor.internal` → `https://localhost:3000`
 
-After running the script, make sure `perceptor.internal` resolves to the Mac mini (DNS or `/etc/hosts`), then start Perceptor with `npm start`.
+After running the script, make sure `perceptor.internal` resolves to the Mac mini (DNS or `/etc/hosts`), then start Versa with `npm start`.
 
 ## Frontend Architecture
 

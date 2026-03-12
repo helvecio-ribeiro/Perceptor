@@ -2,7 +2,7 @@
 
 ## Overview
 
-Perceptor supports **macro substitution** in task parameters, allowing you to reference sensitive values (credentials, API keys, passwords) stored in the Settings table without hardcoding them in your scripts or task configurations.
+Versa supports **macro substitution** in task parameters, allowing you to reference sensitive values (credentials, API keys, passwords) stored in the Settings table without hardcoding them in your scripts or task configurations.
 
 ## Why Use Macros?
 
@@ -227,7 +227,7 @@ Change environment by updating settings, not jobs!
 
 5. **Avoid Logging Credentials**
    - Scripts should not echo credential parameters
-   - Perceptor logs macro substitutions, not values
+   - Versa logs macro substitutions, not values
 
 ### ⚠️ Security Warnings
 
@@ -455,7 +455,7 @@ If you need literal braces in parameters:
 **Solutions**:
 1. Verify setting value is correct credential
 2. Check credential hasn't expired
-3. Test credential manually outside Perceptor
+3. Test credential manually outside Versa
 4. Ensure setting is marked as encrypted
 
 ## Future Enhancements

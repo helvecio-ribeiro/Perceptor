@@ -1,6 +1,6 @@
 # Python Scripts
 
-This folder holds Python scripts used by Perceptor tasks to execute service workflows.
+This folder holds Python scripts used by Versa tasks to execute service workflows.
 
 - Add new scripts here and reference them in task parameters.
 - Keep filenames simple (no spaces) to avoid argument parsing issues.

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-// Conditional startup script for Perceptor
+// Conditional startup script for Versa
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -22,7 +22,7 @@ console.log(`[Startup] SMTP_HOST: ${smtpHost}`);
 const processes = [];
 
 // Always start the main server
-console.log('[Startup] Starting Perceptor server...');
+console.log('[Startup] Starting Versa server...');
 const server = spawn('node', ['server.js'], {
   stdio: 'inherit',
   cwd: __dirname

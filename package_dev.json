@@ -1,7 +1,7 @@
 {
   "name": "gbm-perceptor-mvp",
   "version": "1.0.0",
-  "description": "GBM Perceptor MVP - A web application for managing and running GBM tasks and jobs",
+  "description": "GBM Versa MVP - A web application for managing and running GBM tasks and jobs",
   "main": "server.js",
   "scripts": {
     "start": "npm-run-all --parallel start:*",

@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Installs nginx + mkcert (via Homebrew), creates certs for perceptor.internal,
-# configures nginx as a reverse proxy, and ensures Perceptor HTTPS certs exist.
+# configures nginx as a reverse proxy, and ensures Versa HTTPS certs exist.
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CERT_DIR="$ROOT_DIR/tools/certs"
@@ -32,9 +32,9 @@ echo "==> Creating TLS cert for ${HOSTNAME}"
 mkdir -p "$CERT_DIR"
 mkcert -cert-file "$CERT_PATH" -key-file "$KEY_PATH" "$HOSTNAME"
 
-echo "==> Ensuring Perceptor HTTPS certs exist (server.cert/server.key)"
+echo "==> Ensuring Versa HTTPS certs exist (server.cert/server.key)"
 if [[ ! -f "$ROOT_DIR/server.cert" || ! -f "$ROOT_DIR/server.key" ]]; then
-  echo "Generating self-signed cert for Perceptor (localhost) ..."
+  echo "Generating self-signed cert for Versa (localhost) ..."
   openssl req -x509 -nodes -newkey rsa:2048 \
     -keyout "$ROOT_DIR/server.key" \
     -out "$ROOT_DIR/server.cert" \
@@ -105,12 +105,12 @@ Done.
 
 Why nginx for local deployments:
 - Gives you HTTPS on port 443 with a trusted cert (no browser warnings).
-- Keeps Perceptor on localhost:3000 and hides it behind a reverse proxy.
+- Keeps Versa on localhost:3000 and hides it behind a reverse proxy.
 - Lets you control access later (IP allowlist, auth) without changing the app.
 
 Next steps:
 1) Ensure ${HOSTNAME} resolves to this Mac mini (DNS or /etc/hosts).
-2) Start Perceptor in another terminal:
+2) Start Versa in another terminal:
    npm install
    npm start
 

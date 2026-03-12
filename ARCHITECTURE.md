@@ -1,4 +1,4 @@
-# Perceptor Architecture (Verified)
+# Versa Architecture (Verified)
 
 ## Runtime Topology
 

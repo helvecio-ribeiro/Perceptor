@@ -41,10 +41,10 @@ fi
 echo "==> Installing PM2"
 npm install -g pm2
 
-echo "==> Starting Perceptor with PM2"
+echo "==> Starting Versa with PM2"
 pm2 start start.js --name perceptor
 pm2 save
 pm2 startup
 
 echo ""
-echo "Done. Access Perceptor at https://<pi-hostname>:3000"
+echo "Done. Access Versa at https://<pi-hostname>:3000"

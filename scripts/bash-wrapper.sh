@@ -1,5 +1,5 @@
 #!/bin/bash
-# Bash wrapper for Perceptor
+# Bash wrapper for Versa
 # Allows users to pass raw commands without worrying about -c flag or quoting
 # Usage: bash-wrapper.sh command args...
 

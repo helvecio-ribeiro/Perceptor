@@ -19,9 +19,9 @@ npm install
 brew install ffmpeg  # macOS (or apt-get install ffmpeg on Linux)
 ```
 
-### 2. Add Engine to Perceptor
+### 2. Add Engine to Versa
 
-In Perceptor UI → **Engines** page:
+In Versa UI → **Engines** page:
 - **Name:** Puppeteer
 - **Spawn:** scripts/puppeteer-wrapper.sh
 - **Description:** Chrome DevTools Recorder playback
@@ -37,7 +37,7 @@ In Perceptor UI → **Engines** page:
 
 ### 4. Create a Task
 
-In Perceptor → **Jobs** → Add Task:
+In Versa → **Jobs** → Add Task:
 - **Engine:** Puppeteer
 - **Parameters:** `scripts/my-test.json`
 - Note: The runner script is in the engine's spawn field
@@ -63,10 +63,10 @@ Just the JSON file path - the wrapper script handles calling `node scripts/puppe
 
 ## Output Files
 
-When running via Perceptor jobs:
+When running via Versa jobs:
 - **Video:** `logs/run_<runId>_replay.mp4`
 - **Error Screenshots:** `logs/run_<runId>_error-step-<N>.png`
-- **Logs:** `logs/run_<runId>.log` (Perceptor run log)
+- **Logs:** `logs/run_<runId>.log` (Versa run log)
 
 All files for a run are grouped together in the `logs/` directory with the same `run_<runId>` prefix.
 
@@ -116,7 +116,7 @@ Videos and screenshots are automatically organized in the `logs/` directory:
 ```bash
 ls -lh logs/run_123_*
 # Example output:
-# logs/run_123.log               (Perceptor run log)
+# logs/run_123.log               (Versa run log)
 # logs/run_123_replay.mp4        (Video recording)
 # logs/run_123_error-step-4.png  (Error screenshot)
 # logs/run_123_error-step-4_replay_2.png  (Error screenshot for replay 2)

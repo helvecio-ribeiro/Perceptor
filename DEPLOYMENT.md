@@ -1,6 +1,6 @@
-# Perceptor EC2 Deployment Guide
+# Versa EC2 Deployment Guide
 
-This guide provides step-by-step instructions for deploying Perceptor to an AWS EC2 instance.
+This guide provides step-by-step instructions for deploying Versa to an AWS EC2 instance.
 
 ---
 
@@ -81,7 +81,7 @@ ffmpeg -version
 
 ## Raspberry Pi 5 (Pi OS 64-bit)
 
-Use the bundled script to install dependencies, set up SSL, and run Perceptor with PM2:
+Use the bundled script to install dependencies, set up SSL, and run Versa with PM2:
 
 ```bash
 sudo bash scripts/deploy-pi.sh
@@ -94,13 +94,13 @@ sudo bash scripts/deploy-pi.sh
 
 ### Amazon Linux 2023 (no domain, self-signed SSL, Nginx on 443)
 
-Use the bundled script to install dependencies, configure Nginx, and start Perceptor:
+Use the bundled script to install dependencies, configure Nginx, and start Versa:
 
 ```bash
 sudo bash scripts/deploy-ec2-amzn-selfsigned.sh
 ```
 
-Access Perceptor using:
+Access Versa using:
 
 ```
 https://<ec2-public-dns>
@@ -254,7 +254,7 @@ sudo certbot renew --dry-run
 
 ## 7. Database Persistence and Backup
 
-Perceptor uses SQLite, with the database file (`perceptor.db`) stored in the project directory.
+Versa uses SQLite, with the database file (`perceptor.db`) stored in the project directory.
 
 ### Backup Strategy
 
@@ -457,7 +457,7 @@ If you prefer Docker, request a Dockerfile configuration.
 ## Key Considerations
 
 ### Application Architecture
-- **HTTPS by Default**: Perceptor uses HTTPS with a self-signed certificate. With Nginx, SSL is terminated at the reverse proxy.
+- **HTTPS by Default**: Versa uses HTTPS with a self-signed certificate. With Nginx, SSL is terminated at the reverse proxy.
 - **Email Testing**: Maildev runs on ports 1025/1080, only needed for development/testing.
 - **Process Management**: PM2 ensures the app restarts automatically on crashes or server reboots.
 

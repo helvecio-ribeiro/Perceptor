@@ -14,7 +14,7 @@ function runGBM(config) {
   return { accuracy, model };
 }
 
-console.log('GBM Perceptor Runner started');
+console.log('GBM Versa Runner started');
 
 setInterval(() => {
   const jobs = db.prepare('SELECT * FROM jobs WHERE status = ?').all('pending');

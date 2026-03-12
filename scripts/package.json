@@ -1,7 +1,7 @@
 {
   "name": "perceptor-puppeteer-engine",
   "version": "1.0.0",
-  "description": "Puppeteer engine for Perceptor task execution",
+  "description": "Puppeteer engine for Versa task execution",
   "type": "module",
   "dependencies": {
     "puppeteer": "^24.15.0",

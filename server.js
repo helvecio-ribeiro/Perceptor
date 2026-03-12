@@ -329,7 +329,7 @@ app.get('/api/runs/:id/screenshot/:file', (req, res) => {
 });
 
 const server = https.createServer(options, app).listen(3000, '0.0.0.0', () => {
-  console.log('Perceptorserver running on https://localhost:3000');
+  console.log('Versa server running on https://localhost:3000');
   console.log('Also accessible via https://<your-ip>:3000');
   
   // Start the task scheduler

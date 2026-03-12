@@ -7,7 +7,7 @@ import { PuppeteerRunnerExtension } from '@puppeteer/replay';
 import { PuppeteerScreenRecorder } from 'puppeteer-screen-recorder';
 
 /**
- * Puppeteer Engine Runner for Perceptor
+ * Puppeteer Engine Runner for Versa
  * 
  * Replays Chrome DevTools Recorder JSON files with video capture
  * Usage: node puppeteer-runner.js <path_to_flow.json>
@@ -149,7 +149,7 @@ async function run() {
     console.warn('⚠️  Warning: Flow has no steps to execute');
   }
 
-  // Get run ID from environment (set by Perceptor scheduler)
+  // Get run ID from environment (set by Versa scheduler)
   const runId = process.env.PERCEPTOR_RUN_ID;
   const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
   

@@ -92,7 +92,7 @@ async function sendRunCompletionEmail(runId, jobName, status, ownerEmail, additi
     }
     
     // Create email subject
-    const subject = `[Perceptor] Run #${runId} - ${jobName} - ${statusText}`;
+    const subject = `[Versa] Run #${runId} - ${jobName} - ${statusText}`;
     
     // Create email body (HTML)
     const htmlBody = `
@@ -125,7 +125,7 @@ async function sendRunCompletionEmail(runId, jobName, status, ownerEmail, additi
     <div class="log-box">${escapeHtml(logContent)}</div>
   </div>
   <div class="footer">
-    <p>This is an automated message from GBM Perceptor. Please do not reply to this email.</p>
+    <p>This is an automated message from GBM Versa. Please do not reply to this email.</p>
   </div>
 </body>
 </html>
@@ -145,7 +145,7 @@ Run Log:
 ${logContent}
 
 ---
-This is an automated message from GBM Perceptor.
+This is an automated message from GBM Versa.
     `;
     
     // Send email

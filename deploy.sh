@@ -1,9 +1,9 @@
 #!/bin/bash
 
 ################################################################################
-# Perceptor Deployment Script for EC2 Ubuntu
+# Versa Deployment Script for EC2 Ubuntu
 # 
-# This script automates the deployment of Perceptor on a fresh Ubuntu EC2 instance
+# This script automates the deployment of Versa on a fresh Ubuntu EC2 instance
 # 
 # Usage: 
 #   wget https://raw.githubusercontent.com/hcriberion/GBM-Perceptor-NPM/main/deploy.sh
@@ -51,7 +51,7 @@ fi
 # Welcome message
 clear
 echo "=========================================="
-echo "  Perceptor EC2 Deployment Script"
+echo "  Versa EC2 Deployment Script"
 echo "=========================================="
 echo ""
 
@@ -109,7 +109,7 @@ log_success "Chromium installed"
 ################################################################################
 # 3. Clone Application
 ################################################################################
-log_info "Cloning Perceptor repository..."
+log_info "Cloning Versa repository..."
 if [ -d "$APP_DIR" ]; then
     log_warning "Directory $APP_DIR already exists. Removing..."
     rm -rf "$APP_DIR"
@@ -266,7 +266,7 @@ echo "=========================================="
 echo "  Deployment Complete!"
 echo "=========================================="
 echo ""
-log_success "Perceptor has been deployed successfully!"
+log_success "Versa has been deployed successfully!"
 echo ""
 echo "Application Details:"
 echo "  - Install Directory: $APP_DIR"

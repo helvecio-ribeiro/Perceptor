@@ -1,6 +1,6 @@
-# Perceptor Engine Scripts
+# Versa Engine Scripts
 
-This directory contains wrapper scripts and execution engines for Perceptor.
+This directory contains wrapper scripts and execution engines for Versa.
 
 ## Available Wrappers
 
@@ -8,7 +8,7 @@ This directory contains wrapper scripts and execution engines for Perceptor.
 
 **Purpose:** Execute shell commands with full bash syntax support (pipes, redirects, globs).
 
-**Engine Setup in Perceptor:**
+**Engine Setup in Versa:**
 - **Name:** `Bash`
 - **Spawn:** `scripts/bash-wrapper.sh`
 - **Description:** Shell command execution with pipes, redirects, and full bash syntax
@@ -49,9 +49,9 @@ ps aux | grep node | awk '{print $2}'
    npm install
    ```
 
-2. **Add Puppeteer engine to Perceptor:**
+2. **Add Puppeteer engine to Versa:**
    
-   Go to the Perceptor UI → **Engines** page and create a new engine with these settings:
+   Go to the Versa UI → **Engines** page and create a new engine with these settings:
    
    - **Name:** `Puppeteer`
    - **Spawn Command:** `scripts/puppeteer-wrapper.sh`
@@ -84,9 +84,9 @@ Use Chrome DevTools Recorder to record browser interactions:
 - Example: `"value": "{GBM_CREDENTIAL_1}"`
 - The runner decrypts settings from `perceptor.db` and replaces tokens after JSON parsing
 
-### 2. Create a Perceptor Job
+### 2. Create a Versa Job
 
-1. Go to **Jobs** page in Perceptor
+1. Go to **Jobs** page in Versa
 2. Create a new job or edit existing
 3. Add a task with:
    - **Engine:** `Puppeteer`
@@ -136,7 +136,7 @@ For long waits, add `timeoutMs` to a `waitForElement` step:
 
 ## Video Output
 
-When run within Perceptor (with PERCEPTOR_RUN_ID environment variable):
+When run within Versa (with PERCEPTOR_RUN_ID environment variable):
 - Videos saved as: `logs/run_<runId>_replay.mp4`
 - Screenshots saved as: `logs/run_<runId>_error-step-<N>.png`
 - Files stored alongside corresponding `logs/run_<runId>.log`
@@ -160,7 +160,7 @@ When run standalone (manual testing):
 
 ## Error Handling
 
-- Failed steps generate screenshots in `logs/` directory (when run via Perceptor)
+- Failed steps generate screenshots in `logs/` directory (when run via Versa)
 - Execution continues after step failures
 - Exit code 1 if any steps fail
 - Detailed error messages in console output
@@ -282,7 +282,7 @@ See [MACRO_SUBSTITUTION.md](../MACRO_SUBSTITUTION.md) for details.
 
 ## Notes
 
-- Videos and screenshots are automatically organized in `logs/` directory when run via Perceptor
+- Videos and screenshots are automatically organized in `logs/` directory when run via Versa
 - Files are named `run_<runId>_*` to match the corresponding run log file
 - Standalone runs (manual testing) save files to project root with timestamps
 - Headless mode uses less resources but you can't watch in real-time

@@ -50,7 +50,7 @@ cd "$APP_DIR"
 sudo -u "$SUDO_USER" npm install
 sudo -u "$SUDO_USER" bash -c "cd scripts && npm install --legacy-peer-deps"
 
-# 6) Perceptor self-signed certs (internal HTTPS)
+# 6) Versa self-signed certs (internal HTTPS)
 if [[ ! -f "$APP_DIR/server.key" || ! -f "$APP_DIR/server.cert" ]]; then
   openssl req -x509 -nodes -newkey rsa:2048 \
     -keyout "$APP_DIR/server.key" -out "$APP_DIR/server.cert" -days 365 \

@@ -1,12 +1,12 @@
-# Perceptor Training Guide for AI Assistants
+# Versa Training Guide for AI Assistants
 
-This document provides comprehensive context for AI assistants (like Claude 4.5) to understand and modify the Perceptor codebase effectively. Use this as training material when starting work on this project.
+This document provides comprehensive context for AI assistants (like Claude 4.5) to understand and modify the Versa codebase effectively. Use this as training material when starting work on this project.
 
 ---
 
 ## Project Overview
 
-**Perceptor** is a full-stack job scheduling and task execution system built with Node.js, Express, SQLite, and vanilla JavaScript. It manages workflows where:
+**Versa** is a full-stack job scheduling and task execution system built with Node.js, Express, SQLite, and vanilla JavaScript. It manages workflows where:
 - Users create **Jobs** (containers for related tasks)
 - Jobs contain **Tasks** (individual units of work executed in sequence)
 - Tasks use **Engines** (Python, Bash, Node, Puppeteer, etc.) to execute commands
@@ -162,7 +162,7 @@ For internal/local deployments on macOS where you want HTTPS without warnings, u
   - Generates a trusted certificate for `perceptor.internal`
   - Configures Nginx to terminate TLS on 443 and proxy to `https://localhost:3000`
 
-After running the script, ensure `perceptor.internal` resolves to the Mac mini (DNS or `/etc/hosts`), then start Perceptor with `npm start`.
+After running the script, ensure `perceptor.internal` resolves to the Mac mini (DNS or `/etc/hosts`), then start Versa with `npm start`.
 
 ### Backend Routes (`routes/`)
 
@@ -429,7 +429,7 @@ closeModal()  // Closes current modal
 
 ### Engine Scripts (`scripts/`)
 
-This directory contains execution engine implementations that extend Perceptor's capabilities.
+This directory contains execution engine implementations that extend Versa's capabilities.
 
 #### `scripts/puppeteer-runner.js`
 - **Purpose:** Puppeteer engine for browser automation with video recording
@@ -450,7 +450,7 @@ This directory contains execution engine implementations that extend Perceptor's
   - Video FPS: 30, Quality: CRF 18
   - Step delay: 250ms for visual pacing
 - **Output:**
-  - When run via Perceptor: Files saved to `logs/run_<runId>_*`
+  - When run via Versa: Files saved to `logs/run_<runId>_*`
   - Videos: `logs/run_<runId>_replay.mp4` (or `run_<runId>_replay_2.mp4`, etc.)
   - Error screenshots: `logs/run_<runId>_error-step-<N>.png` (or `run_<runId>_error-step-<N>_replay_2.png`, etc.)
   - Grouped with corresponding `logs/run_<runId>.log` file
@@ -1235,7 +1235,7 @@ After providing this document to your AI assistant (Claude 4.5):
 
 Example prompt:
 ```
-I'm working on the Perceptor project. I've shared TRAINING.md with you.
+I'm working on the Versa project. I've shared TRAINING.md with you.
 Please summarize the architecture and tell me which files I'd need to
 modify to add a "priority" field to jobs that affects scheduling order.
 ```

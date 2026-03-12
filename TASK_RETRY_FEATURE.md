@@ -2,7 +2,7 @@
 
 ## Overview
 
-Perceptor includes automatic task retry functionality to handle transient failures. When a task fails, the system can automatically retry it based on the configured `max_retries` setting for that task.
+Versa includes automatic task retry functionality to handle transient failures. When a task fails, the system can automatically retry it based on the configured `max_retries` setting for that task.
 
 ## Understanding Retry Counts
 

@@ -257,7 +257,7 @@ Deleted 5 row(s)
 
 - See [DYNAMIC_TABLE_API.md](DYNAMIC_TABLE_API.md) for complete API reference
 - See [DYNAMIC_TABLE_API_QUICK_REF.md](DYNAMIC_TABLE_API_QUICK_REF.md) for quick syntax reference
-- Check the **Engines** page in Perceptor to verify the Database Query engine is available
+- Check the **Engines** page in Versa to verify the Database Query engine is available
 
 ## Troubleshooting
 
