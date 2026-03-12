@@ -2,11 +2,12 @@ const express = require('express');
 const router = express.Router();
 const db = require('../db');
 const { sendRunCompletionEmail } = require('../emailer');
-
-function requireAuth(req, res, next) {
-  if (req.session.userId) next();
-  else res.status(401).json({ error: 'Not logged in' });
-}
+const {
+  canAccessJob,
+  canAccessRun,
+  getAccessibleJobFilter,
+  requireAuth
+} = require('./access-control');
 
 router.use(requireAuth);
 
@@ -20,6 +21,12 @@ router.get('/', (req, res) => {
   const hasRunIdMin = hasJobFilter && Number.isInteger(runIdMin) && runIdMin > 0;
   const whereClauses = [];
   const params = [];
+  const accessFilter = getAccessibleJobFilter(req.session.userId, 'jobs');
+
+  if (accessFilter.clause) {
+    whereClauses.push(accessFilter.clause);
+    params.push(...accessFilter.params);
+  }
 
   if (hasJobFilter) {
     whereClauses.push('runs.job_id = ?');
@@ -67,6 +74,12 @@ router.get('/outcomes', (req, res) => {
   const hasRunIdMin = hasJobFilter && Number.isInteger(runIdMin) && runIdMin > 0;
   const whereClauses = ["runs.status IN ('finished', 'error', 'aborted')"];
   const params = [];
+  const accessFilter = getAccessibleJobFilter(req.session.userId, 'jobs');
+
+  if (accessFilter.clause) {
+    whereClauses.push(accessFilter.clause);
+    params.push(...accessFilter.params);
+  }
 
   if (hasJobFilter) {
     whereClauses.push('runs.job_id = ?');
@@ -98,6 +111,9 @@ router.get('/outcomes', (req, res) => {
 router.post('/', (req, res) => {
   const { job_id, start_datetime, end_datetime, last_task_id, scheduled_time, status, result, repeat_enabled, repeat_value, repeat_unit } = req.body;
   const now = Math.floor(Date.now() / 1000);
+  if (!canAccessJob(req.session.userId, job_id)) {
+    return res.status(403).json({ error: 'Access denied' });
+  }
 
   const job = db.prepare('SELECT additional_notification_recipients FROM jobs WHERE id = ?').get(job_id);
   const additionalRecipients = job ? job.additional_notification_recipients || '' : '';
@@ -128,6 +144,9 @@ router.post('/', (req, res) => {
 });
 
 router.put('/:id', async (req, res) => {
+  if (!canAccessRun(req.session.userId, req.params.id)) {
+    return res.status(403).json({ error: 'Access denied' });
+  }
   const { end_datetime, last_task_id, status, result } = req.body;
   const now = Math.floor(Date.now() / 1000);
   
@@ -168,6 +187,9 @@ router.put('/:id', async (req, res) => {
 });
 
 router.delete('/:id', (req, res) => {
+  if (!canAccessRun(req.session.userId, req.params.id)) {
+    return res.status(403).json({ error: 'Access denied' });
+  }
   db.prepare('DELETE FROM runs WHERE id = ?').run(req.params.id);
   res.json({ success: true });
 });

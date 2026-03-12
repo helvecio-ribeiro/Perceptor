@@ -5,6 +5,7 @@ const XLSX = require('xlsx');
 const db = require('../db');
 const path = require('path');
 const fs = require('fs');
+const { requireAdmin, requireAuth } = require('./access-control');
 
 // Configure multer for file upload
 const upload = multer({
@@ -20,12 +21,8 @@ const upload = multer({
   }
 });
 
-function requireAuth(req, res, next) {
-  if (req.session.userId) next();
-  else res.status(401).json({ error: 'Not logged in' });
-}
-
 router.use(requireAuth);
+router.use(requireAdmin);
 
 // Sanitize table/column names
 function sanitizeName(name) {

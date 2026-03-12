@@ -4,22 +4,27 @@ const db = require('../db');
 const PDFDocument = require('pdfkit');
 const path = require('path');
 const fs = require('fs');
-
-function requireAuth(req, res, next) {
-  if (req.session.userId) next();
-  else res.status(401).json({ error: 'Not logged in' });
-}
+const {
+  canAccessJob,
+  getAccessibleJobFilter,
+  requireAdmin,
+  requireAuth
+} = require('./access-control');
 
 router.use(requireAuth);
 
 router.get('/', (req, res) => {
+  const accessFilter = getAccessibleJobFilter(req.session.userId, 'jobs');
+
   // Support ?all=true for dropdowns that need all results
   if (req.query.all === 'true') {
+    const whereSql = accessFilter.clause ? `WHERE ${accessFilter.clause}` : '';
     const jobs = db.prepare(`
       SELECT id, name, description, owner, status, result, created_date, modified_date, modified_by,
              additional_notification_recipients, email_failures_only
       FROM jobs
-    `).all();
+      ${whereSql}
+    `).all(...accessFilter.params);
     
     // Get all users for owner resolution
     const users = db.prepare('SELECT id, username FROM users').all();
@@ -56,16 +61,18 @@ router.get('/', (req, res) => {
   const page = parseInt(req.query.page) || 1;
   const pageSize = parseInt(req.query.pageSize) || 50;
   const offset = (page - 1) * pageSize;
+  const whereSql = accessFilter.clause ? `WHERE ${accessFilter.clause}` : '';
   
   // Get total count
-  const totalCount = db.prepare('SELECT COUNT(*) as count FROM jobs').get().count;
+  const totalCount = db.prepare(`SELECT COUNT(*) as count FROM jobs ${whereSql}`).get(...accessFilter.params).count;
   
   const jobs = db.prepare(`
     SELECT id, name, description, owner, status, result, created_date, modified_date, modified_by,
            additional_notification_recipients, email_failures_only
     FROM jobs
+    ${whereSql}
     LIMIT ? OFFSET ?
-  `).all(pageSize, offset);
+  `).all(...accessFilter.params, pageSize, offset);
   
   // Get all users for owner resolution
   const users = db.prepare('SELECT id, username FROM users').all();
@@ -99,7 +106,7 @@ router.get('/', (req, res) => {
   res.json({ data: jobs, total: totalCount });
 });
 
-router.post('/', (req, res) => {
+router.post('/', requireAdmin, (req, res) => {
   const { name, description, owner, status, tasks, additional_notification_recipients, email_failures_only } = req.body;
   const now = Math.floor(Date.now() / 1000);
   
@@ -136,6 +143,9 @@ router.post('/', (req, res) => {
 router.get('/:id', (req, res) => {
   const job = db.prepare('SELECT * FROM jobs WHERE id = ?').get(req.params.id);
   if (!job) return res.status(404).json({ error: 'Job not found' });
+  if (!canAccessJob(req.session.userId, job.id)) {
+    return res.status(403).json({ error: 'Access denied' });
+  }
   
   job.tasks = db.prepare('SELECT * FROM tasks WHERE job_id = ? ORDER BY task_order ASC').all(job.id);
   
@@ -154,6 +164,9 @@ router.get('/:id', (req, res) => {
 router.get('/:id/result', (req, res) => {
   const job = db.prepare('SELECT * FROM jobs WHERE id = ?').get(req.params.id);
   if (!job) return res.status(404).json({ error: 'Job not found' });
+  if (!canAccessJob(req.session.userId, job.id)) {
+    return res.status(403).json({ error: 'Access denied' });
+  }
   res.json({ result: job.result ? JSON.parse(job.result) : null });
 });
 
@@ -182,7 +195,7 @@ function normalizeJobData(payload) {
   };
 }
 
-router.post('/pdf', (req, res) => {
+router.post('/pdf', requireAdmin, (req, res) => {
   const jobPayload = normalizeJobData(req.body);
   let job = jobPayload;
 
@@ -315,7 +328,7 @@ router.post('/pdf', (req, res) => {
   doc.end();
 });
 
-router.put('/:id', (req, res) => {
+router.put('/:id', requireAdmin, (req, res) => {
   const { id } = req.params;
   const { name, description, owner, status, tasks, additional_notification_recipients, email_failures_only } = req.body;
   const job = db.prepare('SELECT * FROM jobs WHERE id = ?').get(id);
@@ -354,7 +367,7 @@ router.put('/:id', (req, res) => {
   res.json({ success: true });
 });
 
-router.delete('/:id', (req, res) => {
+router.delete('/:id', requireAdmin, (req, res) => {
   const { id } = req.params;
   const job = db.prepare('SELECT * FROM jobs WHERE id = ?').get(id);
   if (!job) return res.status(404).json({ error: 'Job not found' });

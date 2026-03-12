@@ -8,6 +8,7 @@ const rfs = require('rotating-file-stream');
 const db = require('./db');
 const scheduler = require('./scheduler');
 const WebSocket = require('ws');
+const { canAccessRun, isAdmin } = require('./routes/access-control');
 
 const app = express();
 
@@ -172,29 +173,12 @@ app.get('/api/logs', (req, res) => {
     return res.status(401).json({ error: 'Not logged in' });
   }
   
-  // Check if user is admin
-  const user = db.prepare('SELECT admin FROM users WHERE id = ?').get(req.session.userId);
-  if (!user || !user.admin) {
+  if (!isAdmin(req.session.userId)) {
     return res.status(403).json({ error: 'Admin access required' });
   }
   
   res.json({ logs: serverLogs.join('\n') });
 });
-
-function canAccessRun(userId, runId) {
-  const user = db.prepare('SELECT admin FROM users WHERE id = ?').get(userId);
-  if (user && user.admin) return true;
-
-  const run = db.prepare(`
-    SELECT j.owner, j.user_id
-    FROM runs r
-    JOIN jobs j ON r.job_id = j.id
-    WHERE r.id = ?
-  `).get(runId);
-
-  if (!run) return false;
-  return run.owner === userId || run.user_id === userId;
-}
 
 // Get logs for a specific run
 app.get('/api/runs/:id/logs', (req, res) => {

@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const db = require('../db');
 const crypto = require('crypto');
+const { requireAdmin, requireAuth } = require('./access-control');
 
 const ENCRYPTION_KEY = process.env.ENCRYPTION_KEY || 'perceptor-secret-key-32-chars!!';
 const ALGORITHM = 'aes-256-gcm';
@@ -31,17 +32,6 @@ function decrypt(text) {
   } catch (e) {
     return '[Decryption Failed]';
   }
-}
-
-function requireAuth(req, res, next) {
-  if (req.session.userId) next();
-  else res.status(401).json({ error: 'Not logged in' });
-}
-
-function requireAdmin(req, res, next) {
-  const user = db.prepare('SELECT admin FROM users WHERE id = ?').get(req.session.userId);
-  if (user && user.admin) next();
-  else res.status(403).json({ error: 'Admin access required' });
 }
 
 router.use(requireAuth);

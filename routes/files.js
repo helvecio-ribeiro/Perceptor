@@ -1,15 +1,12 @@
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
+const { requireAdmin, requireAuth } = require('./access-control');
 
 const router = express.Router();
 
-function requireAuth(req, res, next) {
-  if (req.session.userId) next();
-  else res.status(401).json({ error: 'Not logged in' });
-}
-
 router.use(requireAuth);
+router.use(requireAdmin);
 
 const allowedFolders = {
   prompts: path.join(__dirname, '..', 'prompts'),

@@ -529,11 +529,28 @@ li {
   background-color: white;
   border: 1px solid #888;
   border-radius: 10px;
-  width: 300px;
+  width: min(92vw, 640px);
+  max-width: 100%;
   max-height: calc(100vh - 40px);
   display: flex;
   flex-direction: column;
   margin: 0;
+}
+
+.modal-content.modal-sm {
+  width: min(92vw, 420px);
+}
+
+.modal-content.modal-md {
+  width: min(92vw, 680px);
+}
+
+.modal-content.modal-lg {
+  width: min(94vw, 920px);
+}
+
+.modal-content.modal-xl {
+  width: min(96vw, 1200px);
 }
 
 .modal-header {
@@ -560,7 +577,7 @@ li {
 }
 
 .modal-body {
-  padding: 10px 20px;
+  padding: 16px 20px;
   overflow-y: auto;
   flex: 1;
 }
@@ -651,9 +668,46 @@ input[type="checkbox"]:checked {
   min-height: 80px;
 }
 
+.modal-content.modal-md textarea,
+.modal-content.modal-lg textarea,
+.modal-content.modal-xl textarea {
+  min-height: 120px;
+}
+
 .modal-content input[readonly] {
   background-color: #f0f0f0;
   color: #888;
+}
+
+@media (max-width: 600px) {
+  .modal {
+    padding: 12px;
+  }
+
+  .modal-content,
+  .modal-content.modal-sm,
+  .modal-content.modal-md,
+  .modal-content.modal-lg,
+  .modal-content.modal-xl {
+    width: calc(100vw - 24px);
+    max-height: calc(100vh - 24px);
+  }
+
+  .modal-header,
+  .modal-body,
+  .modal-footer {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .modal-footer {
+    flex-wrap: wrap;
+  }
+
+  .modal-footer button {
+    min-width: 88px;
+    width: auto;
+  }
 }
 
 .error-message {

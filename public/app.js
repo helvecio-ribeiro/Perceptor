@@ -1088,18 +1088,21 @@ function renderRunsJobFilter(jobs) {
 }
 
 async function showUsers() {
+  if (!requireAdmin('Viewing users')) return;
   await ensureComponentLoaded('users');
   showPage('users-page');
   loadUsers();
 }
 
 async function showEngines() {
+  if (!requireAdmin('Viewing engines')) return;
   await ensureComponentLoaded('engines');
   showPage('engines-page');
   loadEngines();
 }
 
 async function showPrompts() {
+  if (!requireAdmin('Viewing prompts')) return;
   await ensureComponentLoaded('prompts');
   showPage('prompts-page');
   promptsPage.current = 1;
@@ -1107,6 +1110,7 @@ async function showPrompts() {
 }
 
 async function showUIFlows() {
+  if (!requireAdmin('Viewing UI flows')) return;
   await ensureComponentLoaded('ui-flows');
   showPage('ui-flows-page');
   uiFlowsPage.current = 1;
@@ -1114,12 +1118,14 @@ async function showUIFlows() {
 }
 
 async function showSettings() {
+  if (!requireAdmin('Viewing settings')) return;
   await ensureComponentLoaded('settings');
   showPage('settings-page');
   loadSettings();
 }
 
 async function showLogs() {
+  if (!requireAdmin('Viewing server logs')) return;
   await ensureComponentLoaded('logs');
   showPage('logs-page');
   loadLogs();
@@ -2622,6 +2628,7 @@ async function loadPrompts() {
 }
 
 function addPrompt() {
+  if (!requireAdmin('Creating prompts')) return;
   currentPromptName = null;
   promptJsonInvalid = false;
   document.getElementById('prompt-modal-title').textContent = 'Add Prompt';
@@ -2637,6 +2644,7 @@ function addPrompt() {
 }
 
 async function editPrompt(row) {
+  if (!requireAdmin('Editing prompts')) return;
   currentPromptName = row.file_name || row.name;
   promptJsonInvalid = false;
   document.getElementById('prompt-modal-title').textContent = 'Edit Prompt';
@@ -2684,6 +2692,7 @@ function buildPromptContent() {
 }
 
 async function savePrompt() {
+  if (!requireAdmin('Saving prompts')) return;
   if (promptJsonInvalid) {
     document.getElementById('prompt-error-message').textContent = 'Cannot save invalid JSON prompts.';
     return;
@@ -2715,6 +2724,7 @@ async function savePrompt() {
 }
 
 function deletePrompt(row) {
+  if (!requireAdmin('Deleting prompts')) return;
   promptToDelete = row;
   document.getElementById('delete-prompt-name').textContent = row.name;
   document.getElementById('delete-prompt-modal').style.display = 'flex';
@@ -2774,6 +2784,7 @@ async function loadUIFlows() {
 }
 
 function addUIFlow() {
+  if (!requireAdmin('Creating UI flows')) return;
   currentUIFlowName = null;
   document.getElementById('ui-flow-modal-title').textContent = 'Add UI Flow';
   const nameInput = document.getElementById('edit-ui-flow-name');
@@ -2786,6 +2797,7 @@ function addUIFlow() {
 }
 
 async function editUIFlow(row) {
+  if (!requireAdmin('Editing UI flows')) return;
   currentUIFlowName = row.file_name || row.name;
   document.getElementById('ui-flow-modal-title').textContent = 'Edit UI Flow';
   const nameInput = document.getElementById('edit-ui-flow-name');
@@ -2805,6 +2817,7 @@ async function editUIFlow(row) {
 }
 
 async function saveUIFlow() {
+  if (!requireAdmin('Saving UI flows')) return;
   const rawName = document.getElementById('edit-ui-flow-name').value.trim();
   const normalized = normalizeJsonFileName(rawName);
   const name = currentUIFlowName ? currentUIFlowName : normalized.fileName;
@@ -2832,6 +2845,7 @@ async function saveUIFlow() {
 }
 
 function deleteUIFlow(row) {
+  if (!requireAdmin('Deleting UI flows')) return;
   uiFlowToDelete = row;
   document.getElementById('delete-ui-flow-name').textContent = row.name;
   document.getElementById('delete-ui-flow-modal').style.display = 'flex';
@@ -3365,6 +3379,7 @@ let uploadedPreviewData = null;
 
 // Show Layouts page
 async function showLayouts() {
+  if (!requireAdmin('Viewing layouts')) return;
   await ensureComponentLoaded('layouts');
   document.querySelectorAll('.page').forEach(p => p.style.display = 'none');
   document.getElementById('layouts-page').style.display = 'block';
@@ -3426,6 +3441,7 @@ async function loadLayouts() {
 
 // Upload and preview Excel file
 async function uploadAndPreview() {
+  if (!requireAdmin('Uploading layouts')) return;
   const nameInput = document.getElementById('upload-layout-name');
   const descInput = document.getElementById('upload-description');
   const fileInput = document.getElementById('excel-file-input');
@@ -3578,6 +3594,7 @@ function showPreviewModal() {
 
 // Confirm import and create table
 async function confirmImport() {
+  if (!requireAdmin('Creating layouts')) return;
   if (!uploadedPreviewData) return;
 
   const errorMsg = document.getElementById('preview-error-message');
@@ -3624,6 +3641,7 @@ async function confirmImport() {
 
 // View layout table data
 async function viewLayoutTable(tableName, layoutName) {
+  if (!requireAdmin('Viewing dynamic tables')) return;
   currentLayoutTableName = tableName;
   dynamicTablePage.current = 1;
 
@@ -3861,6 +3879,7 @@ let isAddingNewRow = false;
 
 // Open add dynamic row modal
 function openAddDynamicRowModal() {
+  if (!requireAdmin('Adding dynamic table rows')) return;
   if (!currentLayoutTableName) return;
 
   isAddingNewRow = true;
@@ -3917,6 +3936,7 @@ function openAddDynamicRowModal() {
 
 // Open edit dynamic row modal
 function openEditDynamicRowModal(row) {
+  if (!requireAdmin('Editing dynamic table rows')) return;
   currentEditingRow = row;
   isAddingNewRow = false;
   const fieldsContainer = document.getElementById('edit-dynamic-row-fields');
@@ -3978,6 +3998,7 @@ function openEditDynamicRowModal(row) {
 
 // Save dynamic row
 async function saveDynamicRow() {
+  if (!requireAdmin('Saving dynamic table rows')) return;
   if (!currentLayoutTableName) return;
 
   const errorMsg = document.getElementById('dynamic-row-error-message');
@@ -4020,6 +4041,7 @@ async function saveDynamicRow() {
 
 // Open delete dynamic row modal
 function openDeleteDynamicRowModal(row) {
+  if (!requireAdmin('Deleting dynamic table rows')) return;
   currentEditingRow = row;
 
   // Display first two column values on a single line with pipe separator
@@ -4038,6 +4060,7 @@ function openDeleteDynamicRowModal(row) {
 
 // Confirm delete dynamic row
 async function confirmDeleteDynamicRow() {
+  if (!requireAdmin('Deleting dynamic table rows')) return;
   if (!currentEditingRow || !currentLayoutTableName) return;
 
   try {
@@ -4062,6 +4085,7 @@ async function confirmDeleteDynamicRow() {
 
 // Open delete layout modal
 function openDeleteLayoutModal(id, name) {
+  if (!requireAdmin('Deleting layouts')) return;
   document.getElementById('delete-layout-name').textContent = name;
   document.getElementById('delete-layout-ok-btn').onclick = () => confirmDeleteLayout(id);
 
@@ -4071,6 +4095,7 @@ function openDeleteLayoutModal(id, name) {
 
 // Confirm delete layout
 async function confirmDeleteLayout(id) {
+  if (!requireAdmin('Deleting layouts')) return;
   if (!id) {
     // Get id from button onclick if not passed
     const btn = document.getElementById('delete-layout-ok-btn');

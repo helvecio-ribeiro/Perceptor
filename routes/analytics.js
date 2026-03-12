@@ -1,13 +1,10 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../db');
-
-function requireAuth(req, res, next) {
-  if (req.session.userId) next();
-  else res.status(401).json({ error: 'Not logged in' });
-}
+const { requireAdmin, requireAuth } = require('./access-control');
 
 router.use(requireAuth);
+router.use(requireAdmin);
 
 router.get('/users', (req, res) => {
   const { days = 7 } = req.query;
