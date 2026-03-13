@@ -9,6 +9,7 @@ const db = require('./db');
 const scheduler = require('./scheduler');
 const WebSocket = require('ws');
 const { canAccessRun, isAdmin } = require('./routes/access-control');
+const { router: uiFlowsBetaRouter, closeAllRecorderSessions } = require('./routes/ui-flows-beta');
 
 const app = express();
 
@@ -133,6 +134,7 @@ app.use('/api/analytics', require('./routes/analytics'));
 app.use('/api/layouts', require('./routes/layouts'));
 app.use('/api/dynamic-tables', require('./routes/dynamic-tables'));
 app.use('/api/files', require('./routes/files'));
+app.use('/api/ui-flows-beta', uiFlowsBetaRouter);
 
 // Client-side error logging
 app.post('/api/client-logs', (req, res) => {
@@ -352,11 +354,17 @@ wss.on('connection', function connection(ws) {
 // Graceful shutdown
 process.on('SIGTERM', () => {
   console.log('SIGTERM received, closing server log stream...');
+  closeAllRecorderSessions().catch(() => {});
   serverLogStream.end();
 });
 
 process.on('SIGINT', () => {
   console.log('SIGINT received, closing server log stream...');
+  closeAllRecorderSessions().catch(() => {});
   serverLogStream.end();
   process.exit(0);
+});
+
+process.on('exit', () => {
+  closeAllRecorderSessions().catch(() => {});
 });

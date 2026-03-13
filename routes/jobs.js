@@ -7,6 +7,7 @@ const fs = require('fs');
 const {
   canAccessJob,
   getAccessibleJobFilter,
+  isAdmin,
   requireAdmin,
   requireAuth
 } = require('./access-control');
@@ -15,6 +16,7 @@ router.use(requireAuth);
 
 router.get('/', (req, res) => {
   const accessFilter = getAccessibleJobFilter(req.session.userId, 'jobs');
+  const includeOwnerUsernames = isAdmin(req.session.userId);
 
   // Support ?all=true for dropdowns that need all results
   if (req.query.all === 'true') {
@@ -26,15 +28,18 @@ router.get('/', (req, res) => {
       ${whereSql}
     `).all(...accessFilter.params);
     
-    // Get all users for owner resolution
-    const users = db.prepare('SELECT id, username FROM users').all();
     const userMap = {};
-    users.forEach(u => userMap[u.id] = u.username);
+    if (includeOwnerUsernames) {
+      const users = db.prepare('SELECT id, username FROM users').all();
+      users.forEach(u => userMap[u.id] = u.username);
+    }
     
     // Get tasks for each job and resolve owner
     jobs.forEach(job => {
       // Resolve owner ID to username for display
-      job.ownerUsername = userMap[job.owner] || 'Unknown';
+      if (includeOwnerUsernames) {
+        job.ownerUsername = userMap[job.owner] || 'Unknown';
+      }
       
       job.tasks = db.prepare(`
         SELECT t.id, t.name, t.description, t.engine_id, t.parameters, t.output_to, t.max_retries, t.task_order,
@@ -74,15 +79,18 @@ router.get('/', (req, res) => {
     LIMIT ? OFFSET ?
   `).all(...accessFilter.params, pageSize, offset);
   
-  // Get all users for owner resolution
-  const users = db.prepare('SELECT id, username FROM users').all();
   const userMap = {};
-  users.forEach(u => userMap[u.id] = u.username);
+  if (includeOwnerUsernames) {
+    const users = db.prepare('SELECT id, username FROM users').all();
+    users.forEach(u => userMap[u.id] = u.username);
+  }
   
   // Get tasks for each job and resolve owner
   jobs.forEach(job => {
     // Resolve owner ID to username for display
-    job.ownerUsername = userMap[job.owner] || 'Unknown';
+    if (includeOwnerUsernames) {
+      job.ownerUsername = userMap[job.owner] || 'Unknown';
+    }
     
     job.tasks = db.prepare(`
       SELECT t.id, t.name, t.description, t.engine_id, t.parameters, t.output_to, t.max_retries, t.task_order,

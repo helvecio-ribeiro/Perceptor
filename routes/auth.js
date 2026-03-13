@@ -1,7 +1,38 @@
 const express = require('express');
 const router = express.Router();
 const argon2 = require('argon2');
+const crypto = require('crypto');
 const db = require('../db');
+const { requireAuth } = require('./access-control');
+
+const { publicKey: passwordChangePublicKey, privateKey: passwordChangePrivateKey } = crypto.generateKeyPairSync('rsa', {
+  modulusLength: 2048,
+  publicKeyEncoding: {
+    type: 'spki',
+    format: 'pem'
+  },
+  privateKeyEncoding: {
+    type: 'pkcs8',
+    format: 'pem'
+  }
+});
+
+function decryptPasswordPayload(value) {
+  if (!value) return '';
+  const decrypted = crypto.privateDecrypt(
+    {
+      key: passwordChangePrivateKey,
+      padding: crypto.constants.RSA_PKCS1_OAEP_PADDING,
+      oaepHash: 'sha256'
+    },
+    Buffer.from(value, 'base64')
+  );
+  return decrypted.toString('utf8');
+}
+
+router.get('/password-key', (req, res) => {
+  res.json({ publicKey: passwordChangePublicKey });
+});
 
 router.post('/signup', async (req, res) => {
   const { username, password, email } = req.body;
@@ -37,6 +68,64 @@ router.post('/login', async (req, res) => {
 
 router.post('/logout', (req, res) => {
   req.session.destroy();
+  res.json({ success: true });
+});
+
+router.get('/me', requireAuth, (req, res) => {
+  const user = db.prepare(`
+    SELECT id, username, email, name, picture, admin, approved
+    FROM users
+    WHERE id = ?
+  `).get(req.session.userId);
+
+  if (!user) {
+    return res.status(404).json({ error: 'User not found' });
+  }
+
+  res.json(user);
+});
+
+router.post('/change-password', async (req, res) => {
+  const { username, current_password, new_password, confirm_password } = req.body || {};
+
+  if (!username || !current_password || !new_password || !confirm_password) {
+    return res.status(400).json({ error: 'All fields are required' });
+  }
+
+  let currentPassword;
+  let newPassword;
+  let confirmPassword;
+
+  try {
+    currentPassword = decryptPasswordPayload(current_password);
+    newPassword = decryptPasswordPayload(new_password);
+    confirmPassword = decryptPasswordPayload(confirm_password);
+  } catch (error) {
+    return res.status(400).json({ error: 'Invalid encrypted payload' });
+  }
+
+  if (!newPassword || !confirmPassword) {
+    return res.status(400).json({ error: 'New password is required' });
+  }
+
+  if (newPassword !== confirmPassword) {
+    return res.status(400).json({ error: 'New passwords do not match' });
+  }
+
+  const user = db.prepare('SELECT id, password_hash FROM users WHERE LOWER(username) = LOWER(?)').get(username);
+  if (!user || !(await argon2.verify(user.password_hash, currentPassword))) {
+    return res.status(401).json({ error: 'Current password is incorrect' });
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  const newHash = await argon2.hash(newPassword);
+  db.prepare('UPDATE users SET password_hash = ?, modified_date = ?, modified_by = ? WHERE id = ?')
+    .run(newHash, now, user.id, user.id);
+
+  if (req.session) {
+    req.session.destroy(() => {});
+  }
+
   res.json({ success: true });
 });
 

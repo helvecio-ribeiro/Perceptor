@@ -55,12 +55,14 @@
 </head>
 <body>
   <header>
-    <img src="/static/logo-versa.png" alt="Versa Logo" class="logo">
+    <button class="logo-button" onclick="showAboutVersa()" title="About Versa" aria-label="About Versa">
+      <img src="/static/logo-versa.png" alt="Versa Logo" class="logo">
+    </button>
   </header>
   <div id="auth">
     <div id="login-tile" class="auth-tile">
       <h2>Login</h2>
-      <input type="text" id="login-username" placeholder="Username" onkeypress="if(event.key==='Enter') login()">
+      <input type="text" id="login-username" placeholder="Username" onkeypress="if(event.key==='Enter') login()" oninput="toggleChangePasswordLink()">
       <div class="password-wrapper">
         <input type="password" id="login-password" placeholder="Password" onkeypress="if(event.key==='Enter') login()">
         <button type="button" class="password-toggle" onclick="togglePasswordVisibility('login-password', this)">
@@ -71,8 +73,10 @@
         </button>
       </div>
       <div id="login-error-message" class="error-message"></div>
+      <div id="login-success-message" class="success-message"></div>
       <button onclick="login()">Login</button>
       <p><a href="#" onclick="showSignup()">Don't have an account? Sign up</a></p>
+      <p id="change-password-link-row" style="display: none;"><a href="#" onclick="showChangePassword()">Change password</a></p>
     </div>
     <div id="signup-tile" class="auth-tile" style="display: none;">
       <h2>Signup</h2>
@@ -91,6 +95,41 @@
       <button onclick="signup()">Signup</button>
       <p><a href="#" onclick="showLogin()">Already have an account? Login</a></p>
     </div>
+    <div id="change-password-tile" class="auth-tile" style="display: none;">
+      <h2>Change Password</h2>
+      <input type="text" id="change-password-username" placeholder="Username" readonly>
+      <div class="password-wrapper">
+        <input type="password" id="change-password-current" placeholder="Current password" onkeypress="if(event.key==='Enter') changePassword()">
+        <button type="button" class="password-toggle" onclick="togglePasswordVisibility('change-password-current', this)">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" stroke="#666" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="12" cy="12" r="3" stroke="#666" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+      </div>
+      <div class="password-wrapper">
+        <input type="password" id="change-password-new" placeholder="New password" onkeypress="if(event.key==='Enter') changePassword()">
+        <button type="button" class="password-toggle" onclick="togglePasswordVisibility('change-password-new', this)">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" stroke="#666" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="12" cy="12" r="3" stroke="#666" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+      </div>
+      <div class="password-wrapper">
+        <input type="password" id="change-password-confirm" placeholder="Confirm new password" onkeypress="if(event.key==='Enter') changePassword()">
+        <button type="button" class="password-toggle" onclick="togglePasswordVisibility('change-password-confirm', this)">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" stroke="#666" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="12" cy="12" r="3" stroke="#666" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+      </div>
+      <div id="change-password-error-message" class="error-message"></div>
+      <button onclick="changePassword()">Update Password</button>
+      <p><a href="#" onclick="showLogin()">Back to login</a></p>
+    </div>
+    <div id="about-auth" class="auth-tile about-auth-tile" style="display: none;"></div>
   </div>
   <div id="app" style="display: none;">
     <div class="sidebar">
@@ -127,7 +166,7 @@
           </svg>
           <span>Layouts</span>
         </a></li>
-        <li><a href="#" onclick="showUsers()">
+        <li id="users-menu-item" style="display: none;"><a href="#" onclick="showUsers()">
           <svg class="menu-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
             <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8zm8-1v6m3-3h-6" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
@@ -152,6 +191,13 @@
             <path d="M9 20h6" stroke="white" stroke-width="2" stroke-linecap="round"/>
           </svg>
           <span>UI Flows</span>
+        </a></li>
+        <li id="ui-flows-beta-menu-item" style="display: none;"><a href="#" onclick="showUIFlowsBeta()">
+          <svg class="menu-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M4 5h16a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-6l-4 3v-3H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z" stroke="white" stroke-width="2" stroke-linejoin="round"/>
+            <path d="M8 10h8M8 13h5" stroke="white" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+          <span>UI Flows Beta</span>
         </a></li>
         <li id="settings-menu-item" style="display: none;"><a href="#" onclick="showSettings()">
           <svg class="menu-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -316,10 +362,11 @@
       <div id="engines-page" class="page" style="display: none;" data-component="engines"></div>
       <div id="prompts-page" class="page" style="display: none;" data-component="prompts"></div>
       <div id="ui-flows-page" class="page" style="display: none;" data-component="ui-flows"></div>
+      <div id="ui-flows-beta-page" class="page" style="display: none;" data-component="ui-flows-beta"></div>
       <div id="settings-page" class="page" style="display: none;" data-component="settings"></div>
       <div id="layouts-page" class="page" style="display: none;" data-component="layouts"></div>
       <div id="dynamic-table-page" class="page" style="display: none;" data-component="dynamic-table"></div>
-      
+      <div id="about-page" class="page" style="display: none;"></div>
       <div id="logs-page" class="page" style="display: none;" data-component="logs"></div>
     </div>
   </div>

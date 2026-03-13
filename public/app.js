@@ -72,6 +72,15 @@ let enginesPage = { current: 1, get pageSize() { return gridPageSize; }, total: 
 let settingsPage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 };
 let promptsPage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 };
 let uiFlowsPage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 };
+const uiFlowsBetaState = {
+  sessionActive: false,
+  isRecording: false,
+  currentUrl: '',
+  screenshotDataUrl: '',
+  viewport: null,
+  steps: [],
+  pollHandle: null,
+};
 
 const uiComponentMap = {
   jobs: 'components/jobs/view.html',
@@ -80,6 +89,7 @@ const uiComponentMap = {
   engines: 'components/engines/view.html',
   prompts: 'components/prompts/view.html',
   'ui-flows': 'components/ui-flows/view.html',
+  'ui-flows-beta': 'components/ui-flows-beta/view.html',
   settings: 'components/settings/view.html',
   layouts: 'components/layouts/view.html',
   'dynamic-table': 'components/dynamic-table/view.html',
@@ -88,6 +98,139 @@ const uiComponentMap = {
 };
 
 const uiComponentPromises = {};
+let passwordChangeKeyPromise = null;
+
+function getVersaAboutMarkup(options = {}) {
+  const authActions = options.auth
+    ? `
+      <div class="about-auth-actions">
+        <a href="#" onclick="showLogin(); return false;">Back to login</a>
+        <span>•</span>
+        <a href="#" onclick="showSignup(); return false;">Create account</a>
+      </div>
+    `
+    : '';
+
+  const appHeader = options.app
+    ? `
+      <div class="page-header">
+        <h3>About Versa</h3>
+      </div>
+    `
+    : '';
+
+  const panelClass = options.app ? 'about-app-panel' : '';
+
+  return `
+    <div class="centered-content about-page-wrap">
+      ${appHeader}
+      <div class="${panelClass}">
+        <section class="about-hero">
+          <div class="about-kicker">What is Versa?</div>
+          <h2>Versa helps teams run recurring work without relying on memory, spreadsheets, or manual follow-up.</h2>
+          <p>
+            It gives you one place to organize repeatable processes, schedule them, track what happened, and keep the
+            right people informed.
+          </p>
+        </section>
+
+        <section class="about-grid">
+          <article class="about-card">
+            <h3>What It Can Do</h3>
+            <ul class="about-points">
+              <li>Set up repeatable jobs for operational tasks that need to happen again and again.</li>
+              <li>Run those jobs now or schedule them for later on a recurring cadence.</li>
+              <li>Keep logs, outputs, and status history so users can see what happened.</li>
+              <li>Notify owners when a run finishes or fails.</li>
+            </ul>
+          </article>
+
+          <article class="about-card">
+            <h3>Main Components</h3>
+            <ul class="about-points">
+              <li><strong>Jobs</strong>: reusable workflows that describe the work to be done.</li>
+              <li><strong>Runs</strong>: each execution of a job, with timing, results, and logs.</li>
+              <li><strong>Layouts and Tables</strong>: imported spreadsheet-style data managed inside the system.</li>
+              <li><strong>Engines</strong>: the different ways Versa can carry out a task behind the scenes.</li>
+            </ul>
+          </article>
+
+          <article class="about-card">
+            <h3>How It Helps</h3>
+            <ul class="about-points">
+              <li>Reduces repetitive manual work by turning it into a managed routine.</li>
+              <li>Improves consistency because the same process can run the same way every time.</li>
+              <li>Gives visibility into ownership, timing, and outcomes.</li>
+              <li>Makes recurring work easier to maintain as teams grow or responsibilities change.</li>
+            </ul>
+          </article>
+        </section>
+
+        <section class="about-card about-flow-card">
+          <h3>How Recurring Tasks Work</h3>
+          <div class="about-flow">
+            <div class="about-step">
+              <span class="about-step-number">1</span>
+              <div>
+                <strong>Create a job</strong>
+                <p>Define the process once, including the steps that should happen in order.</p>
+              </div>
+            </div>
+            <div class="about-step">
+              <span class="about-step-number">2</span>
+              <div>
+                <strong>Choose a schedule</strong>
+                <p>Run it immediately or set it to repeat every few minutes, hours, days, or weeks.</p>
+              </div>
+            </div>
+            <div class="about-step">
+              <span class="about-step-number">3</span>
+              <div>
+                <strong>Monitor the run</strong>
+                <p>See progress, review logs, and understand whether the work finished successfully.</p>
+              </div>
+            </div>
+            <div class="about-step">
+              <span class="about-step-number">4</span>
+              <div>
+                <strong>Review and improve</strong>
+                <p>Use the history of runs to troubleshoot issues and refine the process over time.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+      ${authActions}
+    </div>
+  `;
+}
+
+function initializeAboutPages() {
+  const authAbout = document.getElementById('about-auth');
+  const appAbout = document.getElementById('about-page');
+  if (authAbout) {
+    authAbout.innerHTML = getVersaAboutMarkup({ auth: true });
+  }
+  if (appAbout) {
+    appAbout.innerHTML = getVersaAboutMarkup({ app: true });
+  }
+}
+
+function showAboutVersa() {
+  const appVisible = document.getElementById('app').style.display !== 'none';
+  if (appVisible) {
+    showPage('about-page');
+    document.querySelectorAll('.menu-item').forEach(item => item.classList.remove('active'));
+    return;
+  }
+
+  const loginTile = document.getElementById('login-tile');
+  const signupTile = document.getElementById('signup-tile');
+  const aboutTile = document.getElementById('about-auth');
+  if (loginTile) loginTile.style.display = 'none';
+  if (signupTile) signupTile.style.display = 'none';
+  if (aboutTile) aboutTile.style.display = 'block';
+}
 
 function emitComponentEvent(target, eventName, detail) {
   if (!target) return;
@@ -262,6 +405,9 @@ const componentInit = {
   layouts: () => {
     setupExcelUploadDragDrop();
   },
+  'ui-flows-beta': () => {
+    initializeUIFlowsBeta();
+  },
 };
 
 function showDashboardErrorBanner(message) {
@@ -341,6 +487,7 @@ async function loadGridPageSize() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  initializeAboutPages();
   loadUiComponents();
   if (componentInit.jobs) {
     componentInit.jobs();
@@ -440,16 +587,47 @@ function formatEpochDate(epoch) {
 function showSignup() {
   document.getElementById('login-tile').style.display = 'none';
   document.getElementById('signup-tile').style.display = 'block';
+  document.getElementById('change-password-tile').style.display = 'none';
+  document.getElementById('about-auth').style.display = 'none';
   document.getElementById('login-error-message').textContent = '';
+  document.getElementById('login-success-message').textContent = '';
 }
 
 function showLogin() {
   document.getElementById('signup-tile').style.display = 'none';
   document.getElementById('login-tile').style.display = 'block';
+  document.getElementById('change-password-tile').style.display = 'none';
+  document.getElementById('about-auth').style.display = 'none';
   document.getElementById('signup-error-message').textContent = '';
+  toggleChangePasswordLink();
+}
+
+function toggleChangePasswordLink() {
+  const username = document.getElementById('login-username').value.trim();
+  const linkRow = document.getElementById('change-password-link-row');
+  if (!linkRow) return;
+  linkRow.style.display = username ? 'block' : 'none';
+}
+
+function showChangePassword() {
+  const loginUsername = document.getElementById('login-username').value.trim();
+  if (!loginUsername) return;
+  document.getElementById('login-tile').style.display = 'none';
+  document.getElementById('signup-tile').style.display = 'none';
+  document.getElementById('about-auth').style.display = 'none';
+  document.getElementById('change-password-tile').style.display = 'block';
+  document.getElementById('change-password-username').value = loginUsername;
+  document.getElementById('change-password-current').value = '';
+  document.getElementById('change-password-new').value = '';
+  document.getElementById('change-password-confirm').value = '';
+  document.getElementById('change-password-error-message').textContent = '';
+  document.getElementById('login-success-message').textContent = '';
 }
 
 function showAuth() {
+  if (typeof stopUIFlowsBetaPolling === 'function') {
+    stopUIFlowsBetaPolling();
+  }
   document.getElementById('auth').style.display = 'flex';
   document.getElementById('app').style.display = 'none';
   showLogin();
@@ -464,6 +642,47 @@ function togglePasswordVisibility(inputId, button) {
     input.type = 'password';
     button.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" stroke="#666" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" stroke="#666" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   }
+}
+
+async function getPasswordChangePublicKey() {
+  if (!passwordChangeKeyPromise) {
+    passwordChangeKeyPromise = get('/api/auth/password-key').then((data) => data.publicKey);
+  }
+  return passwordChangeKeyPromise;
+}
+
+function pemToArrayBuffer(pem) {
+  const base64 = pem.replace(/-----BEGIN PUBLIC KEY-----|-----END PUBLIC KEY-----|\s+/g, '');
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes.buffer;
+}
+
+async function encryptPasswordForTransport(value) {
+  const publicKeyPem = await getPasswordChangePublicKey();
+  const key = await window.crypto.subtle.importKey(
+    'spki',
+    pemToArrayBuffer(publicKeyPem),
+    { name: 'RSA-OAEP', hash: 'SHA-256' },
+    false,
+    ['encrypt']
+  );
+
+  const encrypted = await window.crypto.subtle.encrypt(
+    { name: 'RSA-OAEP' },
+    key,
+    new TextEncoder().encode(value)
+  );
+
+  const bytes = new Uint8Array(encrypted);
+  let binary = '';
+  bytes.forEach((byte) => {
+    binary += String.fromCharCode(byte);
+  });
+  return btoa(binary);
 }
 
 function toggleSidebar() {
@@ -1117,6 +1336,14 @@ async function showUIFlows() {
   loadUIFlows();
 }
 
+async function showUIFlowsBeta() {
+  if (!requireAdmin('Viewing UI flows beta')) return;
+  await ensureComponentLoaded('ui-flows-beta');
+  showPage('ui-flows-beta-page');
+  refreshUIFlowsBetaSession(false);
+  renderUIFlowsBetaState();
+}
+
 async function showSettings() {
   if (!requireAdmin('Viewing settings')) return;
   await ensureComponentLoaded('settings');
@@ -1228,6 +1455,55 @@ async function signup() {
   }
 }
 
+async function changePassword() {
+  const username = document.getElementById('change-password-username').value.trim();
+  const currentPassword = document.getElementById('change-password-current').value;
+  const newPassword = document.getElementById('change-password-new').value;
+  const confirmPassword = document.getElementById('change-password-confirm').value;
+  const errorEl = document.getElementById('change-password-error-message');
+
+  errorEl.textContent = '';
+
+  if (!username || !currentPassword || !newPassword || !confirmPassword) {
+    errorEl.textContent = 'All fields are required';
+    return;
+  }
+
+  try {
+    const [encryptedCurrent, encryptedNew, encryptedConfirm] = await Promise.all([
+      encryptPasswordForTransport(currentPassword),
+      encryptPasswordForTransport(newPassword),
+      encryptPasswordForTransport(confirmPassword)
+    ]);
+
+    const result = await post('/api/auth/change-password', {
+      username,
+      current_password: encryptedCurrent,
+      new_password: encryptedNew,
+      confirm_password: encryptedConfirm
+    }, { allowUnauthorized: true });
+
+    if (!result.success) {
+      errorEl.textContent = result.error || 'Unable to update password';
+      return;
+    }
+
+    try {
+      await post('/api/auth/logout', {}, { allowUnauthorized: true });
+    } catch (_) {
+      // Best effort logout. The server already destroys any session on success.
+    }
+
+    document.getElementById('login-username').value = username;
+    document.getElementById('login-password').value = '';
+    document.getElementById('login-error-message').textContent = '';
+    document.getElementById('login-success-message').textContent = 'Password updated. Please log in again.';
+    showAuth();
+  } catch (error) {
+    errorEl.textContent = error.error || error.message || 'Unable to update password';
+  }
+}
+
 async function login() {
   const username = document.getElementById('login-username').value.trim();
   const password = document.getElementById('login-password').value;
@@ -1238,18 +1514,21 @@ async function login() {
     document.getElementById('auth').style.display = 'none';
     document.getElementById('app').style.display = 'flex';
 
-    // Load and store current user info
-    const users = await get('/api/users');
-    const usersData = users.data || users;
-    currentUser = usersData.find(u => u.username === username);
+    currentUser = await get('/api/auth/me');
 
     // Load grid page size from settings
     await loadGridPageSize();
 
-    // Check if user is admin to show/hide Settings and Logs menu
+    document.getElementById('users-menu-item').style.display = 'none';
+    document.getElementById('settings-menu-item').style.display = 'none';
+    document.getElementById('logs-menu-item').style.display = 'none';
+    document.getElementById('ui-flows-beta-menu-item').style.display = 'none';
+
     if (currentUser && currentUser.admin) {
+      document.getElementById('users-menu-item').style.display = 'block';
       document.getElementById('settings-menu-item').style.display = 'block';
       document.getElementById('logs-menu-item').style.display = 'block';
+      document.getElementById('ui-flows-beta-menu-item').style.display = 'block';
     }
 
     // Initialize sidebar state based on screen size
@@ -1290,14 +1569,22 @@ function connectWebSocket() {
 
 async function logout() {
   try {
+    if (currentUser && currentUser.admin) {
+      await del('/api/ui-flows-beta/session').catch(() => {});
+    }
     await post('/api/auth/logout');
   } catch (e) {
     console.error('Logout API error', e);
   }
+  stopUIFlowsBetaPolling();
   document.getElementById('auth').style.display = 'flex';
   document.getElementById('app').style.display = 'none';
   // Clear user state
   currentUser = null;
+  document.getElementById('users-menu-item').style.display = 'none';
+  document.getElementById('settings-menu-item').style.display = 'none';
+  document.getElementById('logs-menu-item').style.display = 'none';
+  document.getElementById('ui-flows-beta-menu-item').style.display = 'none';
   // Close WebSocket connection if open
   if (ws && ws.readyState === WebSocket.OPEN) {
     ws.close();
@@ -2860,6 +3147,497 @@ async function confirmDeleteUIFlow() {
       loadUIFlows();
       uiFlowToDelete = null;
     }
+  }
+}
+
+function initializeUIFlowsBeta() {
+  const urlInput = document.getElementById('ui-flow-beta-url');
+  const nameInput = document.getElementById('ui-flow-beta-name');
+  const preview = document.getElementById('ui-flow-beta-preview');
+  const sideResizer = document.getElementById('ui-flow-beta-side-resizer');
+  if (!urlInput || !preview) return;
+
+  bindOnce(urlInput, 'betaRecorderUrlBound', (el) => {
+    el.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        openUIFlowsBetaTarget();
+      }
+    });
+  });
+
+  bindOnce(nameInput, 'betaRecorderNameBound', (el) => {
+    el.addEventListener('input', () => {
+      renderUIFlowsBetaState();
+    });
+  });
+
+  bindOnce(preview, 'betaRecorderPreviewBound', (el) => {
+    el.addEventListener('click', (event) => {
+      sendUIFlowsBetaPreviewClick(event);
+    });
+  });
+
+  bindOnce(sideResizer, 'betaRecorderSideResizeBound', (el) => {
+    el.addEventListener('mousedown', (event) => {
+      beginUIFlowsBetaSideResize(event);
+    });
+  });
+
+  if (!urlInput.value) {
+    urlInput.value = 'https://';
+  }
+  refreshUIFlowsBetaSession(false);
+  renderUIFlowsBetaState();
+}
+
+function toggleUIFlowsBetaIntro() {
+  const shell = document.querySelector('.ui-flow-beta-shell');
+  const panel = document.querySelector('.ui-flow-beta-intro-card');
+  if (!panel || !shell) return;
+  panel.classList.toggle('is-collapsed');
+  shell.classList.toggle('is-intro-collapsed', panel.classList.contains('is-collapsed'));
+}
+
+function toggleUIFlowsBetaTypingControls() {
+  const panel = document.querySelector('.ui-flow-beta-inline-panel');
+  const content = document.getElementById('ui-flow-beta-typing-panel');
+  if (!panel || !content) return;
+  const shouldCollapse = !panel.classList.contains('is-collapsed');
+  panel.classList.toggle('is-collapsed', shouldCollapse);
+  content.style.display = shouldCollapse ? 'none' : 'block';
+}
+
+function clearUIFlowsBetaTextInput() {
+  const input = document.getElementById('ui-flow-beta-text');
+  if (!input) return;
+  input.value = '';
+}
+
+function setUIFlowsBetaSideCollapsed(collapsed) {
+  const sideShell = document.getElementById('ui-flow-beta-side-shell');
+  const sideContent = document.getElementById('ui-flow-beta-side-content');
+  if (!sideShell || !sideContent) return;
+  sideShell.classList.toggle('is-collapsed', collapsed);
+  sideContent.style.display = collapsed ? 'none' : 'flex';
+}
+
+function toggleUIFlowsBetaSidePanel() {
+  const sideShell = document.getElementById('ui-flow-beta-side-shell');
+  if (!sideShell) return;
+  setUIFlowsBetaSideCollapsed(!sideShell.classList.contains('is-collapsed'));
+}
+
+function beginUIFlowsBetaSideResize(event) {
+  const sideShell = document.getElementById('ui-flow-beta-side-shell');
+  const layout = document.querySelector('.ui-flow-beta-layout');
+  if (!sideShell || !layout || sideShell.classList.contains('is-collapsed') || window.innerWidth <= 1100) {
+    return;
+  }
+
+  event.preventDefault();
+  const onMouseMove = (moveEvent) => {
+    const layoutRect = layout.getBoundingClientRect();
+    const width = layoutRect.right - moveEvent.clientX;
+    const clamped = Math.max(320, Math.min(640, width));
+    sideShell.style.setProperty('--ui-flow-beta-side-width', `${clamped}px`);
+  };
+
+  const onMouseUp = () => {
+    document.removeEventListener('mousemove', onMouseMove);
+    document.removeEventListener('mouseup', onMouseUp);
+  };
+
+  document.addEventListener('mousemove', onMouseMove);
+  document.addEventListener('mouseup', onMouseUp);
+}
+
+function getUIFlowsBetaElements() {
+  return {
+    urlInput: document.getElementById('ui-flow-beta-url'),
+    preview: document.getElementById('ui-flow-beta-preview'),
+    previewEmpty: document.getElementById('ui-flow-beta-preview-empty'),
+    currentUrl: document.getElementById('ui-flow-beta-current-url'),
+    sessionBadge: document.getElementById('ui-flow-beta-session-badge'),
+    textInput: document.getElementById('ui-flow-beta-text'),
+    nameInput: document.getElementById('ui-flow-beta-name'),
+    sideShell: document.getElementById('ui-flow-beta-side-shell'),
+    sideContent: document.getElementById('ui-flow-beta-side-content'),
+    status: document.getElementById('ui-flow-beta-status'),
+    saveStatus: document.getElementById('ui-flow-beta-save-status'),
+    steps: document.getElementById('ui-flow-beta-steps'),
+    stepsEmpty: document.getElementById('ui-flow-beta-steps-empty'),
+    stepCount: document.getElementById('ui-flow-beta-step-count'),
+    jsonPreview: document.getElementById('ui-flow-beta-json-preview'),
+  };
+}
+
+function setUIFlowsBetaStatus(message, tone) {
+  const { status } = getUIFlowsBetaElements();
+  if (!status) return;
+  status.textContent = message;
+  status.className = 'status';
+  if (tone) {
+    status.classList.add(`status-${tone}`);
+  }
+}
+
+function setUIFlowsBetaError(message) {
+  if (!message) return;
+  setUIFlowsBetaStatus(message, 'error');
+}
+
+function setUIFlowsBetaSaveStatus(message, tone) {
+  const { saveStatus } = getUIFlowsBetaElements();
+  if (!saveStatus) return;
+  saveStatus.textContent = message || '';
+  saveStatus.className = 'status';
+  if (tone) {
+    saveStatus.classList.add(`status-${tone}`);
+  }
+}
+
+function normalizeUIFlowsBetaUrl(rawUrl) {
+  const trimmed = (rawUrl || '').trim();
+  if (!trimmed) {
+    return '';
+  }
+  try {
+    if (/^https?:\/\//i.test(trimmed)) {
+      return new URL(trimmed).href;
+    }
+    if (trimmed.startsWith('/')) {
+      return new URL(trimmed, window.location.origin).href;
+    }
+    return new URL(`https://${trimmed}`).href;
+  } catch (_) {
+    return '';
+  }
+}
+
+function stopUIFlowsBetaPolling() {
+  if (uiFlowsBetaState.pollHandle) {
+    clearInterval(uiFlowsBetaState.pollHandle);
+    uiFlowsBetaState.pollHandle = null;
+  }
+}
+
+function startUIFlowsBetaPolling() {
+  stopUIFlowsBetaPolling();
+  uiFlowsBetaState.pollHandle = setInterval(() => {
+    if (!uiFlowsBetaState.sessionActive) return;
+    refreshUIFlowsBetaSession(false);
+  }, 1000);
+}
+
+async function refreshUIFlowsBetaSession(showIdleMessage = true) {
+  try {
+    const session = await get('/api/ui-flows-beta/session');
+    applyUIFlowsBetaSessionState(session, showIdleMessage);
+  } catch (error) {
+    console.error('Error refreshing UI Flows Beta session:', error);
+    if ((error && error.message) === 'Unauthorized - please log in') {
+      stopUIFlowsBetaPolling();
+      return;
+    }
+    setUIFlowsBetaError(error.error || error.message || 'Unable to refresh recorder session.');
+  }
+}
+
+function applyUIFlowsBetaSessionState(session, showIdleMessage = true) {
+  const payload = session || {};
+  uiFlowsBetaState.sessionActive = !!payload.active;
+  uiFlowsBetaState.isRecording = !!payload.isRecording;
+  uiFlowsBetaState.currentUrl = payload.currentUrl || '';
+  uiFlowsBetaState.screenshotDataUrl = payload.screenshotDataUrl || '';
+  uiFlowsBetaState.viewport = payload.viewport || null;
+  uiFlowsBetaState.steps = Array.isArray(payload.steps) ? payload.steps : [];
+
+  if (uiFlowsBetaState.sessionActive) {
+    startUIFlowsBetaPolling();
+  } else {
+    stopUIFlowsBetaPolling();
+    uiFlowsBetaState.currentUrl = '';
+    uiFlowsBetaState.screenshotDataUrl = '';
+    uiFlowsBetaState.viewport = null;
+    if (showIdleMessage) {
+      setUIFlowsBetaStatus('No active recorder session.');
+    }
+  }
+
+  renderUIFlowsBetaState();
+}
+
+async function openUIFlowsBetaTarget() {
+  if (!requireAdmin('Using UI flows beta')) return;
+  const { urlInput } = getUIFlowsBetaElements();
+  if (!urlInput) return;
+
+  const targetUrl = normalizeUIFlowsBetaUrl(urlInput.value);
+  if (!targetUrl) {
+    setUIFlowsBetaError('Enter a valid URL or relative path.');
+    return;
+  }
+
+  setUIFlowsBetaError('');
+  setUIFlowsBetaSaveStatus('');
+  setUIFlowsBetaStatus('Opening remote browser session…');
+  urlInput.value = targetUrl;
+  try {
+    const session = await post('/api/ui-flows-beta/session', { url: targetUrl });
+    applyUIFlowsBetaSessionState(session, false);
+    setUIFlowsBetaStatus('Remote browser session ready.', 'success');
+  } catch (error) {
+    setUIFlowsBetaError(error.error || error.message || 'Unable to open recorder session.');
+  }
+}
+
+function markUIFlowsBetaSessionClosed(options = {}) {
+  const preserveSteps = options.preserveSteps !== false;
+  uiFlowsBetaState.sessionActive = false;
+  uiFlowsBetaState.isRecording = false;
+  uiFlowsBetaState.currentUrl = '';
+  uiFlowsBetaState.screenshotDataUrl = '';
+  uiFlowsBetaState.viewport = null;
+  if (!preserveSteps) {
+    uiFlowsBetaState.steps = [];
+  }
+  stopUIFlowsBetaPolling();
+  renderUIFlowsBetaState();
+}
+
+async function startUIFlowsBetaRecording() {
+  if (!requireAdmin('Recording UI flows beta')) return;
+  setUIFlowsBetaError('');
+  setUIFlowsBetaSaveStatus('');
+  try {
+    if (!uiFlowsBetaState.sessionActive) {
+      await openUIFlowsBetaTarget();
+      if (!uiFlowsBetaState.sessionActive) {
+        return;
+      }
+    }
+    const session = await post('/api/ui-flows-beta/recording/start', {});
+    applyUIFlowsBetaSessionState(session, false);
+    setUIFlowsBetaStatus('Recording started. Click in the preview and use the typing controls.', 'running');
+  } catch (error) {
+    setUIFlowsBetaError(error.error || error.message || 'Unable to start recording.');
+  }
+}
+
+async function toggleUIFlowsBetaRecording() {
+  if (uiFlowsBetaState.isRecording) {
+    await stopUIFlowsBetaRecording();
+    return;
+  }
+  await startUIFlowsBetaRecording();
+}
+
+async function stopUIFlowsBetaRecording() {
+  if (!uiFlowsBetaState.sessionActive) return;
+  try {
+    const session = await post('/api/ui-flows-beta/recording/stop', {});
+    applyUIFlowsBetaSessionState(session, false);
+    await del('/api/ui-flows-beta/session');
+    markUIFlowsBetaSessionClosed({ preserveSteps: true });
+    setUIFlowsBetaSideCollapsed(false);
+    setUIFlowsBetaStatus(`Recording stopped. ${uiFlowsBetaState.steps.length} steps captured.`, 'success');
+  } catch (error) {
+    setUIFlowsBetaError(error.error || error.message || 'Unable to stop recording.');
+  }
+}
+
+function createUIFlowsBetaStepSummary(step, index) {
+  if (!step) return `${index + 1}. Unknown step`;
+  switch (step.type) {
+    case 'setViewport':
+      return `${index + 1}. Viewport ${step.width}x${step.height}`;
+    case 'navigate':
+      return `${index + 1}. Navigate to ${step.url}`;
+    case 'click': {
+      const firstSelector = Array.isArray(step.selectors?.[0]) ? step.selectors[0][0] : step.selectors?.[0];
+      return `${index + 1}. Click ${firstSelector || 'element'}`;
+    }
+    case 'change': {
+      const firstSelector = Array.isArray(step.selectors?.[0]) ? step.selectors[0][0] : step.selectors?.[0];
+      return `${index + 1}. Change ${firstSelector || 'field'} to ${JSON.stringify(step.value ?? '')}`;
+    }
+    default:
+      return `${index + 1}. ${step.type}`;
+  }
+}
+
+function renderUIFlowsBetaState() {
+  const {
+    steps,
+    stepsEmpty,
+    stepCount,
+    jsonPreview,
+    preview,
+    previewEmpty,
+    currentUrl,
+    sessionBadge,
+    urlInput,
+  } = getUIFlowsBetaElements();
+  if (!steps || !stepsEmpty || !stepCount || !jsonPreview || !preview || !previewEmpty || !currentUrl || !sessionBadge || !urlInput) return;
+  const recordingBtn = document.getElementById('ui-flow-beta-recording-btn');
+  const refreshLink = document.querySelector('.ui-flow-beta-refresh-link');
+
+  const flowNameInput = document.getElementById('ui-flow-beta-name');
+  const normalizedName = normalizeJsonFileName(flowNameInput?.value || '');
+  const title = normalizedName.baseName || 'ui_flow_beta';
+  const payload = {
+    title,
+    steps: uiFlowsBetaState.steps,
+  };
+
+  stepCount.textContent = `${uiFlowsBetaState.steps.length} step${uiFlowsBetaState.steps.length === 1 ? '' : 's'}`;
+  jsonPreview.value = JSON.stringify(payload, null, 2);
+  currentUrl.textContent = uiFlowsBetaState.currentUrl || 'Open a page to begin.';
+  if (uiFlowsBetaState.currentUrl) {
+    urlInput.value = uiFlowsBetaState.currentUrl;
+  }
+  if (recordingBtn) {
+    recordingBtn.textContent = uiFlowsBetaState.isRecording ? 'Stop Recording' : 'Start Recording';
+  }
+  if (refreshLink) {
+    refreshLink.style.display = uiFlowsBetaState.sessionActive ? 'inline' : 'none';
+  }
+  sessionBadge.textContent = uiFlowsBetaState.sessionActive ? (uiFlowsBetaState.isRecording ? 'Recording' : 'Ready') : 'Inactive';
+  sessionBadge.classList.toggle('active', uiFlowsBetaState.sessionActive);
+
+  if (uiFlowsBetaState.screenshotDataUrl) {
+    preview.src = uiFlowsBetaState.screenshotDataUrl;
+    preview.classList.add('is-visible');
+    previewEmpty.style.display = 'none';
+  } else {
+    preview.removeAttribute('src');
+    preview.classList.remove('is-visible');
+    previewEmpty.style.display = 'block';
+  }
+
+  steps.innerHTML = '';
+
+  if (uiFlowsBetaState.steps.length === 0) {
+    stepsEmpty.style.display = 'block';
+    return;
+  }
+
+  stepsEmpty.style.display = 'none';
+  uiFlowsBetaState.steps.forEach((step, index) => {
+    const row = document.createElement('div');
+    row.className = 'ui-flow-beta-step';
+
+    const text = document.createElement('div');
+    text.className = 'ui-flow-beta-step-text';
+    text.textContent = createUIFlowsBetaStepSummary(step, index);
+
+    const removeBtn = document.createElement('button');
+    removeBtn.type = 'button';
+    removeBtn.className = 'secondary-btn ui-flow-beta-remove-btn';
+    removeBtn.textContent = 'Remove';
+    removeBtn.addEventListener('click', () => {
+      uiFlowsBetaState.steps.splice(index, 1);
+      renderUIFlowsBetaState();
+    });
+
+    row.appendChild(text);
+    row.appendChild(removeBtn);
+    steps.appendChild(row);
+  });
+}
+
+async function sendUIFlowsBetaPreviewClick(event) {
+  if (!uiFlowsBetaState.sessionActive) {
+    setUIFlowsBetaError('Open a session before sending clicks.');
+    return;
+  }
+
+  const { preview } = getUIFlowsBetaElements();
+  if (!preview || !uiFlowsBetaState.viewport) return;
+
+  const rect = preview.getBoundingClientRect();
+  const scaleX = uiFlowsBetaState.viewport.width / rect.width;
+  const scaleY = uiFlowsBetaState.viewport.height / rect.height;
+  const x = Math.max(1, Math.round((event.clientX - rect.left) * scaleX));
+  const y = Math.max(1, Math.round((event.clientY - rect.top) * scaleY));
+
+  setUIFlowsBetaError('');
+  setUIFlowsBetaStatus(`Sending click at ${x}, ${y}…`);
+
+  try {
+    const session = await post('/api/ui-flows-beta/actions/click', { x, y });
+    applyUIFlowsBetaSessionState(session, false);
+    setUIFlowsBetaStatus(uiFlowsBetaState.isRecording ? 'Click recorded.' : 'Click sent.', uiFlowsBetaState.isRecording ? 'running' : 'success');
+  } catch (error) {
+    setUIFlowsBetaError(error.error || error.message || 'Unable to send click.');
+  }
+}
+
+async function typeUIFlowsBetaText(clearFirst) {
+  if (!uiFlowsBetaState.sessionActive) {
+    setUIFlowsBetaError('Open a session before typing.');
+    return;
+  }
+
+  const { textInput } = getUIFlowsBetaElements();
+  const text = textInput ? textInput.value : '';
+  if (!text && !clearFirst) {
+    setUIFlowsBetaError('Enter text before sending it to the browser.');
+    return;
+  }
+
+  setUIFlowsBetaError('');
+  setUIFlowsBetaStatus(clearFirst ? 'Clearing field and typing…' : 'Typing into focused field…');
+
+  try {
+    const session = await post('/api/ui-flows-beta/actions/type', { text, clearFirst });
+    applyUIFlowsBetaSessionState(session, false);
+    setUIFlowsBetaStatus(uiFlowsBetaState.isRecording ? 'Typing recorded.' : 'Typing sent.', uiFlowsBetaState.isRecording ? 'running' : 'success');
+  } catch (error) {
+    setUIFlowsBetaError(error.error || error.message || 'Unable to type into browser session.');
+  }
+}
+
+async function saveUIFlowBeta() {
+  if (!requireAdmin('Saving UI flows beta')) return;
+  const { nameInput } = getUIFlowsBetaElements();
+  const rawName = nameInput?.value.trim() || '';
+  const normalized = normalizeJsonFileName(rawName);
+  if (!rawName || !normalized.baseName) {
+    setUIFlowsBetaError('A flow name is required.');
+    return;
+  }
+  if (uiFlowsBetaState.steps.length === 0) {
+    setUIFlowsBetaError('Record at least one step before saving.');
+    return;
+  }
+
+  setUIFlowsBetaError('');
+  setUIFlowsBetaSaveStatus('Saving flow…');
+
+  const content = JSON.stringify({
+    title: normalized.baseName,
+    steps: uiFlowsBetaState.steps,
+  }, null, 2);
+
+  try {
+    const result = await post('/api/files', {
+      name: normalized.fileName,
+      content,
+      folder: uiFlowsFolder,
+    });
+
+    if (result.success || result.name) {
+      setUIFlowsBetaSaveStatus(`Saved as ${normalized.fileName}.`, 'success');
+      if (uiFlowsPage) {
+        uiFlowsPage.current = 1;
+      }
+    } else {
+      setUIFlowsBetaError(result.error || 'Unable to save flow.');
+    }
+  } catch (error) {
+    setUIFlowsBetaError(error.error || error.message || 'Unable to save flow.');
   }
 }
 
