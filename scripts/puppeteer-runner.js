@@ -309,6 +309,55 @@ async function run() {
     throw lastError || new Error('waitForElement failed for all selectors');
   };
 
+  const assertElement = async (match, value) => {
+    const normalizedMatch = typeof match === 'string' ? match.toLowerCase() : 'text';
+    const normalizedValue = String(value ?? '').trim();
+    const timeoutMs = 10000;
+    const pollIntervalMs = 200;
+    if (!normalizedValue) {
+      throw new Error('assertElement requires a value');
+    }
+
+    const description = `${normalizedMatch} "${normalizedValue}"`;
+    const start = Date.now();
+    let result = { ok: false, description };
+
+    while (Date.now() - start < timeoutMs) {
+      result = await page.evaluate(({ currentMatch, currentValue }) => {
+        if (currentMatch === 'id') {
+          return {
+            ok: document.getElementById(currentValue) !== null,
+            description: `id "${currentValue}"`,
+          };
+        }
+        if (currentMatch === 'class') {
+          return {
+            ok: document.getElementsByClassName(currentValue).length > 0,
+            description: `class "${currentValue}"`,
+          };
+        }
+
+        const text = document.body?.innerText || '';
+        return {
+          ok: text.includes(currentValue),
+          description: `text "${currentValue}"`,
+        };
+      }, { currentMatch: normalizedMatch, currentValue: normalizedValue });
+
+      if (result.ok) {
+        break;
+      }
+
+      await delay(pollIntervalMs);
+    }
+
+    if (!result.ok) {
+      throw new Error(`Validation failed for ${result.description} after ${timeoutMs}ms`);
+    }
+
+    console.log(`    ✅ Validation passed for ${result.description}`);
+  };
+
   page.on('framenavigated', (frame) => {
     if (frame === page.mainFrame()) {
       void setGeolocationForUrl(frame.url());
@@ -330,6 +379,7 @@ async function run() {
         : JSON.stringify(step.value);
       detail += ` value=${displayValue}`;
     }
+    if (step.match) detail += ` match="${step.match}"`;
     if (step.selectors && step.selectors.length > 0) {
       try {
         // Show first selector (usually the most readable)
@@ -363,7 +413,10 @@ async function run() {
         await setGeolocationForUrl(step.url);
       }
       // Execute step using PuppeteerRunnerExtension
-      if (step.type === 'waitForElement' && stepTimeoutOverride) {
+      if (step.type === 'assertElement') {
+        await assertElement(step.match, step.value);
+        successCount++;
+      } else if (step.type === 'waitForElement' && stepTimeoutOverride) {
         const selector = await waitForSelectors(step.selectors, stepTimeoutOverride);
         console.log(`    ✅ waitForElement matched selector="${selector}"`);
         successCount++;
@@ -384,6 +437,10 @@ async function run() {
               await page.goto(step.url, { waitUntil: 'load' });
               successCount++;
             }
+            break;
+          case 'assertElement':
+            await assertElement(step.match, step.value);
+            successCount++;
             break;
           default:
             console.warn(

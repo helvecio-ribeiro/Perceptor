@@ -271,6 +271,34 @@ async function appendNavigateStepIfChanged(session, previousUrl) {
   return nextUrl;
 }
 
+async function validatePageElement(page, match, value) {
+  return page.evaluate(({ validationMatch, validationValue }) => {
+    const normalizedValue = String(validationValue || '').trim();
+    if (!normalizedValue) {
+      return { ok: false, message: 'Validation value is required.' };
+    }
+
+    if (validationMatch === 'id') {
+      const found = document.getElementById(normalizedValue);
+      return found
+        ? { ok: true, message: `Found id "${normalizedValue}".` }
+        : { ok: false, message: `Could not find id "${normalizedValue}".` };
+    }
+
+    if (validationMatch === 'class') {
+      const found = document.getElementsByClassName(normalizedValue);
+      return found.length > 0
+        ? { ok: true, message: `Found class "${normalizedValue}".` }
+        : { ok: false, message: `Could not find class "${normalizedValue}".` };
+    }
+
+    const bodyText = (document.body?.innerText || '').replace(/\s+/g, ' ');
+    return bodyText.includes(normalizedValue)
+      ? { ok: true, message: `Found text "${normalizedValue}".` }
+      : { ok: false, message: `Could not find text "${normalizedValue}".` };
+  }, { validationMatch: match, validationValue: value });
+}
+
 router.get('/session', async (req, res) => {
   const session = recorderSessions.get(req.session.userId);
   if (!session) {
@@ -459,6 +487,39 @@ router.post('/actions/type', async (req, res) => {
   } catch (error) {
     console.error('UI Flows Beta: typing failed', serializeError(error));
     res.status(500).json({ error: `Typing failed: ${error.message}` });
+  }
+});
+
+router.post('/actions/validate', async (req, res) => {
+  const session = recorderSessions.get(req.session.userId);
+  if (!session) {
+    return res.status(404).json({ error: 'No active recorder session' });
+  }
+
+  const match = ['text', 'id', 'class'].includes(req.body?.match) ? req.body.match : 'text';
+  const value = typeof req.body?.value === 'string' ? req.body.value.trim() : '';
+  if (!value) {
+    return res.status(400).json({ error: 'Validation value is required' });
+  }
+
+  try {
+    const result = await validatePageElement(session.page, match, value);
+    if (!result.ok) {
+      return res.status(400).json({ error: result.message || 'Validation failed' });
+    }
+
+    if (session.isRecording) {
+      session.steps.push({
+        type: 'assertElement',
+        match,
+        value,
+      });
+    }
+
+    res.json(await captureRecorderState(session));
+  } catch (error) {
+    console.error('UI Flows Beta: validation failed', serializeError(error));
+    res.status(500).json({ error: `Validation failed: ${error.message}` });
   }
 });
 

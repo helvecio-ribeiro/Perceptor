@@ -80,6 +80,9 @@ const uiFlowsBetaState = {
   viewport: null,
   steps: [],
   pollHandle: null,
+  selectedAction: 'type',
+  recordingActionPending: '',
+  pendingSave: null,
 };
 
 const uiComponentMap = {
@@ -537,6 +540,40 @@ async function post(url, data, options = {}) {
     }
   }
   return res.json();
+}
+
+async function postWithStatus(url, data, options = {}) {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data)
+  });
+  if (res.status === 401) {
+    if (!options.allowUnauthorized) {
+      showAuth();
+      throw new Error('Unauthorized - please log in');
+    }
+  }
+  return {
+    status: res.status,
+    body: await res.json()
+  };
+}
+
+async function putWithStatus(url, data) {
+  const res = await fetch(url, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data)
+  });
+  if (res.status === 401) {
+    showAuth();
+    throw new Error('Unauthorized - please log in');
+  }
+  return {
+    status: res.status,
+    body: await res.json()
+  };
 }
 
 async function put(url, data) {
@@ -1144,12 +1181,12 @@ function renderRunsOutcomeChart(data) {
       datasets: [{
         label: 'Run Outcomes',
         data: values,
-        borderColor: 'rgba(0, 123, 255, 0.8)',
-        backgroundColor: 'rgba(0, 0, 0, 0)',
-        borderWidth: 2,
-        tension: 0.4,
-        pointRadius: 2,
-        pointHoverRadius: 4,
+        borderColor: 'rgba(0, 123, 255, 0)',
+        backgroundColor: 'rgba(0, 123, 255, 0.8)',
+        borderWidth: 0,
+        showLine: false,
+        pointRadius: 3,
+        pointHoverRadius: 5,
         fill: false
       }]
     },
@@ -1161,7 +1198,12 @@ function renderRunsOutcomeChart(data) {
           min: 0,
           max: 100,
           ticks: {
-            stepSize: 20
+            stepSize: 100,
+            callback: (value) => {
+              if (value === 100) return 'Pass';
+              if (value === 0) return 'Fail';
+              return '';
+            }
           }
         }
       },
@@ -1515,6 +1557,24 @@ async function login() {
     document.getElementById('app').style.display = 'flex';
 
     currentUser = await get('/api/auth/me');
+
+    stopUIFlowsBetaPolling();
+    uiFlowsBetaState.sessionActive = false;
+    uiFlowsBetaState.isRecording = false;
+    uiFlowsBetaState.currentUrl = '';
+    uiFlowsBetaState.screenshotDataUrl = '';
+    uiFlowsBetaState.viewport = null;
+    uiFlowsBetaState.steps = [];
+    uiFlowsBetaState.recordingActionPending = '';
+    uiFlowsBetaState.selectedAction = 'type';
+
+    if (currentUser && currentUser.admin) {
+      try {
+        await del('/api/ui-flows-beta/session');
+      } catch (_) {
+        // Best effort cleanup of any stale recorder session from a prior login.
+      }
+    }
 
     // Load grid page size from settings
     await loadGridPageSize();
@@ -3161,7 +3221,9 @@ function initializeUIFlowsBeta() {
     el.addEventListener('keydown', (event) => {
       if (event.key === 'Enter') {
         event.preventDefault();
-        openUIFlowsBetaTarget();
+        if (!uiFlowsBetaState.recordingActionPending && !uiFlowsBetaState.isRecording) {
+          startUIFlowsBetaRecording();
+        }
       }
     });
   });
@@ -3199,19 +3261,40 @@ function toggleUIFlowsBetaIntro() {
   shell.classList.toggle('is-intro-collapsed', panel.classList.contains('is-collapsed'));
 }
 
-function toggleUIFlowsBetaTypingControls() {
+function setUIFlowsBetaTypingPanelOpen(open) {
   const panel = document.querySelector('.ui-flow-beta-inline-panel');
   const content = document.getElementById('ui-flow-beta-typing-panel');
   if (!panel || !content) return;
-  const shouldCollapse = !panel.classList.contains('is-collapsed');
-  panel.classList.toggle('is-collapsed', shouldCollapse);
-  content.style.display = shouldCollapse ? 'none' : 'block';
+  panel.classList.toggle('is-collapsed', !open);
+  content.style.display = open ? 'block' : 'none';
 }
 
 function clearUIFlowsBetaTextInput() {
   const input = document.getElementById('ui-flow-beta-text');
   if (!input) return;
   input.value = '';
+}
+
+function getUIFlowsBetaActionLabel(action) {
+  if (action === 'clear_and_type') {
+    return 'Clear and Type';
+  }
+  if (action === 'validate') {
+    return 'Validate';
+  }
+  return 'Type';
+}
+
+function selectUIFlowsBetaAction(action) {
+  if (action === 'clear_and_type') {
+    uiFlowsBetaState.selectedAction = 'clear_and_type';
+  } else if (action === 'validate') {
+    uiFlowsBetaState.selectedAction = 'validate';
+  } else {
+    uiFlowsBetaState.selectedAction = 'type';
+  }
+  setUIFlowsBetaTypingPanelOpen(true);
+  renderUIFlowsBetaState();
 }
 
 function setUIFlowsBetaSideCollapsed(collapsed) {
@@ -3260,6 +3343,7 @@ function getUIFlowsBetaElements() {
     currentUrl: document.getElementById('ui-flow-beta-current-url'),
     sessionBadge: document.getElementById('ui-flow-beta-session-badge'),
     textInput: document.getElementById('ui-flow-beta-text'),
+    validateMatch: document.getElementById('ui-flow-beta-validate-match'),
     nameInput: document.getElementById('ui-flow-beta-name'),
     sideShell: document.getElementById('ui-flow-beta-side-shell'),
     sideContent: document.getElementById('ui-flow-beta-side-content'),
@@ -3297,6 +3381,77 @@ function setUIFlowsBetaSaveStatus(message, tone) {
   }
 }
 
+function openUIFlowBetaOverwriteModal(fileName, content) {
+  const modal = document.getElementById('ui-flow-beta-overwrite-modal');
+  const message = document.getElementById('ui-flow-beta-overwrite-message');
+  if (!modal || !message) {
+    setUIFlowsBetaError('Unable to prompt for override.');
+    setUIFlowsBetaSaveStatus('');
+    return false;
+  }
+  uiFlowsBetaState.pendingSave = { fileName, content };
+  message.textContent = `Override ${fileName}?`;
+  modal.style.display = 'flex';
+  return true;
+}
+
+function closeUIFlowBetaOverwriteModal() {
+  const modal = document.getElementById('ui-flow-beta-overwrite-modal');
+  if (modal) {
+    modal.style.display = 'none';
+  }
+  uiFlowsBetaState.pendingSave = null;
+}
+
+async function confirmUIFlowBetaOverwrite() {
+  if (!requireAdmin('Overriding UI flows beta')) return;
+  const pendingSave = uiFlowsBetaState.pendingSave;
+  if (!pendingSave) {
+    closeUIFlowBetaOverwriteModal();
+    setUIFlowsBetaError('No pending flow override was found.');
+    setUIFlowsBetaSaveStatus('');
+    return;
+  }
+
+  closeUIFlowBetaOverwriteModal();
+  setUIFlowsBetaError('');
+  setUIFlowsBetaSaveStatus('Overriding flow…');
+
+  try {
+    const response = await putWithStatus(`/api/files/${encodeURIComponent(pendingSave.fileName)}`, {
+      name: pendingSave.fileName,
+      content: pendingSave.content,
+      folder: uiFlowsFolder,
+    });
+
+    if (response.status < 200 || response.status >= 300) {
+      throw new Error((response.body && response.body.error) || 'Unable to override flow.');
+    }
+
+    const result = assertUIFlowsBetaResponse(response.body, 'Unable to override flow.');
+    if (response.status >= 200 && response.status < 300 && (result.success || result.name)) {
+      setUIFlowsBetaSaveStatus(`Saved as ${pendingSave.fileName}.`, 'success');
+      if (uiFlowsPage) {
+        uiFlowsPage.current = 1;
+      }
+      return;
+    }
+
+    setUIFlowsBetaSaveStatus('');
+    setUIFlowsBetaError(result.error || 'Unable to override flow.');
+  } catch (error) {
+    setUIFlowsBetaSaveStatus('');
+    setUIFlowsBetaError(error.error || error.message || 'Unable to override flow.');
+  }
+}
+
+function assertUIFlowsBetaResponse(response, fallbackMessage) {
+  if (response && !response.error) {
+    return response;
+  }
+  throw new Error((response && response.error) || fallbackMessage);
+}
+
 function normalizeUIFlowsBetaUrl(rawUrl) {
   const trimmed = (rawUrl || '').trim();
   if (!trimmed) {
@@ -3332,7 +3487,10 @@ function startUIFlowsBetaPolling() {
 
 async function refreshUIFlowsBetaSession(showIdleMessage = true) {
   try {
-    const session = await get('/api/ui-flows-beta/session');
+    const session = assertUIFlowsBetaResponse(
+      await get('/api/ui-flows-beta/session'),
+      'Unable to refresh recorder session.'
+    );
     applyUIFlowsBetaSessionState(session, showIdleMessage);
   } catch (error) {
     console.error('Error refreshing UI Flows Beta session:', error);
@@ -3384,7 +3542,10 @@ async function openUIFlowsBetaTarget() {
   setUIFlowsBetaStatus('Opening remote browser session…');
   urlInput.value = targetUrl;
   try {
-    const session = await post('/api/ui-flows-beta/session', { url: targetUrl });
+    const session = assertUIFlowsBetaResponse(
+      await post('/api/ui-flows-beta/session', { url: targetUrl }),
+      'Unable to open recorder session.'
+    );
     applyUIFlowsBetaSessionState(session, false);
     setUIFlowsBetaStatus('Remote browser session ready.', 'success');
   } catch (error) {
@@ -3408,6 +3569,8 @@ function markUIFlowsBetaSessionClosed(options = {}) {
 
 async function startUIFlowsBetaRecording() {
   if (!requireAdmin('Recording UI flows beta')) return;
+  uiFlowsBetaState.recordingActionPending = 'starting';
+  renderUIFlowsBetaState();
   setUIFlowsBetaError('');
   setUIFlowsBetaSaveStatus('');
   try {
@@ -3417,11 +3580,17 @@ async function startUIFlowsBetaRecording() {
         return;
       }
     }
-    const session = await post('/api/ui-flows-beta/recording/start', {});
+    const session = assertUIFlowsBetaResponse(
+      await post('/api/ui-flows-beta/recording/start', {}),
+      'Unable to start recording.'
+    );
     applyUIFlowsBetaSessionState(session, false);
     setUIFlowsBetaStatus('Recording started. Click in the preview and use the typing controls.', 'running');
   } catch (error) {
     setUIFlowsBetaError(error.error || error.message || 'Unable to start recording.');
+  } finally {
+    uiFlowsBetaState.recordingActionPending = '';
+    renderUIFlowsBetaState();
   }
 }
 
@@ -3435,15 +3604,26 @@ async function toggleUIFlowsBetaRecording() {
 
 async function stopUIFlowsBetaRecording() {
   if (!uiFlowsBetaState.sessionActive) return;
+  uiFlowsBetaState.recordingActionPending = 'stopping';
+  renderUIFlowsBetaState();
   try {
-    const session = await post('/api/ui-flows-beta/recording/stop', {});
+    const session = assertUIFlowsBetaResponse(
+      await post('/api/ui-flows-beta/recording/stop', {}),
+      'Unable to stop recording.'
+    );
     applyUIFlowsBetaSessionState(session, false);
-    await del('/api/ui-flows-beta/session');
+    assertUIFlowsBetaResponse(
+      await del('/api/ui-flows-beta/session'),
+      'Unable to close recorder session.'
+    );
     markUIFlowsBetaSessionClosed({ preserveSteps: true });
     setUIFlowsBetaSideCollapsed(false);
     setUIFlowsBetaStatus(`Recording stopped. ${uiFlowsBetaState.steps.length} steps captured.`, 'success');
   } catch (error) {
     setUIFlowsBetaError(error.error || error.message || 'Unable to stop recording.');
+  } finally {
+    uiFlowsBetaState.recordingActionPending = '';
+    renderUIFlowsBetaState();
   }
 }
 
@@ -3462,6 +3642,8 @@ function createUIFlowsBetaStepSummary(step, index) {
       const firstSelector = Array.isArray(step.selectors?.[0]) ? step.selectors[0][0] : step.selectors?.[0];
       return `${index + 1}. Change ${firstSelector || 'field'} to ${JSON.stringify(step.value ?? '')}`;
     }
+    case 'assertElement':
+      return `${index + 1}. Validate ${step.match || 'value'} ${JSON.stringify(step.value ?? '')}`;
     default:
       return `${index + 1}. ${step.type}`;
   }
@@ -3482,6 +3664,12 @@ function renderUIFlowsBetaState() {
   if (!steps || !stepsEmpty || !stepCount || !jsonPreview || !preview || !previewEmpty || !currentUrl || !sessionBadge || !urlInput) return;
   const recordingBtn = document.getElementById('ui-flow-beta-recording-btn');
   const refreshLink = document.querySelector('.ui-flow-beta-refresh-link');
+  const selectedAction = document.getElementById('ui-flow-beta-selected-action');
+  const actionTypeBtn = document.getElementById('ui-flow-beta-action-type');
+  const actionClearTypeBtn = document.getElementById('ui-flow-beta-action-clear-type');
+  const actionValidateBtn = document.getElementById('ui-flow-beta-action-validate');
+  const validateControls = document.getElementById('ui-flow-beta-validate-controls');
+  const textInput = document.getElementById('ui-flow-beta-text');
 
   const flowNameInput = document.getElementById('ui-flow-beta-name');
   const normalizedName = normalizeJsonFileName(flowNameInput?.value || '');
@@ -3498,10 +3686,39 @@ function renderUIFlowsBetaState() {
     urlInput.value = uiFlowsBetaState.currentUrl;
   }
   if (recordingBtn) {
-    recordingBtn.textContent = uiFlowsBetaState.isRecording ? 'Stop Recording' : 'Start Recording';
+    if (uiFlowsBetaState.recordingActionPending === 'starting') {
+      recordingBtn.textContent = 'Starting...';
+      recordingBtn.disabled = true;
+    } else if (uiFlowsBetaState.recordingActionPending === 'stopping') {
+      recordingBtn.textContent = 'Stopping...';
+      recordingBtn.disabled = true;
+    } else {
+      recordingBtn.textContent = uiFlowsBetaState.isRecording ? 'Stop Recording' : 'Start Recording';
+      recordingBtn.disabled = false;
+    }
   }
   if (refreshLink) {
     refreshLink.style.display = uiFlowsBetaState.sessionActive ? 'inline' : 'none';
+  }
+  if (selectedAction) {
+    selectedAction.textContent = getUIFlowsBetaActionLabel(uiFlowsBetaState.selectedAction);
+  }
+  if (actionTypeBtn) {
+    actionTypeBtn.disabled = !uiFlowsBetaState.sessionActive;
+  }
+  if (actionClearTypeBtn) {
+    actionClearTypeBtn.disabled = !uiFlowsBetaState.sessionActive;
+  }
+  if (actionValidateBtn) {
+    actionValidateBtn.disabled = !uiFlowsBetaState.sessionActive;
+  }
+  if (validateControls) {
+    validateControls.style.display = uiFlowsBetaState.selectedAction === 'validate' ? 'block' : 'none';
+  }
+  if (textInput) {
+    textInput.placeholder = uiFlowsBetaState.selectedAction === 'validate'
+      ? 'Enter the text, id, or class value to validate.'
+      : 'Click into a field on the preview, then type here.';
   }
   sessionBadge.textContent = uiFlowsBetaState.sessionActive ? (uiFlowsBetaState.isRecording ? 'Recording' : 'Ready') : 'Inactive';
   sessionBadge.classList.toggle('active', uiFlowsBetaState.sessionActive);
@@ -3566,7 +3783,10 @@ async function sendUIFlowsBetaPreviewClick(event) {
   setUIFlowsBetaStatus(`Sending click at ${x}, ${y}…`);
 
   try {
-    const session = await post('/api/ui-flows-beta/actions/click', { x, y });
+    const session = assertUIFlowsBetaResponse(
+      await post('/api/ui-flows-beta/actions/click', { x, y }),
+      'Unable to send click.'
+    );
     applyUIFlowsBetaSessionState(session, false);
     setUIFlowsBetaStatus(uiFlowsBetaState.isRecording ? 'Click recorded.' : 'Click sent.', uiFlowsBetaState.isRecording ? 'running' : 'success');
   } catch (error) {
@@ -3577,25 +3797,70 @@ async function sendUIFlowsBetaPreviewClick(event) {
 async function typeUIFlowsBetaText(clearFirst) {
   if (!uiFlowsBetaState.sessionActive) {
     setUIFlowsBetaError('Open a session before typing.');
-    return;
+    return false;
   }
 
   const { textInput } = getUIFlowsBetaElements();
   const text = textInput ? textInput.value : '';
   if (!text && !clearFirst) {
     setUIFlowsBetaError('Enter text before sending it to the browser.');
-    return;
+    return false;
   }
 
   setUIFlowsBetaError('');
   setUIFlowsBetaStatus(clearFirst ? 'Clearing field and typing…' : 'Typing into focused field…');
 
   try {
-    const session = await post('/api/ui-flows-beta/actions/type', { text, clearFirst });
+    const session = assertUIFlowsBetaResponse(
+      await post('/api/ui-flows-beta/actions/type', { text, clearFirst }),
+      'Unable to type into browser session.'
+    );
     applyUIFlowsBetaSessionState(session, false);
     setUIFlowsBetaStatus(uiFlowsBetaState.isRecording ? 'Typing recorded.' : 'Typing sent.', uiFlowsBetaState.isRecording ? 'running' : 'success');
+    return true;
   } catch (error) {
     setUIFlowsBetaError(error.error || error.message || 'Unable to type into browser session.');
+    return false;
+  }
+}
+
+async function validateUIFlowsBetaElement() {
+  if (!uiFlowsBetaState.sessionActive) {
+    setUIFlowsBetaError('Open a session before validating.');
+    return false;
+  }
+
+  const { textInput, validateMatch } = getUIFlowsBetaElements();
+  const value = textInput ? textInput.value.trim() : '';
+  const match = validateMatch ? validateMatch.value : 'text';
+  if (!value) {
+    setUIFlowsBetaError('Enter a value to validate.');
+    return false;
+  }
+
+  setUIFlowsBetaError('');
+  setUIFlowsBetaStatus(`Validating ${match}…`);
+
+  try {
+    const session = assertUIFlowsBetaResponse(
+      await post('/api/ui-flows-beta/actions/validate', { match, value }),
+      'Unable to validate element.'
+    );
+    applyUIFlowsBetaSessionState(session, false);
+    setUIFlowsBetaStatus(`Validation passed for ${match}.`, uiFlowsBetaState.isRecording ? 'running' : 'success');
+    return true;
+  } catch (error) {
+    setUIFlowsBetaError(error.error || error.message || 'Unable to validate element.');
+    return false;
+  }
+}
+
+async function runUIFlowsBetaSelectedAction() {
+  const success = uiFlowsBetaState.selectedAction === 'validate'
+    ? await validateUIFlowsBetaElement()
+    : await typeUIFlowsBetaText(uiFlowsBetaState.selectedAction === 'clear_and_type');
+  if (success) {
+    setUIFlowsBetaTypingPanelOpen(false);
   }
 }
 
@@ -3622,21 +3887,37 @@ async function saveUIFlowBeta() {
   }, null, 2);
 
   try {
-    const result = await post('/api/files', {
+    const response = await postWithStatus('/api/files', {
       name: normalized.fileName,
       content,
       folder: uiFlowsFolder,
     });
 
-    if (result.success || result.name) {
+    if (response.status === 409) {
+      setUIFlowsBetaSaveStatus('');
+      if (!openUIFlowBetaOverwriteModal(normalized.fileName, content)) {
+        setUIFlowsBetaError(`Unable to save ${normalized.fileName} because the override prompt could not be shown.`);
+      }
+      return;
+    }
+
+    if (response.status < 200 || response.status >= 300) {
+      throw new Error((response.body && response.body.error) || 'Unable to save flow.');
+    }
+
+    const result = assertUIFlowsBetaResponse(response.body, 'Unable to save flow.');
+    if (response.status >= 200 && response.status < 300 && (result.success || result.name)) {
       setUIFlowsBetaSaveStatus(`Saved as ${normalized.fileName}.`, 'success');
       if (uiFlowsPage) {
         uiFlowsPage.current = 1;
       }
-    } else {
-      setUIFlowsBetaError(result.error || 'Unable to save flow.');
+      return;
     }
+
+    setUIFlowsBetaSaveStatus('');
+    setUIFlowsBetaError(result.error || 'Unable to save flow.');
   } catch (error) {
+    setUIFlowsBetaSaveStatus('');
     setUIFlowsBetaError(error.error || error.message || 'Unable to save flow.');
   }
 }

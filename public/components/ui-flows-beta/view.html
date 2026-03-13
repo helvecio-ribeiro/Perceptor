@@ -29,30 +29,37 @@
             <label for="ui-flow-beta-url">Target page</label>
             <div class="ui-flow-beta-url-row">
               <input id="ui-flow-beta-url" type="text" placeholder="https://example.com">
+              <button type="button" id="ui-flow-beta-recording-btn" onclick="toggleUIFlowsBetaRecording()">Start Recording</button>
             </div>
-          </div>
-          <div class="ui-flow-beta-actions">
-            <button type="button" id="ui-flow-beta-recording-btn" onclick="toggleUIFlowsBetaRecording()">Start Recording</button>
           </div>
         </div>
 
         <div id="ui-flow-beta-status" class="status">No active recorder session.</div>
 
+        <span class="ui-flow-beta-section-label">Actions</span>
+        <div class="ui-flow-beta-action-bar">
+          <button type="button" id="ui-flow-beta-action-type" class="secondary-btn" onclick="selectUIFlowsBetaAction('type')">Type</button>
+          <button type="button" id="ui-flow-beta-action-clear-type" class="secondary-btn" onclick="selectUIFlowsBetaAction('clear_and_type')">Clear and Type</button>
+          <button type="button" id="ui-flow-beta-action-validate" class="secondary-btn" onclick="selectUIFlowsBetaAction('validate')">Validate</button>
+        </div>
+
         <div class="ui-flow-beta-inline-panel is-collapsed">
-          <button type="button" class="ui-flow-beta-inline-toggle" onclick="toggleUIFlowsBetaTypingControls()">
-            <span>Typing Controls</span>
-            <svg class="ui-flow-beta-inline-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-              <path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-          </button>
           <div id="ui-flow-beta-typing-panel" class="ui-flow-beta-inline-content" style="display: none;">
             <div class="ui-flow-beta-inline-meta">
+              <span id="ui-flow-beta-selected-action" class="ui-flow-beta-selected-action">Type</span>
               <a href="#" onclick="clearUIFlowsBetaTextInput(); return false;">clear</a>
+            </div>
+            <div id="ui-flow-beta-validate-controls" class="ui-flow-beta-validate-controls" style="display: none;">
+              <label for="ui-flow-beta-validate-match">Validation type</label>
+              <select id="ui-flow-beta-validate-match">
+                <option value="text">Text</option>
+                <option value="id">ID</option>
+                <option value="class">Class</option>
+              </select>
             </div>
             <textarea id="ui-flow-beta-text" placeholder="Click into a field on the preview, then type here."></textarea>
             <div class="ui-flow-beta-save-actions">
-              <button type="button" onclick="typeUIFlowsBetaText(false)">Type Text</button>
-              <button type="button" class="secondary-btn" onclick="typeUIFlowsBetaText(true)">Clear and Type</button>
+              <button type="button" onclick="runUIFlowsBetaSelectedAction()">Do it</button>
             </div>
           </div>
         </div>
@@ -108,6 +115,24 @@
           </div>
         </section>
       </div>
+    </div>
+  </div>
+</div>
+
+<div id="ui-flow-beta-overwrite-modal" class="modal">
+  <div class="modal-content modal-delete modal-sm">
+    <div class="modal-header">
+      <h3>Override Flow</h3>
+    </div>
+    <div class="modal-body" style="text-align: center;">
+      <p style="margin: 15px 0; line-height: 1.6;">
+        A UI flow with this name already exists.
+      </p>
+      <p id="ui-flow-beta-overwrite-message" style="margin: 15px 0; color: #666; font-size: 14px;"></p>
+    </div>
+    <div class="modal-footer">
+      <button type="button" onclick="confirmUIFlowBetaOverwrite()">Override</button>
+      <button type="button" onclick="closeUIFlowBetaOverwriteModal()" class="cancel-btn">Cancel</button>
     </div>
   </div>
 </div>

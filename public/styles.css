@@ -550,9 +550,17 @@ a:hover {
   color: #333;
 }
 
+.ui-flow-beta-section-label {
+  display: block;
+  font-size: 13px;
+  font-weight: bold;
+  color: #333;
+}
+
 .ui-flow-beta-url-row,
 .ui-flow-beta-actions,
-.ui-flow-beta-save-actions {
+.ui-flow-beta-save-actions,
+.ui-flow-beta-action-bar {
   display: flex;
   gap: 10px;
   align-items: center;
@@ -560,6 +568,12 @@ a:hover {
 
 .ui-flow-beta-url-row input {
   flex: 1;
+}
+
+.ui-flow-beta-url-row button {
+  width: auto;
+  margin: 0;
+  align-self: stretch;
 }
 
 .ui-flow-beta-actions button,
@@ -577,41 +591,6 @@ a:hover {
 .ui-flow-beta-inline-panel {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-}
-
-.ui-flow-beta-inline-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  width: 100%;
-  margin: 0;
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: inherit;
-  text-align: left;
-}
-
-.ui-flow-beta-inline-toggle:hover {
-  background: transparent;
-  opacity: 0.9;
-}
-
-.ui-flow-beta-inline-toggle span {
-  font-size: 16px;
-  font-weight: 700;
-  color: #222;
-}
-
-.ui-flow-beta-inline-chevron {
-  flex-shrink: 0;
-  transition: transform 0.2s ease;
-}
-
-.ui-flow-beta-inline-panel:not(.is-collapsed) .ui-flow-beta-inline-chevron {
-  transform: rotate(180deg);
 }
 
 .ui-flow-beta-inline-content {
@@ -623,7 +602,9 @@ a:hover {
 
 .ui-flow-beta-inline-meta {
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
   margin-bottom: 8px;
 }
 
@@ -631,8 +612,24 @@ a:hover {
   font-size: 12px;
 }
 
+.ui-flow-beta-selected-action {
+  font-size: 12px;
+  color: #222;
+}
+
 .ui-flow-beta-inline-content textarea {
   margin-bottom: 10px;
+}
+
+.ui-flow-beta-validate-controls {
+  margin-bottom: 10px;
+}
+
+.ui-flow-beta-validate-controls label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: #333;
 }
 
 .ui-flow-beta-preview-header {
@@ -682,7 +679,7 @@ a:hover {
 .ui-flow-beta-preview-shell {
   position: relative;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
   min-height: 560px;
   border: 1px solid #ddd;
@@ -1752,14 +1749,16 @@ input[type="checkbox"]:checked {
 @media (max-width: 700px) {
   .ui-flow-beta-url-row,
   .ui-flow-beta-actions,
-  .ui-flow-beta-save-actions {
+  .ui-flow-beta-save-actions,
+  .ui-flow-beta-action-bar {
     flex-direction: column;
     align-items: stretch;
   }
 
   .ui-flow-beta-url-row button,
   .ui-flow-beta-actions button,
-  .ui-flow-beta-save-actions button {
+  .ui-flow-beta-save-actions button,
+  .ui-flow-beta-action-bar button {
     width: 100%;
   }
 
