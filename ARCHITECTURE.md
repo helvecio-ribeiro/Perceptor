@@ -1,67 +1,98 @@
-# Versa Architecture (Verified)
+# Versa Architecture
 
 ## Runtime Topology
 
-```
-Browser (SPA)
-  public/index.html + public/app.js + public/styles.css
-  public/components/*/view.html (async UI components)
+```text
+Browser
+  public/index.html
+  public/app.js
+  public/components/*/view.html
         |
-        | HTTPS + JSON (session cookie)
+        | HTTPS + JSON + session cookie
         v
-server.js (Express + HTTPS)
-  - routes/* (REST API)
-  - scheduler.js (task queue + runner)
-  - emailer.js (SMTP notifications)
+server.js
+  - Express routes
+  - HTTPS listener on :3000
+  - WebSocket server for connected-user count
+  - rotating server log stream
+  - scheduler.startScheduler()
+        |
+        +--> scheduler.js
+        |     - scheduled-run polling
+        |     - task queue
+        |     - retries
+        |     - run logs
+        |     - repeat scheduling
+        |
+        +--> emailer.js
+        |
+        +--> routes/ui-flows-beta.js
+        |     - admin-only Puppeteer recorder backend
         |
         v
 SQLite (perceptor.db)
 ```
 
-## Request Flow (Auth + UI)
+## Major Request Flows
 
-1. User opens `https://localhost:3000` (self-signed cert).
-2. `public/app.js` calls `/api/auth/login` or `/api/auth/signup`.
-3. `express-session` stores `req.session.userId` on login.
-4. SPA requests data from `/api/*` endpoints; `requireAuth` protects routes.
-5. Admin-only routes (`/api/users`, `/api/settings`, `/api/layouts`, `/api/dynamic-tables`) enforce `requireAdmin`.
+### Auth and SPA
 
-## Run Execution Flow (Scheduler)
+1. Browser loads `https://localhost:3000`
+2. SPA calls `/api/auth/*`
+3. `express-session` stores the logged-in user in `req.session.userId`
+4. Protected routes use `requireAuth` or access-control helpers
+5. Admin-only pages and APIs require admin access
 
-1. `routes/runs.js` inserts a run with `status = scheduled` (or `started` for immediate runs).
-2. `scheduler.js` polls every 10 seconds:
-   - enqueues tasks for runs with `scheduled_time <= now`.
-   - sets run status to `started`.
-3. Task queue processes every 5 seconds:
-   - first task flips run to `running`.
-   - spawns process using `engine.spawn` and task parameters.
-   - writes output to `logs/run_<id>.log`.
-   - handles retries (`max_retries`) with a 5-second backoff.
-4. When all tasks complete:
-   - run status -> `finished` or `error`.
-   - log stream closes after `LOG_SYNC_DELAY`.
-   - email notification sent via `emailer.js`.
+### Job Execution
 
-## Dynamic Table Flow (Excel/CSV)
+1. A run is created in `/api/runs`
+2. `scheduler.js` scans for ready `scheduled` runs every 10 seconds
+3. Tasks for the run are queued in task order
+4. The queue is processed every 5 seconds
+5. Each task resolves its engine spawn command and executes
+6. Output is written into `logs/run_<id>.log`
+7. Optional task output files go to `logs/tmp/<output_to>` unless `output_to` is absolute
+8. On completion, the run is marked `finished`, `error`, or `aborted`
+9. Email is sent if applicable
+10. If repeating is enabled and the run was not aborted, the next run is inserted
 
-1. Admin uploads file via `/api/dynamic-tables/upload`.
-2. Server parses data, infers column types, returns preview to SPA.
-3. Admin confirms schema; `/api/dynamic-tables/create-table`:
-   - creates SQLite table
-   - inserts rows in a transaction
-   - stores layout metadata in `layouts` table
-4. CRUD operations:
-   - `/api/dynamic-tables/:table` for paging/search
-   - `/api/dynamic-tables/api/query` for engine-driven JSON SQL
+### Dynamic Tables
 
-## Key Files (What to Change)
+1. Admin uploads spreadsheet to `/api/dynamic-tables/upload`
+2. Server parses the first sheet and infers types
+3. SPA preview allows column rename and column removal before create
+4. `/api/dynamic-tables/create-table` creates the SQLite table and inserts rows
+5. `layouts` stores the metadata for the new table
+6. CRUD routes operate against the generated table
 
-- API + HTTPS server: `server.js`
-- DB schema and defaults: `db.js`
-- Scheduling and task execution: `scheduler.js`
-- Email notifications: `emailer.js`
-- Auth/session: `routes/auth.js`
-- Jobs + tasks: `routes/jobs.js`
-- Runs: `routes/runs.js`
-- Dynamic tables: `routes/dynamic-tables.js`, `routes/layouts.js`
-- Frontend SPA: `public/index.html`, `public/app.js`, `public/styles.css`
+### UI Flows Beta
+
+1. Admin starts a recorder session through `/api/ui-flows-beta`
+2. Backend opens a Puppeteer browser and page
+3. SPA polls session state and displays screenshots/steps
+4. Actions like click, type, wait, validate, and scroll are sent through API calls
+5. Final JSON is saved into `ui_flows/` through the file APIs
+
+## Key Files
+
+- Server entry point: `server.js`
+- Database and migrations: `db.js`
+- Scheduler and runner logic: `scheduler.js`
+- Email delivery: `emailer.js`
+- Jobs API: `routes/jobs.js`
+- Runs API: `routes/runs.js`
+- Dynamic tables: `routes/dynamic-tables.js`
+- Layout metadata: `routes/layouts.js`
+- File CRUD for prompts and flows: `routes/files.js`
+- UI Flows Beta backend: `routes/ui-flows-beta.js`
+- SPA shell: `public/index.html`
+- SPA logic: `public/app.js`
+- Global styles: `public/styles.css`
+
+## Important Implementation Notes
+
+- The app serves HTTPS directly; Nginx is optional
+- Connected-user count comes from a WebSocket server created in `server.js`
+- Server logs are written to rotating files under `logs/`
+- Run replay videos and failure screenshots are served through dedicated run asset endpoints
+- Dynamic-table query identifiers are sanitized; the current query API supports simple identifiers, not arbitrary SQL expressions

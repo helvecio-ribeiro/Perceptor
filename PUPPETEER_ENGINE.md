@@ -1,180 +1,106 @@
-# Puppeteer Engine Quick Start
+# Puppeteer Engine Guide
 
-## What It Does
+## Purpose
 
-The Puppeteer engine allows you to:
-- ✅ Replay Chrome DevTools Recorder flows automatically
-- ✅ Record video (MP4) of browser automation
-- ✅ Generate detailed logs for debugging
-- ✅ Take screenshots when steps fail
-- ✅ Run in headless mode (no visible browser)
+The Puppeteer engine replays flow JSON and can record video plus failure screenshots.
 
-## Quick Setup
+Primary files:
+- `scripts/puppeteer-wrapper.sh`
+- `scripts/puppeteer-runner.js`
 
-### 1. Install Dependencies
+## Install
 
 ```bash
-cd scripts/
+cd scripts
 npm install
-brew install ffmpeg  # macOS (or apt-get install ffmpeg on Linux)
+cd ..
 ```
 
-### 2. Add Engine to Versa
+Install FFmpeg separately if you want video recording.
 
-In Versa UI → **Engines** page:
-- **Name:** Puppeteer
-- **Spawn:** scripts/puppeteer-wrapper.sh
-- **Description:** Chrome DevTools Recorder playback
+## Engine Configuration
 
-### 3. Create a Recording
+Create an engine record with:
 
-1. Open Chrome → DevTools (F12) → **Recorder** tab
-2. Click **Create a new recording**
-3. Perform your browser actions
-4. Click **Export** → **Export as JSON**
-5. Save to `scripts/` directory
-6. **⚠️ Rename file to remove spaces:** Use `my-flow.json` not `my flow.json`
+- Name: `Puppeteer`
+- Spawn: `scripts/puppeteer-wrapper.sh`
 
-### 4. Create a Task
+## Flow File Location
 
-In Versa → **Jobs** → Add Task:
-- **Engine:** Puppeteer
-- **Parameters:** `scripts/my-test.json`
-- Note: The runner script is in the engine's spawn field
+The current runner resolves paths like this:
 
-### 5. Run It!
+- if the task parameter includes a directory, that path is resolved from the project root
+- if the task parameter is only a filename, it is resolved under `ui_flows/`
 
-- Click **Run** on your job
-- Check **Runs** page for logs
-- Video saved as `replay-<timestamp>.mp4` in project root
+Examples:
 
-## Example Task Parameters
-
-```
-scripts/wikipedia-flow.json
+```text
+my-flow.json
+ui_flows/my-flow.json
 ```
 
-Just the JSON file path - the wrapper script handles calling `node scripts/puppeteer-runner.js` internally.
+Both are valid if the file exists.
 
-**⚠️ File Naming Requirement:**
-- Filenames must NOT contain spaces
-- Use hyphens or underscores instead: `wikipedia-flow.json`, `login_test.json`
-- Files with spaces (e.g., `my flow.json`) will fail with parsing errors
+## Task Parameters
 
-## Output Files
-
-When running via Versa jobs:
-- **Video:** `logs/run_<runId>_replay.mp4`
-- **Error Screenshots:** `logs/run_<runId>_error-step-<N>.png`
-- **Logs:** `logs/run_<runId>.log` (Versa run log)
-
-All files for a run are grouped together in the `logs/` directory with the same `run_<runId>` prefix.
-
-When running manually (testing):
-- **Video:** `replay-<timestamp>.mp4` (project root)
-- **Error Screenshots:** `error-step-<N>-<timestamp>.png` (project root)
-
-## Troubleshooting
-
-### FFmpeg Not Found
-```bash
-# macOS
-brew install ffmpeg
-
-# Ubuntu/Debian
-sudo apt-get install ffmpeg
-```
-
-### Puppeteer Chrome Download Failed
-```bash
-cd scripts/
-PUPPETEER_SKIP_DOWNLOAD=false npm install puppeteer
-```
-
-### Need to Debug Visually
-Edit `scripts/puppeteer-runner.js`:
-- Change `headless: true` to `headless: false` (line 66)
-- See browser in action while recording
-
-### Video Quality Too Low
-Edit `scripts/puppeteer-runner.js`:
-- Change `videoCrf: 18` to lower value (0-17 = higher quality)
-
-## Advanced Usage
-
-See [scripts/README.md](scripts/README.md) for:
-- Detailed configuration options
-- Custom timeout settings
-- Video format customization
-- Error handling strategies
-
-## Video Management
-
-Videos and screenshots are automatically organized in the `logs/` directory:
-
-**View files for a specific run:**
-```bash
-ls -lh logs/run_123_*
-# Example output:
-# logs/run_123.log               (Versa run log)
-# logs/run_123_replay.mp4        (Video recording)
-# logs/run_123_error-step-4.png  (Error screenshot)
-# logs/run_123_error-step-4_replay_2.png  (Error screenshot for replay 2)
-```
-
-**Downloads:**
-- The Puppeteer runner sets the browser download directory to `logs/tmp`
-
-**Clean up old runs:**
-```bash
-# Delete all files for runs older than 7 days
-find logs/ -name "run_*" -mtime +7 -delete
-
-# Or delete specific run
-rm logs/run_123_*
-```
-
-**Manual test cleanup:**
-```bash
-# Clean up standalone test files from project root
-rm replay-*.mp4 error-*.png
-```
-
-## Notes
-
-- Headless mode uses less RAM but you can't watch in real-time
-- Each run generates a new video file
-- Videos are ~5-50 MB depending on duration and quality
-- Error screenshots help debug specific step failures
-
-## Settings Substitution
-
-You can reference encrypted settings inside a JSON flow using the token:
-
-```
-{YOUR_KEY}
-```
+Task parameters should be the flow JSON path only.
 
 Example:
-```json
-{
-  "type": "type",
-  "selectors": [["#password"]],
-  "value": "{GBM_CREDENTIAL_1}"
-}
+
+```text
+my-flow.json
 ```
 
-The runner replaces tokens by decrypting values from `perceptor.db` after parsing the JSON.
+## Runtime Outputs
 
-## Step-Specific Timeout
+### When run from a Versa job
 
-To override the default timeout for a single wait step, add `timeoutMs` to a
-`waitForElement` step in your JSON:
+Outputs go to `logs/`:
+
+- run log: `logs/run_<runId>.log`
+- replay video: `logs/run_<runId>_replay.mp4`
+- additional replay videos: `logs/run_<runId>_replay_2.mp4`, etc.
+- failure screenshots: `logs/run_<runId>_error-step-*.png`
+
+### When run manually outside a Versa job
+
+Outputs go to the project root:
+
+- `replay-<timestamp>.mp4`
+- `error-step-<n>-<timestamp>.png`
+
+## Downloads
+
+The runner configures the browser download directory as:
+
+```text
+logs/tmp
+```
+
+## Macro Substitution
+
+Flow JSON values can reference encrypted settings with:
+
+```text
+{SETTING_KEY}
+```
+
+The runner loads values from `perceptor.db` and replaces those tokens before replay.
+
+## Wait Step Timeout Override
+
+Example:
 
 ```json
 {
   "type": "waitForElement",
-  "selectors": [["aria/Mis cuentas"]],
+  "selectors": [["aria/My element"]],
   "timeoutMs": 30000
 }
 ```
+
+## Notes
+
+- the old instruction to store flows in `scripts/` is stale
+- `ui_flows/` is the default location for bare filenames
+- job-triggered video output does not go to the project root

@@ -1,213 +1,122 @@
-# Dynamic Table API Quick Reference
+# Dynamic Table Query API Quick Reference
 
-## Using the Database Query Engine (Easiest Method)
+## Endpoint
 
-1. Create a task in any job
-2. Select **Database Query** as the engine
-3. Paste JSON query in **Parameters** field
-4. (Recommended) Set **Output To** to a file name (e.g., `results.csv`) or absolute path. If a relative file name is given, output will be written to `logs/tmp/<output_to>`. The system logs the resolved absolute path and ensures the parent directory exists.
-5. Run the job - results appear in run logs and, if set, in the output file.
+```text
+POST /api/dynamic-tables/api/query
+```
 
-### Example Parameters:
+## Use Simple Identifiers
+
+The current implementation only documents these as safe:
+
+- simple table names
+- simple column names
+
+If you need all columns, omit `columns`.
+
+## Select
+
 ```json
 {
   "operation": "select",
   "table": "products",
-  "where": {
-    "conditions": [
-      {"column": "price", "operator": "<", "value": 100}
-    ]
-  },
-  "limit": 10
-}
-```
-**Output To:**
-```
-results.csv
-```
-The output CSV will be written to `logs/tmp/results.csv`. The server log will show the resolved absolute path.
-
----
-
-## Endpoint (For Custom Scripts)
-```
-POST /api/dynamic-tables/api/query
-```
-
-## Basic Operations
-
-### SELECT
-```json
-{
-  "operation": "select",
-  "table": "table_name",
-  "columns": ["col1", "col2"],
   "limit": 10
 }
 ```
 
-### SELECT with WHERE
 ```json
 {
   "operation": "select",
-  "table": "table_name",
+  "table": "products",
+  "columns": ["id", "name", "price"],
   "where": {
     "conditions": [
-      {"column": "status", "operator": "=", "value": "active"}
-    ]
+      { "column": "price", "operator": ">=", "value": 10 }
+    ],
+    "logic": "AND"
   }
 }
 ```
 
-### SELECT with JOIN
-```json
-{
-  "operation": "select",
-  "table": "orders",
-  "joins": [
-    {
-      "type": "INNER",
-      "table": "customers",
-      "on": {"left": "orders.customer_id", "right": "customers.id"}
-    }
-  ]
-}
-```
+## Insert
 
-### INSERT
 ```json
 {
   "operation": "insert",
-  "table": "table_name",
-  "values": {"col1": "value1", "col2": 123}
+  "table": "products",
+  "values": {
+    "name": "Widget",
+    "price": 9.99
+  }
 }
 ```
 
-### UPDATE
+## Update
+
 ```json
 {
   "operation": "update",
-  "table": "table_name",
-  "values": {"col1": "new_value"},
+  "table": "products",
+  "values": {
+    "price": 12.5
+  },
   "where": {
-    "conditions": [{"column": "id", "operator": "=", "value": 1}]
+    "conditions": [
+      { "column": "id", "operator": "=", "value": 42 }
+    ],
+    "logic": "AND"
   }
 }
 ```
 
-### DELETE
+## Delete
+
 ```json
 {
   "operation": "delete",
-  "table": "table_name",
+  "table": "products",
   "where": {
-    "conditions": [{"column": "id", "operator": "=", "value": 1}]
+    "conditions": [
+      { "column": "id", "operator": "=", "value": 42 }
+    ],
+    "logic": "AND"
   }
 }
 ```
 
-## WHERE Clause
+## Upload CSV
 
-### Single Condition
 ```json
-"where": {
-  "conditions": [
-    {"column": "price", "operator": ">", "value": 100}
-  ]
+{
+  "operation": "upload",
+  "table": "products",
+  "source": "products.csv"
 }
 ```
 
-### Multiple Conditions (AND)
-```json
-"where": {
-  "conditions": [
-    {"column": "price", "operator": ">=", "value": 10},
-    {"column": "price", "operator": "<=", "value": 100}
-  ],
-  "logic": "AND"
-}
-```
-
-### Multiple Conditions (OR)
-```json
-"where": {
-  "conditions": [
-    {"column": "status", "operator": "=", "value": "active"},
-    {"column": "status", "operator": "=", "value": "pending"}
-  ],
-  "logic": "OR"
-}
-```
-
-### IN Operator
-```json
-"where": {
-  "conditions": [
-    {"column": "status", "operator": "IN", "value": ["active", "pending"]}
-  ]
-}
-```
-
-### NULL Check
-```json
-"where": {
-  "conditions": [
-    {"column": "deleted_at", "operator": "IS NULL"}
-  ]
-}
-```
-
-## ORDER BY
-```json
-"orderBy": [
-  {"column": "created_date", "direction": "DESC"},
-  {"column": "name", "direction": "ASC"}
-]
-```
-
-## GROUP BY
-```json
-"groupBy": ["category"],
-"columns": ["category", "COUNT(*) as count"]
-```
+`source` rules:
+- absolute path, or
+- filename under `logs/tmp/`
 
 ## Operators
-- `=`, `!=`, `<>`, `>`, `<`, `>=`, `<=`
-- `LIKE`, `IN`
-- `IS NULL`, `IS NOT NULL`
 
-## Join Types
-- `INNER`, `LEFT`, `RIGHT`, `FULL OUTER`
+- `=`
+- `!=`
+- `<>`
+- `>`
+- `<`
+- `>=`
+- `<=`
+- `LIKE`
+- `IN`
+- `IS NULL`
+- `IS NOT NULL`
 
-## Puppeteer Usage
-```javascript
-async function query(queryObj) {
-  const response = await fetch('http://localhost:3000/api/dynamic-tables/api/query', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify(queryObj)
-  });
-  return response.json();
-}
-```
+## Output Files in Jobs
 
-## Response Format
-```json
-{
-  "success": true,
-  "operation": "select",
-  "rowCount": 5,
-  "data": [...]
-}
-```
+When using the Database Query engine from a job task:
+- set `output_to` on the task to capture `select` results as CSV
+- relative output paths resolve under `logs/tmp/`
 
-## Error Response
-```json
-{
-  "error": "Error message"
-}
-```
-
----
-
-**Full Documentation**: See [DYNAMIC_TABLE_API.md](DYNAMIC_TABLE_API.md)
+See [DYNAMIC_TABLE_API.md](DYNAMIC_TABLE_API.md) for details.
