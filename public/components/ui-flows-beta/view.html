@@ -1,27 +1,9 @@
 <div class="centered-content">
   <div class="page-header">
-    <button type="button" class="ui-flow-beta-header-toggle" onclick="toggleUIFlowsBetaIntro()">
-      <span>UI Flows Beta</span>
-      <svg class="ui-flow-beta-header-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        <path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
-    </button>
+    <h1>UI Flows Beta</h1>
   </div>
 
-  <div class="ui-flow-beta-shell is-intro-collapsed">
-    <section class="chart-card ui-flow-beta-intro-card is-collapsed">
-      <div class="ui-flow-beta-kicker">Cross-Origin Recorder</div>
-      <h4>Drive a backend browser session and record flows from external sites.</h4>
-      <p>
-        This Beta mode opens the target page in a managed browser on the server, streams screenshots back into Versa,
-        and records the actions you send from here. That means it can work across origins.
-      </p>
-      <div class="ui-flow-beta-note">
-        Phase 1 is action-based: click on the preview, then use the text controls to type into the focused field. Saved
-        output still goes to the regular UI flows library.
-      </div>
-    </section>
-
+  <div class="ui-flow-beta-shell">
     <div class="ui-flow-beta-layout">
       <section class="chart-card ui-flow-beta-control-panel">
         <div class="ui-flow-beta-toolbar">
@@ -30,6 +12,7 @@
             <div class="ui-flow-beta-url-row">
               <input id="ui-flow-beta-url" type="text" placeholder="https://example.com">
               <button type="button" id="ui-flow-beta-recording-btn" onclick="toggleUIFlowsBetaRecording()">Start Recording</button>
+              <button type="button" class="secondary-btn" id="ui-flow-beta-reset-btn" onclick="resetUIFlowsBeta()">Reset</button>
             </div>
           </div>
         </div>
@@ -41,6 +24,10 @@
           <button type="button" id="ui-flow-beta-action-type" class="secondary-btn" onclick="selectUIFlowsBetaAction('type')">Type</button>
           <button type="button" id="ui-flow-beta-action-clear-type" class="secondary-btn" onclick="selectUIFlowsBetaAction('clear_and_type')">Clear and Type</button>
           <button type="button" id="ui-flow-beta-action-validate" class="secondary-btn" onclick="selectUIFlowsBetaAction('validate')">Validate</button>
+          <button type="button" id="ui-flow-beta-action-wait-for" class="secondary-btn" onclick="selectUIFlowsBetaAction('wait_for')">Wait For</button>
+          <button type="button" id="ui-flow-beta-action-scroll-to" class="secondary-btn" onclick="selectUIFlowsBetaAction('scroll_to')">Scroll To</button>
+          <button type="button" id="ui-flow-beta-action-scroll" class="secondary-btn" onclick="selectUIFlowsBetaAction('scroll')">Scroll</button>
+          <button type="button" id="ui-flow-beta-action-click-on" class="secondary-btn" onclick="selectUIFlowsBetaAction('click_on')">Click On</button>
         </div>
 
         <div class="ui-flow-beta-inline-panel is-collapsed">
@@ -50,12 +37,33 @@
               <a href="#" onclick="clearUIFlowsBetaTextInput(); return false;">clear</a>
             </div>
             <div id="ui-flow-beta-validate-controls" class="ui-flow-beta-validate-controls" style="display: none;">
-              <label for="ui-flow-beta-validate-match">Validation type</label>
+              <label for="ui-flow-beta-validate-match" id="ui-flow-beta-match-label">Validation type</label>
               <select id="ui-flow-beta-validate-match">
                 <option value="text">Text</option>
                 <option value="id">ID</option>
                 <option value="class">Class</option>
               </select>
+            </div>
+            <div id="ui-flow-beta-timeout-controls" class="ui-flow-beta-validate-controls" style="display: none;">
+              <label for="ui-flow-beta-timeout-ms">Timeout (ms)</label>
+              <input id="ui-flow-beta-timeout-ms" type="number" min="0" step="100" value="10000">
+            </div>
+            <div id="ui-flow-beta-scroll-controls" class="ui-flow-beta-validate-controls" style="display: none;">
+              <label for="ui-flow-beta-scroll-block">Scroll alignment</label>
+              <select id="ui-flow-beta-scroll-block">
+                <option value="center">Center</option>
+                <option value="start">Top</option>
+                <option value="end">Bottom</option>
+              </select>
+            </div>
+            <div id="ui-flow-beta-scroll-page-controls" class="ui-flow-beta-validate-controls" style="display: none;">
+              <label for="ui-flow-beta-scroll-direction">Direction</label>
+              <select id="ui-flow-beta-scroll-direction">
+                <option value="down">Down</option>
+                <option value="up">Up</option>
+              </select>
+              <label for="ui-flow-beta-scroll-pixels">Pixels</label>
+              <input id="ui-flow-beta-scroll-pixels" type="number" min="1" step="10" value="300">
             </div>
             <textarea id="ui-flow-beta-text" placeholder="Click into a field on the preview, then type here."></textarea>
             <div class="ui-flow-beta-save-actions">
@@ -78,43 +86,36 @@
           </div>
         </div>
       </section>
+    </div>
+  </div>
+</div>
 
-      <div id="ui-flow-beta-side-shell" class="ui-flow-beta-side-shell is-collapsed" style="--ui-flow-beta-side-width: 420px;">
-        <div id="ui-flow-beta-side-resizer" class="ui-flow-beta-side-resizer" aria-hidden="true"></div>
-        <section class="ui-flow-beta-side">
-          <button type="button" class="ui-flow-beta-side-toggle" onclick="toggleUIFlowsBetaSidePanel()">
-            <span class="ui-flow-beta-side-toggle-label">Recorded Output</span>
-            <svg class="ui-flow-beta-side-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-              <path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-          </button>
+<div id="ui-flow-beta-save-modal" class="modal">
+  <div class="modal-content modal-md">
+    <div class="modal-header">
+      <h3>Save Recorded Flow</h3>
+    </div>
+    <div class="modal-body">
+      <label for="ui-flow-beta-name">Flow name</label>
+      <input id="ui-flow-beta-name" type="text" placeholder="external_login_beta">
+      <div id="ui-flow-beta-save-status" class="status"></div>
 
-          <div id="ui-flow-beta-side-content" class="ui-flow-beta-side-content" style="display: none;">
-            <article class="chart-card ui-flow-beta-card">
-              <div class="ui-flow-beta-card-header">
-                <h4>Recorded Steps</h4>
-                <span id="ui-flow-beta-step-count" class="ui-flow-beta-count">0 steps</span>
-              </div>
-              <div id="ui-flow-beta-steps-empty" class="no-data-message">No steps recorded yet.</div>
-              <div id="ui-flow-beta-steps" class="ui-flow-beta-steps"></div>
-            </article>
+      <button type="button" class="ui-flow-beta-modal-toggle" onclick="toggleUIFlowsBetaSaveDetails()">
+        <span>Recorded Steps</span>
+        <span id="ui-flow-beta-step-count" class="ui-flow-beta-count">0 steps</span>
+        <svg class="ui-flow-beta-save-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
 
-            <article class="chart-card ui-flow-beta-card">
-              <div class="ui-flow-beta-card-header">
-                <h4>Save Flow</h4>
-              </div>
-              <label for="ui-flow-beta-name">Flow name</label>
-              <input id="ui-flow-beta-name" type="text" placeholder="external_login_beta">
-              <div id="ui-flow-beta-save-status" class="status"></div>
-              <div class="ui-flow-beta-save-actions">
-                <button type="button" onclick="saveUIFlowBeta()">Save</button>
-              </div>
-              <label for="ui-flow-beta-json-preview">JSON preview</label>
-              <textarea id="ui-flow-beta-json-preview" readonly></textarea>
-            </article>
-          </div>
-        </section>
+      <div id="ui-flow-beta-save-details" class="ui-flow-beta-save-details is-collapsed">
+        <div id="ui-flow-beta-steps-empty" class="no-data-message">No steps recorded yet.</div>
+        <div id="ui-flow-beta-steps" class="ui-flow-beta-steps"></div>
       </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" onclick="saveUIFlowBeta()">Save</button>
+      <button type="button" onclick="cancelUIFlowBetaSave()" class="cancel-btn">Cancel</button>
     </div>
   </div>
 </div>

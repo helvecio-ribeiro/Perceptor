@@ -448,78 +448,10 @@ a:hover {
   padding-bottom: 24px;
 }
 
-.ui-flow-beta-intro-card h4,
-.ui-flow-beta-card h4 {
+.page-header h1 {
   margin: 0 0 8px;
   font-size: 22px;
   color: #222;
-}
-
-.ui-flow-beta-intro-card p {
-  margin: 0;
-  color: #555;
-  line-height: 1.7;
-}
-
-.ui-flow-beta-header-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  width: auto;
-  margin: 0;
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: inherit;
-  text-align: left;
-}
-
-.ui-flow-beta-header-toggle:hover {
-  background: transparent;
-  opacity: 0.9;
-}
-
-.ui-flow-beta-header-toggle span {
-  font-size: 28px;
-  font-weight: 700;
-  color: #222;
-}
-
-.ui-flow-beta-header-chevron {
-  flex-shrink: 0;
-  transition: transform 0.2s ease;
-}
-
-.ui-flow-beta-shell:not(.is-intro-collapsed) .ui-flow-beta-header-chevron {
-  transform: rotate(180deg);
-}
-
-.ui-flow-beta-intro-card.is-collapsed {
-  display: none;
-}
-
-.ui-flow-beta-kicker {
-  display: inline-block;
-  margin-bottom: 12px;
-  padding: 6px 10px;
-  border-radius: 999px;
-  background: #eef3fb;
-  color: #305780;
-  font-size: 11px;
-  font-weight: bold;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.ui-flow-beta-note {
-  margin-top: 14px;
-  padding: 12px 14px;
-  border-radius: 10px;
-  background: #fff6e8;
-  color: #7a5c1d;
-  font-size: 13px;
-  line-height: 1.6;
 }
 
 .ui-flow-beta-layout {
@@ -558,7 +490,6 @@ a:hover {
 }
 
 .ui-flow-beta-url-row,
-.ui-flow-beta-actions,
 .ui-flow-beta-save-actions,
 .ui-flow-beta-action-bar {
   display: flex;
@@ -576,7 +507,6 @@ a:hover {
   align-self: stretch;
 }
 
-.ui-flow-beta-actions button,
 .ui-flow-beta-save-actions button {
   width: auto;
   margin: 0;
@@ -630,6 +560,19 @@ a:hover {
   margin-bottom: 6px;
   font-size: 12px;
   color: #333;
+}
+
+.ui-flow-beta-inline-content input[type="number"],
+.ui-flow-beta-inline-content select {
+  margin-bottom: 10px;
+}
+
+.ui-flow-beta-inline-content select {
+  max-width: 150px;
+}
+
+.ui-flow-beta-inline-content input[type="number"] {
+  max-width: 150px;
 }
 
 .ui-flow-beta-preview-header {
@@ -700,112 +643,6 @@ a:hover {
   display: block;
 }
 
-.ui-flow-beta-side-shell {
-  position: relative;
-  display: flex;
-  width: var(--ui-flow-beta-side-width, 420px);
-  min-width: 32px;
-  max-width: 640px;
-  transition: width 0.2s ease;
-}
-
-.ui-flow-beta-side-shell.is-collapsed {
-  width: 32px;
-}
-
-.ui-flow-beta-side-resizer {
-  width: 10px;
-  margin-right: 8px;
-  cursor: col-resize;
-  position: relative;
-  flex-shrink: 0;
-}
-
-.ui-flow-beta-side-resizer::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 4px;
-  width: 2px;
-  border-radius: 999px;
-  background: #d4d4d4;
-}
-
-.ui-flow-beta-side-shell.is-collapsed .ui-flow-beta-side-resizer {
-  margin-right: 0;
-}
-
-.ui-flow-beta-side {
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  min-width: 0;
-}
-
-.ui-flow-beta-side-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  width: 100%;
-  margin: 0;
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: inherit;
-  text-align: left;
-}
-
-.ui-flow-beta-side-toggle:hover {
-  background: transparent;
-  opacity: 0.9;
-}
-
-.ui-flow-beta-side-toggle-label {
-  font-size: 16px;
-  font-weight: 700;
-  color: #222;
-  white-space: nowrap;
-}
-
-.ui-flow-beta-side-chevron {
-  flex-shrink: 0;
-  transition: transform 0.2s ease;
-}
-
-.ui-flow-beta-side-shell.is-collapsed .ui-flow-beta-side-chevron {
-  transform: rotate(180deg);
-}
-
-.ui-flow-beta-side-shell.is-collapsed .ui-flow-beta-side-toggle {
-  justify-content: center;
-}
-
-.ui-flow-beta-side-shell.is-collapsed .ui-flow-beta-side-toggle-label {
-  display: none;
-}
-
-.ui-flow-beta-side-content {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-.ui-flow-beta-card {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.ui-flow-beta-card-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-}
-
 .ui-flow-beta-count {
   font-size: 12px;
   color: #666;
@@ -815,14 +652,13 @@ a:hover {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  max-height: 420px;
+  max-height: 320px;
   overflow-y: auto;
 }
 
 .ui-flow-beta-step {
   display: flex;
   align-items: flex-start;
-  justify-content: space-between;
   gap: 12px;
   padding: 12px 14px;
   border: 1px solid #e2e2e2;
@@ -838,19 +674,47 @@ a:hover {
   word-break: break-word;
 }
 
-.ui-flow-beta-remove-btn {
-  flex-shrink: 0;
-}
-
-.ui-flow-beta-card textarea {
-  min-height: 260px;
-  font-family: monospace;
-  font-size: 12px;
-}
-
 #ui-flow-beta-text {
   min-height: 120px;
   font-family: Arial, sans-serif;
+}
+
+.ui-flow-beta-modal-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+}
+
+.ui-flow-beta-modal-toggle:hover {
+  background: transparent;
+  opacity: 0.9;
+}
+
+.ui-flow-beta-save-chevron {
+  margin-left: auto;
+  transition: transform 0.2s ease;
+}
+
+.ui-flow-beta-modal-toggle[aria-expanded="true"] .ui-flow-beta-save-chevron {
+  transform: rotate(180deg);
+}
+
+.ui-flow-beta-save-details.is-collapsed {
+  display: none;
+}
+
+#ui-flow-beta-save-modal .modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
 #dashboard-banner-container {
@@ -1731,16 +1595,6 @@ input[type="checkbox"]:checked {
     flex-direction: column;
   }
 
-  .ui-flow-beta-side-shell,
-  .ui-flow-beta-side-shell.is-collapsed {
-    width: 100%;
-    max-width: none;
-  }
-
-  .ui-flow-beta-side-resizer {
-    display: none;
-  }
-
   .ui-flow-beta-preview-shell {
     min-height: 420px;
   }
@@ -1748,7 +1602,6 @@ input[type="checkbox"]:checked {
 
 @media (max-width: 700px) {
   .ui-flow-beta-url-row,
-  .ui-flow-beta-actions,
   .ui-flow-beta-save-actions,
   .ui-flow-beta-action-bar {
     flex-direction: column;
@@ -1756,7 +1609,6 @@ input[type="checkbox"]:checked {
   }
 
   .ui-flow-beta-url-row button,
-  .ui-flow-beta-actions button,
   .ui-flow-beta-save-actions button,
   .ui-flow-beta-action-bar button {
     width: 100%;

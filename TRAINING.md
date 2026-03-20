@@ -140,7 +140,26 @@ Important limitation:
 - Separate from the normal UI Flows page
 - Admin-only
 - Uses Puppeteer on the backend
+- Supports action endpoints for:
+  - `click`
+  - `type`
+  - `validate`
+  - `wait-for`
+  - `scroll-to`
+  - `scroll`
+  - `click-on`
+- Frontend currently uses a save modal rather than an always-open side panel
+- Saving or overwriting a recorded flow triggers a delayed UI reset
 - Saves output compatible with the file-backed `ui_flows/` model
+
+### Puppeteer Runner Extensions
+
+- `scripts/puppeteer-runner.js` supports additional step types beyond standard Recorder playback:
+  - `clickElement`
+  - `waitForElement` with `match` and `value`
+  - `scrollToElement`
+  - `scrollPage`
+- The Beta recorder uses those step types when generating flows
 
 ## Practical Editing Guidance
 
@@ -168,6 +187,7 @@ Important limitation:
 
 - standard file CRUD lives in `routes/files.js`
 - Beta recorder logic lives in `routes/ui-flows-beta.js`
+- Beta step replay support lives in `scripts/puppeteer-runner.js`
 - do not assume they share implementation
 
 ## Useful Paths

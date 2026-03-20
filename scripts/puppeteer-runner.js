@@ -309,6 +309,60 @@ async function run() {
     throw lastError || new Error('waitForElement failed for all selectors');
   };
 
+  const waitForMatchValue = async (match, value, timeoutMs) => {
+    const normalizedMatch = typeof match === 'string' ? match.toLowerCase() : 'text';
+    const normalizedValue = String(value ?? '').trim();
+    if (!normalizedValue) {
+      throw new Error('waitForElement requires a value');
+    }
+    await page.waitForFunction(({ currentMatch, currentValue }) => {
+      const getElementValues = (element) => [
+        element.innerText || '',
+        element.textContent || '',
+        element.getAttribute?.('placeholder') || '',
+        element.getAttribute?.('aria-label') || '',
+        typeof element.value === 'string' ? element.value : '',
+      ];
+
+      const normalizeText = (text) => String(text || '').replace(/\s+/g, ' ').trim();
+
+      const findMatchingElement = (root, matcher) => {
+        if (!root) return null;
+        const queue = [];
+        if (root instanceof Document || root instanceof ShadowRoot) {
+          if (root.documentElement) queue.push(root.documentElement);
+          else queue.push(...Array.from(root.children || []));
+        } else if (root instanceof Element) {
+          queue.push(root);
+        }
+
+        while (queue.length) {
+          const current = queue.shift();
+          if (!(current instanceof Element)) continue;
+          if (matcher(current)) {
+            return current;
+          }
+          if (current.shadowRoot) {
+            queue.push(...Array.from(current.shadowRoot.children));
+          }
+          queue.push(...Array.from(current.children));
+        }
+        return null;
+      };
+
+      if (currentMatch === 'id') {
+        return !!findMatchingElement(document, (element) => element.id === currentValue);
+      }
+      if (currentMatch === 'class') {
+        return !!findMatchingElement(document, (element) => element.classList.contains(currentValue));
+      }
+      return !!findMatchingElement(document, (element) =>
+        getElementValues(element).some((entry) => normalizeText(entry).includes(currentValue))
+      );
+    }, { timeout: timeoutMs, polling: 200 }, { currentMatch: normalizedMatch, currentValue: normalizedValue });
+    console.log(`    ✅ waitForElement matched ${normalizedMatch} "${normalizedValue}"`);
+  };
+
   const assertElement = async (match, value) => {
     const normalizedMatch = typeof match === 'string' ? match.toLowerCase() : 'text';
     const normalizedValue = String(value ?? '').trim();
@@ -324,22 +378,56 @@ async function run() {
 
     while (Date.now() - start < timeoutMs) {
       result = await page.evaluate(({ currentMatch, currentValue }) => {
+        const getElementValues = (element) => [
+          element.innerText || '',
+          element.textContent || '',
+          element.getAttribute?.('placeholder') || '',
+          element.getAttribute?.('aria-label') || '',
+          typeof element.value === 'string' ? element.value : '',
+        ];
+
+        const normalizeText = (text) => String(text || '').replace(/\s+/g, ' ').trim();
+
+        const findMatchingElement = (root, matcher) => {
+          if (!root) return null;
+          const queue = [];
+          if (root instanceof Document || root instanceof ShadowRoot) {
+            if (root.documentElement) queue.push(root.documentElement);
+            else queue.push(...Array.from(root.children || []));
+          } else if (root instanceof Element) {
+            queue.push(root);
+          }
+
+          while (queue.length) {
+            const current = queue.shift();
+            if (!(current instanceof Element)) continue;
+            if (matcher(current)) {
+              return current;
+            }
+            if (current.shadowRoot) {
+              queue.push(...Array.from(current.shadowRoot.children));
+            }
+            queue.push(...Array.from(current.children));
+          }
+          return null;
+        };
+
         if (currentMatch === 'id') {
           return {
-            ok: document.getElementById(currentValue) !== null,
+            ok: !!findMatchingElement(document, (element) => element.id === currentValue),
             description: `id "${currentValue}"`,
           };
         }
         if (currentMatch === 'class') {
           return {
-            ok: document.getElementsByClassName(currentValue).length > 0,
+            ok: !!findMatchingElement(document, (element) => element.classList.contains(currentValue)),
             description: `class "${currentValue}"`,
           };
         }
-
-        const text = document.body?.innerText || '';
         return {
-          ok: text.includes(currentValue),
+          ok: !!findMatchingElement(document, (element) =>
+            getElementValues(element).some((entry) => normalizeText(entry).includes(currentValue))
+          ),
           description: `text "${currentValue}"`,
         };
       }, { currentMatch: normalizedMatch, currentValue: normalizedValue });
@@ -356,6 +444,200 @@ async function run() {
     }
 
     console.log(`    ✅ Validation passed for ${result.description}`);
+  };
+
+  const scrollToElement = async (match, value, block) => {
+    const normalizedMatch = typeof match === 'string' ? match.toLowerCase() : 'text';
+    const normalizedValue = String(value ?? '').trim();
+    const normalizedBlock = ['start', 'center', 'end'].includes(block) ? block : 'center';
+    if (!normalizedValue) {
+      throw new Error('scrollToElement requires a value');
+    }
+
+    const result = await page.evaluate(({ currentMatch, currentValue, currentBlock }) => {
+      const getElementValues = (element) => [
+        element.innerText || '',
+        element.textContent || '',
+        element.getAttribute?.('placeholder') || '',
+        element.getAttribute?.('aria-label') || '',
+        typeof element.value === 'string' ? element.value : '',
+      ];
+
+      const normalizeText = (text) => String(text || '').replace(/\s+/g, ' ').trim();
+
+      const findMatchingElement = (root, matcher) => {
+        if (!root) return null;
+        const queue = [];
+        if (root instanceof Document || root instanceof ShadowRoot) {
+          if (root.documentElement) queue.push(root.documentElement);
+          else queue.push(...Array.from(root.children || []));
+        } else if (root instanceof Element) {
+          queue.push(root);
+        }
+
+        while (queue.length) {
+          const current = queue.shift();
+          if (!(current instanceof Element)) continue;
+          if (matcher(current)) {
+            return current;
+          }
+          if (current.shadowRoot) {
+            queue.push(...Array.from(current.shadowRoot.children));
+          }
+          queue.push(...Array.from(current.children));
+        }
+        return null;
+      };
+
+      let element = null;
+      if (currentMatch === 'id') {
+        element = findMatchingElement(document, (candidate) => candidate.id === currentValue);
+      } else if (currentMatch === 'class') {
+        element = findMatchingElement(document, (candidate) => candidate.classList.contains(currentValue));
+      } else {
+        element = findMatchingElement(document, (candidate) =>
+          getElementValues(candidate).some((entry) => normalizeText(entry).includes(currentValue))
+        );
+      }
+
+      if (!element) {
+        return { ok: false };
+      }
+
+      element.scrollIntoView({ behavior: 'auto', block: currentBlock, inline: 'nearest' });
+      return { ok: true };
+    }, { currentMatch: normalizedMatch, currentValue: normalizedValue, currentBlock: normalizedBlock });
+
+    if (!result.ok) {
+      throw new Error(`Could not scroll to ${normalizedMatch} "${normalizedValue}"`);
+    }
+
+    console.log(`    ✅ Scrolled to ${normalizedMatch} "${normalizedValue}" (${normalizedBlock})`);
+  };
+
+  const scrollPage = async (deltaY) => {
+    const normalizedDelta = Number.isFinite(deltaY) ? Math.round(deltaY) : 0;
+    if (!normalizedDelta) {
+      throw new Error('scrollPage requires a non-zero deltaY');
+    }
+    await page.evaluate((scrollDeltaY) => {
+      window.scrollBy(0, scrollDeltaY);
+    }, normalizedDelta);
+    console.log(`    ✅ Scrolled ${normalizedDelta < 0 ? 'up' : 'down'} ${Math.abs(normalizedDelta)}px`);
+  };
+
+  const clickElement = async (match, value) => {
+    const normalizedMatch = typeof match === 'string' ? match.toLowerCase() : 'text';
+    const normalizedValue = String(value ?? '').trim();
+    if (!normalizedValue) {
+      throw new Error('clickElement requires a value');
+    }
+
+    const target = await page.evaluate(({ currentMatch, currentValue }) => {
+      const getElementValues = (element) => [
+        element.innerText || '',
+        element.textContent || '',
+        element.getAttribute?.('placeholder') || '',
+        element.getAttribute?.('aria-label') || '',
+        typeof element.value === 'string' ? element.value : '',
+      ];
+
+      const normalizeText = (text) => String(text || '').replace(/\s+/g, ' ').trim();
+
+      const isClickableElement = (element) => {
+        if (!element || !(element instanceof Element)) return false;
+        const tag = element.tagName.toLowerCase();
+        const role = (element.getAttribute('role') || '').toLowerCase();
+        const tabIndex = element.tabIndex;
+        const style = window.getComputedStyle(element);
+
+        if (style.pointerEvents === 'none' || style.visibility === 'hidden' || style.display === 'none') {
+          return false;
+        }
+
+        if (['a', 'button', 'label', 'summary', 'option'].includes(tag)) return true;
+        if (['input', 'select', 'textarea'].includes(tag) && !element.disabled) return true;
+        if (element.hasAttribute('onclick')) return true;
+        if (role && ['button', 'link', 'tab', 'menuitem', 'checkbox', 'radio', 'switch'].includes(role)) return true;
+        if (typeof tabIndex === 'number' && tabIndex >= 0) return true;
+        if (style.cursor === 'pointer') return true;
+        return false;
+      };
+
+      const resolveClickTarget = (element) => {
+        let current = element;
+        let fallback = element;
+        while (current && current !== document.body && current !== document.documentElement) {
+          const rect = current.getBoundingClientRect();
+          if (rect.width > 0 && rect.height > 0) {
+            fallback = current;
+          }
+          if (isClickableElement(current)) {
+            return current;
+          }
+          current = current.parentElement;
+        }
+        return fallback;
+      };
+
+      const findMatchingElement = (root, matcher) => {
+        if (!root) return null;
+        const queue = [];
+        if (root instanceof Document || root instanceof ShadowRoot) {
+          if (root.documentElement) queue.push(root.documentElement);
+          else queue.push(...Array.from(root.children || []));
+        } else if (root instanceof Element) {
+          queue.push(root);
+        }
+
+        while (queue.length) {
+          const current = queue.shift();
+          if (!(current instanceof Element)) continue;
+          if (matcher(current)) {
+            return current;
+          }
+          if (current.shadowRoot) {
+            queue.push(...Array.from(current.shadowRoot.children));
+          }
+          queue.push(...Array.from(current.children));
+        }
+        return null;
+      };
+
+      let element = null;
+      if (currentMatch === 'id') {
+        element = findMatchingElement(document, (candidate) => candidate.id === currentValue);
+      } else if (currentMatch === 'class') {
+        element = findMatchingElement(document, (candidate) => candidate.classList.contains(currentValue));
+      } else {
+        element = findMatchingElement(document, (candidate) =>
+          getElementValues(candidate).some((entry) => normalizeText(entry).includes(currentValue))
+        );
+      }
+
+      if (!element) {
+        return { ok: false };
+      }
+
+      const resolved = resolveClickTarget(element);
+      const rect = resolved.getBoundingClientRect();
+      if (!rect.width || !rect.height) {
+        return { ok: false };
+      }
+
+      return {
+        ok: true,
+        x: Math.round(rect.left + (rect.width / 2)),
+        y: Math.round(rect.top + (rect.height / 2)),
+      };
+    }, { currentMatch: normalizedMatch, currentValue: normalizedValue });
+
+    if (!target.ok) {
+      throw new Error(`Could not click ${normalizedMatch} "${normalizedValue}"`);
+    }
+
+    await page.mouse.click(target.x, target.y);
+    console.log(`    ✅ Clicked ${normalizedMatch} "${normalizedValue}"`);
   };
 
   page.on('framenavigated', (frame) => {
@@ -380,6 +662,7 @@ async function run() {
       detail += ` value=${displayValue}`;
     }
     if (step.match) detail += ` match="${step.match}"`;
+    if (step.deltaY !== undefined) detail += ` deltaY="${step.deltaY}"`;
     if (step.selectors && step.selectors.length > 0) {
       try {
         // Show first selector (usually the most readable)
@@ -416,9 +699,22 @@ async function run() {
       if (step.type === 'assertElement') {
         await assertElement(step.match, step.value);
         successCount++;
+      } else if (step.type === 'clickElement') {
+        await clickElement(step.match, step.value);
+        successCount++;
+      } else if (step.type === 'scrollToElement') {
+        await scrollToElement(step.match, step.value, step.block);
+        successCount++;
+      } else if (step.type === 'scrollPage') {
+        await scrollPage(step.deltaY);
+        successCount++;
       } else if (step.type === 'waitForElement' && stepTimeoutOverride) {
-        const selector = await waitForSelectors(step.selectors, stepTimeoutOverride);
-        console.log(`    ✅ waitForElement matched selector="${selector}"`);
+        if (Array.isArray(step.selectors) && step.selectors.length > 0) {
+          const selector = await waitForSelectors(step.selectors, stepTimeoutOverride);
+          console.log(`    ✅ waitForElement matched selector="${selector}"`);
+        } else {
+          await waitForMatchValue(step.match, step.value, stepTimeoutOverride);
+        }
         successCount++;
       } else if (typeof extension.runStep === 'function') {
         await extension.runStep(step);
@@ -440,6 +736,22 @@ async function run() {
             break;
           case 'assertElement':
             await assertElement(step.match, step.value);
+            successCount++;
+            break;
+          case 'clickElement':
+            await clickElement(step.match, step.value);
+            successCount++;
+            break;
+          case 'waitForElement':
+            await waitForMatchValue(step.match, step.value, step.timeoutMs || defaultTimeoutMs);
+            successCount++;
+            break;
+          case 'scrollToElement':
+            await scrollToElement(step.match, step.value, step.block);
+            successCount++;
+            break;
+          case 'scrollPage':
+            await scrollPage(step.deltaY);
             successCount++;
             break;
           default:

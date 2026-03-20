@@ -83,6 +83,8 @@ const uiFlowsBetaState = {
   selectedAction: 'type',
   recordingActionPending: '',
   pendingSave: null,
+  saveDetailsOpen: false,
+  saveResetHandle: null,
 };
 
 const uiComponentMap = {
@@ -3214,7 +3216,6 @@ function initializeUIFlowsBeta() {
   const urlInput = document.getElementById('ui-flow-beta-url');
   const nameInput = document.getElementById('ui-flow-beta-name');
   const preview = document.getElementById('ui-flow-beta-preview');
-  const sideResizer = document.getElementById('ui-flow-beta-side-resizer');
   if (!urlInput || !preview) return;
 
   bindOnce(urlInput, 'betaRecorderUrlBound', (el) => {
@@ -3240,25 +3241,11 @@ function initializeUIFlowsBeta() {
     });
   });
 
-  bindOnce(sideResizer, 'betaRecorderSideResizeBound', (el) => {
-    el.addEventListener('mousedown', (event) => {
-      beginUIFlowsBetaSideResize(event);
-    });
-  });
-
   if (!urlInput.value) {
     urlInput.value = 'https://';
   }
   refreshUIFlowsBetaSession(false);
   renderUIFlowsBetaState();
-}
-
-function toggleUIFlowsBetaIntro() {
-  const shell = document.querySelector('.ui-flow-beta-shell');
-  const panel = document.querySelector('.ui-flow-beta-intro-card');
-  if (!panel || !shell) return;
-  panel.classList.toggle('is-collapsed');
-  shell.classList.toggle('is-intro-collapsed', panel.classList.contains('is-collapsed'));
 }
 
 function setUIFlowsBetaTypingPanelOpen(open) {
@@ -3282,6 +3269,18 @@ function getUIFlowsBetaActionLabel(action) {
   if (action === 'validate') {
     return 'Validate';
   }
+  if (action === 'wait_for') {
+    return 'Wait For';
+  }
+  if (action === 'scroll_to') {
+    return 'Scroll To';
+  }
+  if (action === 'scroll') {
+    return 'Scroll';
+  }
+  if (action === 'click_on') {
+    return 'Click On';
+  }
   return 'Type';
 }
 
@@ -3290,49 +3289,19 @@ function selectUIFlowsBetaAction(action) {
     uiFlowsBetaState.selectedAction = 'clear_and_type';
   } else if (action === 'validate') {
     uiFlowsBetaState.selectedAction = 'validate';
+  } else if (action === 'wait_for') {
+    uiFlowsBetaState.selectedAction = 'wait_for';
+  } else if (action === 'scroll_to') {
+    uiFlowsBetaState.selectedAction = 'scroll_to';
+  } else if (action === 'scroll') {
+    uiFlowsBetaState.selectedAction = 'scroll';
+  } else if (action === 'click_on') {
+    uiFlowsBetaState.selectedAction = 'click_on';
   } else {
     uiFlowsBetaState.selectedAction = 'type';
   }
   setUIFlowsBetaTypingPanelOpen(true);
   renderUIFlowsBetaState();
-}
-
-function setUIFlowsBetaSideCollapsed(collapsed) {
-  const sideShell = document.getElementById('ui-flow-beta-side-shell');
-  const sideContent = document.getElementById('ui-flow-beta-side-content');
-  if (!sideShell || !sideContent) return;
-  sideShell.classList.toggle('is-collapsed', collapsed);
-  sideContent.style.display = collapsed ? 'none' : 'flex';
-}
-
-function toggleUIFlowsBetaSidePanel() {
-  const sideShell = document.getElementById('ui-flow-beta-side-shell');
-  if (!sideShell) return;
-  setUIFlowsBetaSideCollapsed(!sideShell.classList.contains('is-collapsed'));
-}
-
-function beginUIFlowsBetaSideResize(event) {
-  const sideShell = document.getElementById('ui-flow-beta-side-shell');
-  const layout = document.querySelector('.ui-flow-beta-layout');
-  if (!sideShell || !layout || sideShell.classList.contains('is-collapsed') || window.innerWidth <= 1100) {
-    return;
-  }
-
-  event.preventDefault();
-  const onMouseMove = (moveEvent) => {
-    const layoutRect = layout.getBoundingClientRect();
-    const width = layoutRect.right - moveEvent.clientX;
-    const clamped = Math.max(320, Math.min(640, width));
-    sideShell.style.setProperty('--ui-flow-beta-side-width', `${clamped}px`);
-  };
-
-  const onMouseUp = () => {
-    document.removeEventListener('mousemove', onMouseMove);
-    document.removeEventListener('mouseup', onMouseUp);
-  };
-
-  document.addEventListener('mousemove', onMouseMove);
-  document.addEventListener('mouseup', onMouseUp);
 }
 
 function getUIFlowsBetaElements() {
@@ -3344,15 +3313,19 @@ function getUIFlowsBetaElements() {
     sessionBadge: document.getElementById('ui-flow-beta-session-badge'),
     textInput: document.getElementById('ui-flow-beta-text'),
     validateMatch: document.getElementById('ui-flow-beta-validate-match'),
+    timeoutInput: document.getElementById('ui-flow-beta-timeout-ms'),
+    scrollBlock: document.getElementById('ui-flow-beta-scroll-block'),
+    scrollDirection: document.getElementById('ui-flow-beta-scroll-direction'),
+    scrollPixelsInput: document.getElementById('ui-flow-beta-scroll-pixels'),
     nameInput: document.getElementById('ui-flow-beta-name'),
-    sideShell: document.getElementById('ui-flow-beta-side-shell'),
-    sideContent: document.getElementById('ui-flow-beta-side-content'),
     status: document.getElementById('ui-flow-beta-status'),
     saveStatus: document.getElementById('ui-flow-beta-save-status'),
+    saveModal: document.getElementById('ui-flow-beta-save-modal'),
+    saveDetails: document.getElementById('ui-flow-beta-save-details'),
+    saveToggle: document.querySelector('#ui-flow-beta-save-modal .ui-flow-beta-modal-toggle'),
     steps: document.getElementById('ui-flow-beta-steps'),
     stepsEmpty: document.getElementById('ui-flow-beta-steps-empty'),
     stepCount: document.getElementById('ui-flow-beta-step-count'),
-    jsonPreview: document.getElementById('ui-flow-beta-json-preview'),
   };
 }
 
@@ -3379,6 +3352,119 @@ function setUIFlowsBetaSaveStatus(message, tone) {
   if (tone) {
     saveStatus.classList.add(`status-${tone}`);
   }
+}
+
+function openUIFlowsBetaSaveModal() {
+  const { saveModal } = getUIFlowsBetaElements();
+  if (!saveModal) {
+    setUIFlowsBetaError('Unable to open save dialog.');
+    return;
+  }
+  uiFlowsBetaState.saveDetailsOpen = true;
+  setUIFlowsBetaSaveStatus('');
+  saveModal.style.display = 'flex';
+  renderUIFlowsBetaState();
+}
+
+function closeUIFlowsBetaSaveModal() {
+  const { saveModal } = getUIFlowsBetaElements();
+  if (saveModal) {
+    saveModal.style.display = 'none';
+  }
+}
+
+function cancelUIFlowBetaSave() {
+  closeUIFlowsBetaSaveModal();
+}
+
+function toggleUIFlowsBetaSaveDetails() {
+  uiFlowsBetaState.saveDetailsOpen = !uiFlowsBetaState.saveDetailsOpen;
+  renderUIFlowsBetaState();
+}
+
+function resetUIFlowsBetaUI() {
+  if (uiFlowsBetaState.saveResetHandle) {
+    clearTimeout(uiFlowsBetaState.saveResetHandle);
+    uiFlowsBetaState.saveResetHandle = null;
+  }
+  uiFlowsBetaState.sessionActive = false;
+  uiFlowsBetaState.isRecording = false;
+  uiFlowsBetaState.currentUrl = '';
+  uiFlowsBetaState.screenshotDataUrl = '';
+  uiFlowsBetaState.viewport = null;
+  uiFlowsBetaState.steps = [];
+  uiFlowsBetaState.selectedAction = 'type';
+  uiFlowsBetaState.recordingActionPending = '';
+  uiFlowsBetaState.pendingSave = null;
+  uiFlowsBetaState.saveDetailsOpen = false;
+  stopUIFlowsBetaPolling();
+
+  const {
+    urlInput,
+    textInput,
+    nameInput,
+    validateMatch,
+    timeoutInput,
+    scrollBlock,
+  } = getUIFlowsBetaElements();
+
+  if (urlInput) {
+    urlInput.value = 'https://';
+  }
+  if (textInput) {
+    textInput.value = '';
+  }
+  if (nameInput) {
+    nameInput.value = '';
+  }
+  if (validateMatch) {
+    validateMatch.value = 'text';
+  }
+  if (timeoutInput) {
+    timeoutInput.value = '10000';
+  }
+  if (scrollBlock) {
+    scrollBlock.value = 'center';
+  }
+  if (scrollDirection) {
+    scrollDirection.value = 'down';
+  }
+  if (scrollPixelsInput) {
+    scrollPixelsInput.value = '300';
+  }
+
+  setUIFlowsBetaTypingPanelOpen(false);
+  setUIFlowsBetaStatus('No active recorder session.');
+  setUIFlowsBetaSaveStatus('');
+  closeUIFlowsBetaSaveModal();
+  closeUIFlowBetaOverwriteModal();
+  renderUIFlowsBetaState();
+}
+
+function scheduleUIFlowsBetaResetAfterSave() {
+  if (uiFlowsBetaState.saveResetHandle) {
+    clearTimeout(uiFlowsBetaState.saveResetHandle);
+  }
+  uiFlowsBetaState.saveResetHandle = setTimeout(() => {
+    uiFlowsBetaState.saveResetHandle = null;
+    resetUIFlowsBetaUI();
+  }, 3000);
+}
+
+async function resetUIFlowsBeta() {
+  if (uiFlowsBetaState.sessionActive) {
+    try {
+      assertUIFlowsBetaResponse(
+        await del('/api/ui-flows-beta/session'),
+        'Unable to close recorder session.'
+      );
+    } catch (error) {
+      setUIFlowsBetaError(error.error || error.message || 'Unable to reset recorder.');
+      return;
+    }
+  }
+
+  resetUIFlowsBetaUI();
 }
 
 function openUIFlowBetaOverwriteModal(fileName, content) {
@@ -3434,6 +3520,7 @@ async function confirmUIFlowBetaOverwrite() {
       if (uiFlowsPage) {
         uiFlowsPage.current = 1;
       }
+      scheduleUIFlowsBetaResetAfterSave();
       return;
     }
 
@@ -3617,8 +3704,8 @@ async function stopUIFlowsBetaRecording() {
       'Unable to close recorder session.'
     );
     markUIFlowsBetaSessionClosed({ preserveSteps: true });
-    setUIFlowsBetaSideCollapsed(false);
     setUIFlowsBetaStatus(`Recording stopped. ${uiFlowsBetaState.steps.length} steps captured.`, 'success');
+    openUIFlowsBetaSaveModal();
   } catch (error) {
     setUIFlowsBetaError(error.error || error.message || 'Unable to stop recording.');
   } finally {
@@ -3644,6 +3731,14 @@ function createUIFlowsBetaStepSummary(step, index) {
     }
     case 'assertElement':
       return `${index + 1}. Validate ${step.match || 'value'} ${JSON.stringify(step.value ?? '')}`;
+    case 'waitForElement':
+      return `${index + 1}. Wait for ${step.match || 'value'} ${JSON.stringify(step.value ?? '')}${step.timeoutMs ? ` (${step.timeoutMs}ms)` : ''}`;
+    case 'scrollToElement':
+      return `${index + 1}. Scroll to ${step.match || 'value'} ${JSON.stringify(step.value ?? '')}${step.block ? ` (${step.block})` : ''}`;
+    case 'scrollPage':
+      return `${index + 1}. Scroll ${step.deltaY < 0 ? 'up' : 'down'} ${Math.abs(step.deltaY || 0)}px`;
+    case 'clickElement':
+      return `${index + 1}. Click on ${step.match || 'value'} ${JSON.stringify(step.value ?? '')}`;
     default:
       return `${index + 1}. ${step.type}`;
   }
@@ -3654,33 +3749,35 @@ function renderUIFlowsBetaState() {
     steps,
     stepsEmpty,
     stepCount,
-    jsonPreview,
     preview,
     previewEmpty,
     currentUrl,
     sessionBadge,
     urlInput,
+    saveDetails,
+    saveToggle,
   } = getUIFlowsBetaElements();
-  if (!steps || !stepsEmpty || !stepCount || !jsonPreview || !preview || !previewEmpty || !currentUrl || !sessionBadge || !urlInput) return;
+  if (!steps || !stepsEmpty || !stepCount || !preview || !previewEmpty || !currentUrl || !sessionBadge || !urlInput) return;
   const recordingBtn = document.getElementById('ui-flow-beta-recording-btn');
   const refreshLink = document.querySelector('.ui-flow-beta-refresh-link');
   const selectedAction = document.getElementById('ui-flow-beta-selected-action');
   const actionTypeBtn = document.getElementById('ui-flow-beta-action-type');
   const actionClearTypeBtn = document.getElementById('ui-flow-beta-action-clear-type');
   const actionValidateBtn = document.getElementById('ui-flow-beta-action-validate');
+  const actionWaitForBtn = document.getElementById('ui-flow-beta-action-wait-for');
+  const actionScrollToBtn = document.getElementById('ui-flow-beta-action-scroll-to');
+  const actionScrollBtn = document.getElementById('ui-flow-beta-action-scroll');
+  const actionClickOnBtn = document.getElementById('ui-flow-beta-action-click-on');
   const validateControls = document.getElementById('ui-flow-beta-validate-controls');
+  const timeoutControls = document.getElementById('ui-flow-beta-timeout-controls');
+  const scrollControls = document.getElementById('ui-flow-beta-scroll-controls');
+  const scrollPageControls = document.getElementById('ui-flow-beta-scroll-page-controls');
+  const matchLabel = document.getElementById('ui-flow-beta-match-label');
   const textInput = document.getElementById('ui-flow-beta-text');
-
-  const flowNameInput = document.getElementById('ui-flow-beta-name');
-  const normalizedName = normalizeJsonFileName(flowNameInput?.value || '');
-  const title = normalizedName.baseName || 'ui_flow_beta';
-  const payload = {
-    title,
-    steps: uiFlowsBetaState.steps,
-  };
+  const timeoutInput = document.getElementById('ui-flow-beta-timeout-ms');
+  const scrollPixelsInput = document.getElementById('ui-flow-beta-scroll-pixels');
 
   stepCount.textContent = `${uiFlowsBetaState.steps.length} step${uiFlowsBetaState.steps.length === 1 ? '' : 's'}`;
-  jsonPreview.value = JSON.stringify(payload, null, 2);
   currentUrl.textContent = uiFlowsBetaState.currentUrl || 'Open a page to begin.';
   if (uiFlowsBetaState.currentUrl) {
     urlInput.value = uiFlowsBetaState.currentUrl;
@@ -3712,13 +3809,62 @@ function renderUIFlowsBetaState() {
   if (actionValidateBtn) {
     actionValidateBtn.disabled = !uiFlowsBetaState.sessionActive;
   }
+  if (actionWaitForBtn) {
+    actionWaitForBtn.disabled = !uiFlowsBetaState.sessionActive;
+  }
+  if (actionScrollToBtn) {
+    actionScrollToBtn.disabled = !uiFlowsBetaState.sessionActive;
+  }
+  if (actionScrollBtn) {
+    actionScrollBtn.disabled = !uiFlowsBetaState.sessionActive;
+  }
+  if (actionClickOnBtn) {
+    actionClickOnBtn.disabled = !uiFlowsBetaState.sessionActive;
+  }
   if (validateControls) {
-    validateControls.style.display = uiFlowsBetaState.selectedAction === 'validate' ? 'block' : 'none';
+    validateControls.style.display = ['validate', 'wait_for', 'scroll_to', 'click_on'].includes(uiFlowsBetaState.selectedAction) ? 'block' : 'none';
+  }
+  if (timeoutControls) {
+    timeoutControls.style.display = uiFlowsBetaState.selectedAction === 'wait_for' ? 'block' : 'none';
+  }
+  if (scrollControls) {
+    scrollControls.style.display = uiFlowsBetaState.selectedAction === 'scroll_to' ? 'block' : 'none';
+  }
+  if (scrollPageControls) {
+    scrollPageControls.style.display = uiFlowsBetaState.selectedAction === 'scroll' ? 'block' : 'none';
+  }
+  if (matchLabel) {
+    matchLabel.textContent = uiFlowsBetaState.selectedAction === 'validate'
+      ? 'Validation type'
+      : 'Target type';
+  }
+  if (timeoutInput && !timeoutInput.value) {
+    timeoutInput.value = '10000';
+  }
+  if (scrollPixelsInput && !scrollPixelsInput.value) {
+    scrollPixelsInput.value = '300';
+  }
+  if (saveDetails) {
+    saveDetails.classList.toggle('is-collapsed', !uiFlowsBetaState.saveDetailsOpen);
+  }
+  if (saveToggle) {
+    saveToggle.setAttribute('aria-expanded', uiFlowsBetaState.saveDetailsOpen ? 'true' : 'false');
   }
   if (textInput) {
-    textInput.placeholder = uiFlowsBetaState.selectedAction === 'validate'
-      ? 'Enter the text, id, or class value to validate.'
-      : 'Click into a field on the preview, then type here.';
+    if (uiFlowsBetaState.selectedAction === 'validate') {
+      textInput.placeholder = 'Enter the text, id, or class value to validate.';
+    } else if (uiFlowsBetaState.selectedAction === 'wait_for') {
+      textInput.placeholder = 'Enter the text, id, or class value to wait for.';
+    } else if (uiFlowsBetaState.selectedAction === 'scroll_to') {
+      textInput.placeholder = 'Enter the text, id, or class value to scroll to.';
+    } else if (uiFlowsBetaState.selectedAction === 'click_on') {
+      textInput.placeholder = 'Enter the text, id, or class value to click on.';
+    } else if (uiFlowsBetaState.selectedAction === 'scroll') {
+      textInput.placeholder = '';
+    } else {
+      textInput.placeholder = 'Click into a field on the preview, then type here.';
+    }
+    textInput.style.display = uiFlowsBetaState.selectedAction === 'scroll' ? 'none' : 'block';
   }
   sessionBadge.textContent = uiFlowsBetaState.sessionActive ? (uiFlowsBetaState.isRecording ? 'Recording' : 'Ready') : 'Inactive';
   sessionBadge.classList.toggle('active', uiFlowsBetaState.sessionActive);
@@ -3749,17 +3895,7 @@ function renderUIFlowsBetaState() {
     text.className = 'ui-flow-beta-step-text';
     text.textContent = createUIFlowsBetaStepSummary(step, index);
 
-    const removeBtn = document.createElement('button');
-    removeBtn.type = 'button';
-    removeBtn.className = 'secondary-btn ui-flow-beta-remove-btn';
-    removeBtn.textContent = 'Remove';
-    removeBtn.addEventListener('click', () => {
-      uiFlowsBetaState.steps.splice(index, 1);
-      renderUIFlowsBetaState();
-    });
-
     row.appendChild(text);
-    row.appendChild(removeBtn);
     steps.appendChild(row);
   });
 }
@@ -3855,10 +3991,143 @@ async function validateUIFlowsBetaElement() {
   }
 }
 
+async function waitForUIFlowsBetaElement() {
+  if (!uiFlowsBetaState.sessionActive) {
+    setUIFlowsBetaError('Open a session before waiting.');
+    return false;
+  }
+
+  const { textInput, validateMatch, timeoutInput } = getUIFlowsBetaElements();
+  const value = textInput ? textInput.value.trim() : '';
+  const match = validateMatch ? validateMatch.value : 'text';
+  const timeoutMs = Math.max(0, Number(timeoutInput ? timeoutInput.value : 10000) || 10000);
+  if (!value) {
+    setUIFlowsBetaError('Enter a value to wait for.');
+    return false;
+  }
+
+  setUIFlowsBetaError('');
+  setUIFlowsBetaStatus(`Waiting for ${match}…`);
+
+  try {
+    const session = assertUIFlowsBetaResponse(
+      await post('/api/ui-flows-beta/actions/wait-for', { match, value, timeoutMs }),
+      'Unable to wait for element.'
+    );
+    applyUIFlowsBetaSessionState(session, false);
+    setUIFlowsBetaStatus(`Wait condition met for ${match}.`, uiFlowsBetaState.isRecording ? 'running' : 'success');
+    return true;
+  } catch (error) {
+    setUIFlowsBetaError(error.error || error.message || 'Unable to wait for element.');
+    return false;
+  }
+}
+
+async function scrollToUIFlowsBetaElement() {
+  if (!uiFlowsBetaState.sessionActive) {
+    setUIFlowsBetaError('Open a session before scrolling.');
+    return false;
+  }
+
+  const { textInput, validateMatch, scrollBlock } = getUIFlowsBetaElements();
+  const value = textInput ? textInput.value.trim() : '';
+  const match = validateMatch ? validateMatch.value : 'text';
+  const block = scrollBlock ? scrollBlock.value : 'center';
+  if (!value) {
+    setUIFlowsBetaError('Enter a value to scroll to.');
+    return false;
+  }
+
+  setUIFlowsBetaError('');
+  setUIFlowsBetaStatus(`Scrolling to ${match}…`);
+
+  try {
+    const session = assertUIFlowsBetaResponse(
+      await post('/api/ui-flows-beta/actions/scroll-to', { match, value, block }),
+      'Unable to scroll to element.'
+    );
+    applyUIFlowsBetaSessionState(session, false);
+    setUIFlowsBetaStatus(`Scrolled to ${match}.`, uiFlowsBetaState.isRecording ? 'running' : 'success');
+    return true;
+  } catch (error) {
+    setUIFlowsBetaError(error.error || error.message || 'Unable to scroll to element.');
+    return false;
+  }
+}
+
+async function scrollUIFlowsBetaPage() {
+  if (!uiFlowsBetaState.sessionActive) {
+    setUIFlowsBetaError('Open a session before scrolling.');
+    return false;
+  }
+
+  const { scrollDirection, scrollPixelsInput } = getUIFlowsBetaElements();
+  const direction = scrollDirection ? scrollDirection.value : 'down';
+  const pixels = Math.max(1, Number(scrollPixelsInput ? scrollPixelsInput.value : 300) || 300);
+
+  setUIFlowsBetaError('');
+  setUIFlowsBetaStatus(`Scrolling ${direction}…`);
+
+  try {
+    const session = assertUIFlowsBetaResponse(
+      await post('/api/ui-flows-beta/actions/scroll', { direction, pixels }),
+      'Unable to scroll page.'
+    );
+    applyUIFlowsBetaSessionState(session, false);
+    setUIFlowsBetaStatus(`Scrolled ${direction}.`, uiFlowsBetaState.isRecording ? 'running' : 'success');
+    return true;
+  } catch (error) {
+    setUIFlowsBetaError(error.error || error.message || 'Unable to scroll page.');
+    return false;
+  }
+}
+
+async function clickOnUIFlowsBetaElement() {
+  if (!uiFlowsBetaState.sessionActive) {
+    setUIFlowsBetaError('Open a session before clicking.');
+    return false;
+  }
+
+  const { textInput, validateMatch } = getUIFlowsBetaElements();
+  const value = textInput ? textInput.value.trim() : '';
+  const match = validateMatch ? validateMatch.value : 'text';
+  if (!value) {
+    setUIFlowsBetaError('Enter a value to click on.');
+    return false;
+  }
+
+  setUIFlowsBetaError('');
+  setUIFlowsBetaStatus(`Clicking on ${match}…`);
+
+  try {
+    const session = assertUIFlowsBetaResponse(
+      await post('/api/ui-flows-beta/actions/click-on', { match, value }),
+      'Unable to click on element.'
+    );
+    applyUIFlowsBetaSessionState(session, false);
+    setUIFlowsBetaStatus(`Clicked on ${match}.`, uiFlowsBetaState.isRecording ? 'running' : 'success');
+    return true;
+  } catch (error) {
+    setUIFlowsBetaError(error.error || error.message || 'Unable to click on element.');
+    return false;
+  }
+}
+
 async function runUIFlowsBetaSelectedAction() {
-  const success = uiFlowsBetaState.selectedAction === 'validate'
-    ? await validateUIFlowsBetaElement()
-    : await typeUIFlowsBetaText(uiFlowsBetaState.selectedAction === 'clear_and_type');
+  let success = false;
+  if (uiFlowsBetaState.selectedAction === 'validate') {
+    success = await validateUIFlowsBetaElement();
+  } else if (uiFlowsBetaState.selectedAction === 'wait_for') {
+    success = await waitForUIFlowsBetaElement();
+  } else if (uiFlowsBetaState.selectedAction === 'scroll_to') {
+    success = await scrollToUIFlowsBetaElement();
+  } else if (uiFlowsBetaState.selectedAction === 'scroll') {
+    success = await scrollUIFlowsBetaPage();
+  } else if (uiFlowsBetaState.selectedAction === 'click_on') {
+    success = await clickOnUIFlowsBetaElement();
+  } else {
+    success = await typeUIFlowsBetaText(uiFlowsBetaState.selectedAction === 'clear_and_type');
+  }
   if (success) {
     setUIFlowsBetaTypingPanelOpen(false);
   }
@@ -3911,6 +4180,7 @@ async function saveUIFlowBeta() {
       if (uiFlowsPage) {
         uiFlowsPage.current = 1;
       }
+      scheduleUIFlowsBetaResetAfterSave();
       return;
     }
 

@@ -278,25 +278,285 @@ async function validatePageElement(page, match, value) {
       return { ok: false, message: 'Validation value is required.' };
     }
 
+    const getElementValues = (element) => [
+      element.innerText || '',
+      element.textContent || '',
+      element.getAttribute?.('placeholder') || '',
+      element.getAttribute?.('aria-label') || '',
+      typeof element.value === 'string' ? element.value : '',
+    ];
+
+    const normalizeText = (text) => String(text || '').replace(/\s+/g, ' ').trim();
+
+    const findMatchingElement = (root, matcher) => {
+      if (!root) return null;
+      const queue = [];
+      if (root instanceof Document || root instanceof ShadowRoot) {
+        if (root.documentElement) queue.push(root.documentElement);
+        else queue.push(...Array.from(root.children || []));
+      } else if (root instanceof Element) {
+        queue.push(root);
+      }
+
+      while (queue.length) {
+        const current = queue.shift();
+        if (!(current instanceof Element)) continue;
+        if (matcher(current)) {
+          return current;
+        }
+        if (current.shadowRoot) {
+          queue.push(...Array.from(current.shadowRoot.children));
+        }
+        queue.push(...Array.from(current.children));
+      }
+      return null;
+    };
+
     if (validationMatch === 'id') {
-      const found = document.getElementById(normalizedValue);
+      const found = findMatchingElement(document, (element) => element.id === normalizedValue);
       return found
         ? { ok: true, message: `Found id "${normalizedValue}".` }
         : { ok: false, message: `Could not find id "${normalizedValue}".` };
     }
 
     if (validationMatch === 'class') {
-      const found = document.getElementsByClassName(normalizedValue);
-      return found.length > 0
+      const found = findMatchingElement(document, (element) => element.classList.contains(normalizedValue));
+      return found
         ? { ok: true, message: `Found class "${normalizedValue}".` }
         : { ok: false, message: `Could not find class "${normalizedValue}".` };
     }
 
-    const bodyText = (document.body?.innerText || '').replace(/\s+/g, ' ');
-    return bodyText.includes(normalizedValue)
+    const found = findMatchingElement(document, (element) =>
+      getElementValues(element).some((entry) => normalizeText(entry).includes(normalizedValue))
+    );
+    return found
       ? { ok: true, message: `Found text "${normalizedValue}".` }
       : { ok: false, message: `Could not find text "${normalizedValue}".` };
   }, { validationMatch: match, validationValue: value });
+}
+
+async function waitForPageElement(page, match, value, timeoutMs) {
+  const normalizedTimeout = Math.max(0, Number(timeoutMs) || 10000);
+  return page.waitForFunction(({ waitMatch, waitValue }) => {
+    const normalizedValue = String(waitValue || '').trim();
+    if (!normalizedValue) {
+      return false;
+    }
+
+    const getElementValues = (element) => [
+      element.innerText || '',
+      element.textContent || '',
+      element.getAttribute?.('placeholder') || '',
+      element.getAttribute?.('aria-label') || '',
+      typeof element.value === 'string' ? element.value : '',
+    ];
+
+    const normalizeText = (text) => String(text || '').replace(/\s+/g, ' ').trim();
+
+    const findMatchingElement = (root, matcher) => {
+      if (!root) return null;
+      const queue = [];
+      if (root instanceof Document || root instanceof ShadowRoot) {
+        if (root.documentElement) queue.push(root.documentElement);
+        else queue.push(...Array.from(root.children || []));
+      } else if (root instanceof Element) {
+        queue.push(root);
+      }
+
+      while (queue.length) {
+        const current = queue.shift();
+        if (!(current instanceof Element)) continue;
+        if (matcher(current)) {
+          return current;
+        }
+        if (current.shadowRoot) {
+          queue.push(...Array.from(current.shadowRoot.children));
+        }
+        queue.push(...Array.from(current.children));
+      }
+      return null;
+    };
+
+    if (waitMatch === 'id') {
+      return !!findMatchingElement(document, (element) => element.id === normalizedValue);
+    }
+
+    if (waitMatch === 'class') {
+      return !!findMatchingElement(document, (element) => element.classList.contains(normalizedValue));
+    }
+
+    return !!findMatchingElement(document, (element) =>
+      getElementValues(element).some((entry) => normalizeText(entry).includes(normalizedValue))
+    );
+  }, { timeout: normalizedTimeout, polling: 200 }, { waitMatch: match, waitValue: value });
+}
+
+async function scrollToPageElement(page, match, value, block) {
+  return page.evaluate(({ scrollMatch, scrollValue, scrollBlock }) => {
+    const normalizedValue = String(scrollValue || '').trim();
+    if (!normalizedValue) {
+      return { ok: false, message: 'Scroll target is required.' };
+    }
+
+    const getElementValues = (element) => [
+      element.innerText || '',
+      element.textContent || '',
+      element.getAttribute?.('placeholder') || '',
+      element.getAttribute?.('aria-label') || '',
+      typeof element.value === 'string' ? element.value : '',
+    ];
+
+    const normalizeText = (text) => String(text || '').replace(/\s+/g, ' ').trim();
+
+    const findMatchingElement = (root, matcher) => {
+      if (!root) return null;
+      const queue = [];
+      if (root instanceof Document || root instanceof ShadowRoot) {
+        if (root.documentElement) queue.push(root.documentElement);
+        else queue.push(...Array.from(root.children || []));
+      } else if (root instanceof Element) {
+        queue.push(root);
+      }
+
+      while (queue.length) {
+        const current = queue.shift();
+        if (!(current instanceof Element)) continue;
+        if (matcher(current)) {
+          return current;
+        }
+        if (current.shadowRoot) {
+          queue.push(...Array.from(current.shadowRoot.children));
+        }
+        queue.push(...Array.from(current.children));
+      }
+      return null;
+    };
+
+    let element = null;
+    if (scrollMatch === 'id') {
+      element = findMatchingElement(document, (candidate) => candidate.id === normalizedValue);
+    } else if (scrollMatch === 'class') {
+      element = findMatchingElement(document, (candidate) => candidate.classList.contains(normalizedValue));
+    } else {
+      element = findMatchingElement(document, (candidate) =>
+        getElementValues(candidate).some((entry) => normalizeText(entry).includes(normalizedValue))
+      );
+    }
+
+    if (!element) {
+      return { ok: false, message: `Could not find ${scrollMatch} "${normalizedValue}".` };
+    }
+
+    element.scrollIntoView({ behavior: 'auto', block: scrollBlock || 'center', inline: 'nearest' });
+    return { ok: true };
+  }, { scrollMatch: match, scrollValue: value, scrollBlock: block });
+}
+
+async function clickPageElement(page, match, value) {
+  return page.evaluate(({ clickMatch, clickValue }) => {
+    const normalizedValue = String(clickValue || '').trim();
+    if (!normalizedValue) {
+      return { ok: false, message: 'Click target is required.' };
+    }
+
+    const getElementValues = (element) => [
+      element.innerText || '',
+      element.textContent || '',
+      element.getAttribute?.('placeholder') || '',
+      element.getAttribute?.('aria-label') || '',
+      typeof element.value === 'string' ? element.value : '',
+    ];
+
+    const normalizeText = (text) => String(text || '').replace(/\s+/g, ' ').trim();
+
+    const isClickableElement = (element) => {
+      if (!element || !(element instanceof Element)) return false;
+      const tag = element.tagName.toLowerCase();
+      const role = (element.getAttribute('role') || '').toLowerCase();
+      const tabIndex = element.tabIndex;
+      const style = window.getComputedStyle(element);
+
+      if (style.pointerEvents === 'none' || style.visibility === 'hidden' || style.display === 'none') {
+        return false;
+      }
+
+      if (['a', 'button', 'label', 'summary', 'option'].includes(tag)) return true;
+      if (['input', 'select', 'textarea'].includes(tag) && !element.disabled) return true;
+      if (element.hasAttribute('onclick')) return true;
+      if (role && ['button', 'link', 'tab', 'menuitem', 'checkbox', 'radio', 'switch'].includes(role)) return true;
+      if (typeof tabIndex === 'number' && tabIndex >= 0) return true;
+      if (style.cursor === 'pointer') return true;
+      return false;
+    };
+
+    const resolveClickTarget = (element) => {
+      let current = element;
+      let fallback = element;
+      while (current && current !== document.body && current !== document.documentElement) {
+        const rect = current.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          fallback = current;
+        }
+        if (isClickableElement(current)) {
+          return current;
+        }
+        current = current.parentElement;
+      }
+      return fallback;
+    };
+
+    const findMatchingElement = (root, matcher) => {
+      if (!root) return null;
+      const queue = [];
+      if (root instanceof Document || root instanceof ShadowRoot) {
+        if (root.documentElement) queue.push(root.documentElement);
+        else queue.push(...Array.from(root.children || []));
+      } else if (root instanceof Element) {
+        queue.push(root);
+      }
+
+      while (queue.length) {
+        const current = queue.shift();
+        if (!(current instanceof Element)) continue;
+        if (matcher(current)) {
+          return current;
+        }
+        if (current.shadowRoot) {
+          queue.push(...Array.from(current.shadowRoot.children));
+        }
+        queue.push(...Array.from(current.children));
+      }
+      return null;
+    };
+
+    let element = null;
+    if (clickMatch === 'id') {
+      element = findMatchingElement(document, (candidate) => candidate.id === normalizedValue);
+    } else if (clickMatch === 'class') {
+      element = findMatchingElement(document, (candidate) => candidate.classList.contains(normalizedValue));
+    } else {
+      element = findMatchingElement(document, (candidate) =>
+        getElementValues(candidate).some((entry) => normalizeText(entry).includes(normalizedValue))
+      );
+    }
+
+    if (!element) {
+      return { ok: false, message: `Could not find ${clickMatch} "${normalizedValue}".` };
+    }
+
+    const target = resolveClickTarget(element);
+    const rect = target.getBoundingClientRect();
+    if (!rect.width || !rect.height) {
+      return { ok: false, message: `Resolved click target for ${clickMatch} "${normalizedValue}" is not visible.` };
+    }
+
+    return {
+      ok: true,
+      x: Math.round(rect.left + (rect.width / 2)),
+      y: Math.round(rect.top + (rect.height / 2)),
+      resolvedTag: target.tagName.toLowerCase(),
+    };
+  }, { clickMatch: match, clickValue: value });
 }
 
 router.get('/session', async (req, res) => {
@@ -520,6 +780,148 @@ router.post('/actions/validate', async (req, res) => {
   } catch (error) {
     console.error('UI Flows Beta: validation failed', serializeError(error));
     res.status(500).json({ error: `Validation failed: ${error.message}` });
+  }
+});
+
+router.post('/actions/wait-for', async (req, res) => {
+  const session = recorderSessions.get(req.session.userId);
+  if (!session) {
+    return res.status(404).json({ error: 'No active recorder session' });
+  }
+
+  const match = ['text', 'id', 'class'].includes(req.body?.match) ? req.body.match : 'text';
+  const value = typeof req.body?.value === 'string' ? req.body.value.trim() : '';
+  const timeoutMs = Math.max(0, Number(req.body?.timeoutMs) || 10000);
+  if (!value) {
+    return res.status(400).json({ error: 'Wait value is required' });
+  }
+
+  try {
+    await waitForPageElement(session.page, match, value, timeoutMs);
+    await settlePage(session.page);
+
+    if (session.isRecording) {
+      session.steps.push({
+        type: 'waitForElement',
+        match,
+        value,
+        timeoutMs,
+      });
+    }
+
+    res.json(await captureRecorderState(session));
+  } catch (error) {
+    console.error('UI Flows Beta: wait-for failed', serializeError(error));
+    res.status(500).json({ error: `Wait failed: ${error.message}` });
+  }
+});
+
+router.post('/actions/scroll-to', async (req, res) => {
+  const session = recorderSessions.get(req.session.userId);
+  if (!session) {
+    return res.status(404).json({ error: 'No active recorder session' });
+  }
+
+  const match = ['text', 'id', 'class'].includes(req.body?.match) ? req.body.match : 'text';
+  const value = typeof req.body?.value === 'string' ? req.body.value.trim() : '';
+  const block = ['start', 'center', 'end'].includes(req.body?.block) ? req.body.block : 'center';
+  if (!value) {
+    return res.status(400).json({ error: 'Scroll target is required' });
+  }
+
+  try {
+    const result = await scrollToPageElement(session.page, match, value, block);
+    if (!result.ok) {
+      return res.status(400).json({ error: result.message || 'Scroll failed' });
+    }
+    await settlePage(session.page);
+
+    if (session.isRecording) {
+      session.steps.push({
+        type: 'scrollToElement',
+        match,
+        value,
+        block,
+      });
+    }
+
+    res.json(await captureRecorderState(session));
+  } catch (error) {
+    console.error('UI Flows Beta: scroll-to failed', serializeError(error));
+    res.status(500).json({ error: `Scroll failed: ${error.message}` });
+  }
+});
+
+router.post('/actions/scroll', async (req, res) => {
+  const session = recorderSessions.get(req.session.userId);
+  if (!session) {
+    return res.status(404).json({ error: 'No active recorder session' });
+  }
+
+  const direction = req.body?.direction === 'up' ? 'up' : 'down';
+  const pixels = Math.max(1, Number(req.body?.pixels) || 300);
+  const deltaY = direction === 'up' ? -pixels : pixels;
+
+  try {
+    await session.page.evaluate((scrollDeltaY) => {
+      window.scrollBy(0, scrollDeltaY);
+    }, deltaY);
+    await settlePage(session.page);
+
+    if (session.isRecording) {
+      session.steps.push({
+        type: 'scrollPage',
+        deltaY,
+      });
+    }
+
+    res.json(await captureRecorderState(session));
+  } catch (error) {
+    console.error('UI Flows Beta: scroll failed', serializeError(error));
+    res.status(500).json({ error: `Scroll failed: ${error.message}` });
+  }
+});
+
+router.post('/actions/click-on', async (req, res) => {
+  const session = recorderSessions.get(req.session.userId);
+  if (!session) {
+    return res.status(404).json({ error: 'No active recorder session' });
+  }
+
+  const match = ['text', 'id', 'class'].includes(req.body?.match) ? req.body.match : 'text';
+  const value = typeof req.body?.value === 'string' ? req.body.value.trim() : '';
+  if (!value) {
+    return res.status(400).json({ error: 'Click target is required' });
+  }
+
+  try {
+    const previousUrl = session.page.url();
+    const target = await clickPageElement(session.page, match, value);
+    if (!target.ok) {
+      return res.status(400).json({ error: target.message || 'Click failed' });
+    }
+
+    await session.page.mouse.click(target.x, target.y);
+    await settlePage(session.page);
+
+    if (session.isRecording) {
+      session.steps.push({
+        type: 'clickElement',
+        match,
+        value,
+      });
+    }
+
+    const activeInfo = await getActiveElementInfo(session.page);
+    session.activeSelectors = activeInfo && activeInfo.selectors && activeInfo.selectors.length > 0
+      ? activeInfo.selectors
+      : null;
+
+    await appendNavigateStepIfChanged(session, previousUrl);
+    res.json(await captureRecorderState(session));
+  } catch (error) {
+    console.error('UI Flows Beta: click-on failed', serializeError(error));
+    res.status(500).json({ error: `Click failed: ${error.message}` });
   }
 });
 

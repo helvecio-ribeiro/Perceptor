@@ -118,6 +118,11 @@ Notes:
 - Engine spawn should point to:
   - `scripts/puppeteer-wrapper.sh`
 - Bare flow filenames resolve under `ui_flows/`
+- The runner supports both standard Recorder steps and Versa-added Beta step types:
+  - `clickElement`
+  - `waitForElement` by match/value
+  - `scrollToElement`
+  - `scrollPage`
 - Job-triggered outputs are written to `logs/`:
   - `run_<id>.log`
   - `run_<id>_replay*.mp4`
@@ -127,6 +132,17 @@ Notes:
 ### UI Flows Beta
 - Separate admin-only feature at `/api/ui-flows-beta`
 - Uses Puppeteer to open a page, capture screenshots, and build/edit steps
+- Available direct actions currently include:
+  - click on preview
+  - type
+  - clear and type
+  - validate by text, id, or class
+  - wait for by text, id, or class
+  - scroll to element
+  - scroll page by direction and pixel delta
+  - click on element by text, id, or class
+- Stopping a recording opens a save modal that shows the recorded steps
+- Saving or overwriting a flow schedules a UI reset after a short delay
 - Saves compatible flow JSON into `ui_flows/`
 - Lives alongside the existing UI Flows page rather than replacing it
 

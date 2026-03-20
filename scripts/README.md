@@ -83,6 +83,17 @@ Downloads go to:
 logs/tmp
 ```
 
+## Additional Step Types Used By UI Flows Beta
+
+`scripts/puppeteer-runner.js` currently supports these Versa-added step types:
+
+- `clickElement`
+- `waitForElement` with `match` and `value`
+- `scrollToElement`
+- `scrollPage`
+
+That support exists so flows created in UI Flows Beta can replay without needing Chrome Recorder parity for every step.
+
 ## Python Wrapper
 
 File:
