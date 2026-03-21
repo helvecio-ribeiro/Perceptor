@@ -8,8 +8,8 @@
       <section class="chart-card ui-flow-beta-control-panel">
         <div class="ui-flow-beta-toolbar">
           <div class="ui-flow-beta-url-group">
-            <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px;">
-              <label for="ui-flow-beta-url" style="margin-bottom: 0;">Target page</label>
+            <div class="ui-flow-beta-title-row">
+              <label for="ui-flow-beta-url">Target page</label>
               <a
                 href="#"
                 id="ui-flow-beta-legacy-btn"
@@ -139,17 +139,17 @@
     </div>
     <div class="modal-body">
       <div id="ui-flow-beta-preview-status" class="status"></div>
-      <div style="display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap;">
-        <div style="flex: 1 1 420px; min-width: 320px;">
-          <div id="ui-flow-beta-preview-current-step" style="margin-bottom: 10px; color: #555; font-size: 13px;">Preparing preview…</div>
-          <div style="border: 1px solid #d9d9d9; border-radius: 10px; background: #f7f7f7; overflow: hidden;">
-            <div id="ui-flow-beta-preview-live-empty" class="no-data-message" style="margin: 0; padding: 48px 24px;">No preview frame available.</div>
-            <img id="ui-flow-beta-preview-live-image" alt="Live flow preview" style="display: none; width: 100%; height: auto; background: #fff;">
+      <div class="ui-flow-beta-preview-layout">
+        <div class="ui-flow-beta-preview-column">
+          <div id="ui-flow-beta-preview-current-step" class="ui-flow-beta-preview-current-step">Preparing preview…</div>
+          <div class="ui-flow-beta-preview-frame">
+            <div id="ui-flow-beta-preview-live-empty" class="no-data-message ui-flow-beta-preview-live-empty">No preview frame available.</div>
+            <img id="ui-flow-beta-preview-live-image" class="ui-flow-beta-preview-live-image" alt="Live flow preview">
           </div>
         </div>
-        <div style="flex: 0 0 260px; min-width: 240px;">
-          <div style="font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: #666; margin-bottom: 10px;">Execution Steps</div>
-          <div id="ui-flow-beta-preview-steps" style="display: flex; flex-direction: column; gap: 8px; max-height: 420px; overflow: auto;"></div>
+        <div class="ui-flow-beta-preview-column is-sidebar">
+          <div class="ui-flow-beta-preview-step-heading">Execution Steps</div>
+          <div id="ui-flow-beta-preview-steps" class="ui-flow-beta-preview-steps-list"></div>
         </div>
       </div>
     </div>
@@ -164,11 +164,11 @@
     <div class="modal-header">
       <h3>Override Flow</h3>
     </div>
-    <div class="modal-body" style="text-align: center;">
-      <p style="margin: 15px 0; line-height: 1.6;">
+    <div class="modal-body modal-body-centered">
+      <p class="modal-copy-centered">
         A UI flow with this name already exists.
       </p>
-      <p id="ui-flow-beta-overwrite-message" style="margin: 15px 0; color: #666; font-size: 14px;"></p>
+      <p id="ui-flow-beta-overwrite-message" class="ui-flow-beta-overwrite-copy"></p>
     </div>
     <div class="modal-footer">
       <button type="button" onclick="confirmUIFlowBetaOverwrite()">Override</button>

@@ -1,12 +1,12 @@
 <div class="centered-content">
-  <div style="margin-bottom: 20px;">
-    <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 5px;">
-      <h3 id="dynamic-table-title" style="margin: 0;"></h3>
-      <button onclick="openAddDynamicRowModal()" style="background: transparent; border: none; cursor: pointer; padding: 0; display: flex; align-items: center;" title="Add new row">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 5v14M5 12h14" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  <div class="page-section-header">
+    <div class="page-section-heading">
+      <h3 id="dynamic-table-title"></h3>
+      <button onclick="openAddDynamicRowModal()" class="add-btn" type="button" title="Add new row" aria-label="Add new row">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
     </div>
-    <a href="#" onclick="showLayouts(); return false;" style="font-size: 11px; text-decoration: underline; color: #333; cursor: pointer;">back to layouts</a>
+    <a href="#" onclick="showLayouts(); return false;" class="dynamic-table-back-link">back to layouts</a>
   </div>
   <div id="dynamic-table-list"></div>
   <div id="dynamic-table-no-data" class="no-data-message" style="display: none;">No data found in this table.</div>
@@ -19,7 +19,7 @@
       <h3 id="dynamic-row-modal-title">Edit Row</h3>
       <div id="dynamic-row-error-message" class="error-message"></div>
     </div>
-    <div class="modal-body" id="edit-dynamic-row-fields" style="max-height: 400px; overflow-y: auto;">
+    <div class="modal-body preview-scroll" id="edit-dynamic-row-fields">
       <!-- Fields will be dynamically generated -->
     </div>
     <div class="modal-footer">
@@ -35,8 +35,8 @@
     <div class="modal-header">
       <h3>Delete Row</h3>
     </div>
-    <div class="modal-body" style="text-align: center;">
-      <p style="margin: 15px 0; line-height: 1.6;">
+    <div class="modal-body modal-body-centered">
+      <p class="modal-copy-centered">
         <strong>Attention!</strong> You are about to delete this row:<br><br>
         <span id="delete-dynamic-row-info"></span><br><br>
         Are you sure you want to proceed?
