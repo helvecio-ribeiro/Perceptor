@@ -538,8 +538,12 @@ a:hover {
   margin-bottom: 8px;
 }
 
-.ui-flow-beta-inline-meta a {
-  font-size: 12px;
+a.ui-flow-beta-text-link {
+  font-size: 10px;
+  color: #000;
+  text-decoration: underline;
+  font-weight: 400;
+  line-height: 1.2;
 }
 
 .ui-flow-beta-selected-action {
@@ -589,7 +593,6 @@ a:hover {
 }
 
 .ui-flow-beta-refresh-link {
-  font-size: 12px;
   text-transform: lowercase;
 }
 

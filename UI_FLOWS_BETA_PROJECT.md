@@ -2,7 +2,7 @@
 
 ## Current Status
 
-UI Flows Beta is implemented as a separate admin-only recording workflow. It does not replace the existing file-backed UI Flows page.
+UI Flows Beta now acts as the recorder-backed creation experience for `UI Flows` rather than as a separate sidebar destination.
 
 ## What Exists Today
 
@@ -28,6 +28,7 @@ UI Flows Beta is implemented as a separate admin-only recording workflow. It doe
 - open a target URL
 - start and stop a recorder session
 - reset the current recorder session from the UI
+- grant geolocation permission for each visited origin and keep doing so as the main page navigates
 - capture screenshots for the live preview
 - build and edit step arrays
 - perform direct actions such as:
@@ -44,7 +45,10 @@ UI Flows Beta is implemented as a separate admin-only recording workflow. It doe
 ## Current UX Shape
 
 - the page now uses a simple `UI Flows Beta` heading instead of the earlier collapsible intro card
+- when opened from `UI Flows` via the `+` action, the page switches into a `New UI Flow` creation mode
+- that creation mode exposes an inline `legacy editor` link
 - recorded-step review happens inside a save modal
+- that save modal also supports a `Preview` action that launches a live preview session, shows current execution screenshots with step highlighting, and then reopens the save modal when the preview is closed
 - the save modal can collapse or expand the recorded-step details
 - after save or overwrite, the UI schedules a short delayed reset back to a clean state
 
@@ -61,10 +65,11 @@ Those are supported by the current `scripts/puppeteer-runner.js` implementation.
 
 ## Position in Product
 
-This feature is intentionally separate from the main UI Flows editor:
+This feature is now embedded into the main UI Flows creation path:
 
 - UI Flows remains the standard file-backed editor/list page
-- UI Flows Beta is a recorder-oriented workflow
+- the `+` action opens the recorder-backed creation flow
+- users can still switch to the legacy JSON modal through the inline `legacy editor` link
 
 ## Access Control
 

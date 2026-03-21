@@ -29,7 +29,7 @@ Notes:
 
 ### Frontend
 - `public/index.html` is the SPA shell
-- `public/app.js` loads component views, renders grids/charts, and drives the job editor, runs UI, layouts UI, prompts/UI flows pages, and UI Flows Beta
+- `public/app.js` loads component views, renders grids/charts, and drives the job editor, runs UI, layouts UI, prompts/UI flows pages, and the recorder-backed UI Flows creation flow
 - `public/components/*/view.html` contains the page-level HTML fragments
 
 ### Data and Files
@@ -113,6 +113,8 @@ Notes:
   - `prompts/`
   - `ui_flows/`
 - The UI uses this for the Prompts and UI Flows pages
+- In `UI Flows`, clicking `+` now opens the Beta recorder as the default creation flow
+- The recorder-backed flow exposes an inline `legacy editor` link that returns to the existing large JSON modal for manual flow creation
 
 ### Puppeteer Engine
 - Engine spawn should point to:
@@ -129,9 +131,12 @@ Notes:
   - `run_<id>_error-step-*.png`
 - Standalone manual runs write replay files to the project root
 
-### UI Flows Beta
-- Separate admin-only feature at `/api/ui-flows-beta`
-- Uses Puppeteer to open a page, capture screenshots, and build/edit steps
+### UI Flows Creation Flow
+- `UI Flows` remains the main user-facing page
+- Creating a new flow now routes into the recorder-backed experience
+- The recorder backend lives at `/api/ui-flows-beta`
+- It uses Puppeteer to open a page, capture screenshots, and build/edit steps
+- It also grants geolocation permission per origin and reapplies it on main-frame navigation, matching the playback runner behavior
 - Available direct actions currently include:
   - click on preview
   - type
@@ -142,9 +147,10 @@ Notes:
   - scroll page by direction and pixel delta
   - click on element by text, id, or class
 - Stopping a recording opens a save modal that shows the recorded steps
+- That save modal also has a `Preview` action that starts a live Puppeteer-backed preview session, shows execution screenshots and step progress in a preview modal, and returns to the save modal when the preview is closed
 - Saving or overwriting a flow schedules a UI reset after a short delay
 - Saves compatible flow JSON into `ui_flows/`
-- Lives alongside the existing UI Flows page rather than replacing it
+- There is no separate `UI Flows Beta` sidebar menu entry anymore
 
 ### Monitoring
 - Dashboard charts use Chart.js loaded from CDN

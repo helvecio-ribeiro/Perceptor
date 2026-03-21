@@ -1,6 +1,6 @@
 <div class="centered-content">
   <div class="page-header">
-    <h1>UI Flows Beta</h1>
+    <h1 id="ui-flow-beta-page-title">UI Flows Beta</h1>
   </div>
 
   <div class="ui-flow-beta-shell">
@@ -8,7 +8,18 @@
       <section class="chart-card ui-flow-beta-control-panel">
         <div class="ui-flow-beta-toolbar">
           <div class="ui-flow-beta-url-group">
-            <label for="ui-flow-beta-url">Target page</label>
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px;">
+              <label for="ui-flow-beta-url" style="margin-bottom: 0;">Target page</label>
+              <a
+                href="#"
+                id="ui-flow-beta-legacy-btn"
+                class="ui-flow-beta-text-link"
+                onclick="openLegacyUIFlowFromBeta(); return false;"
+                style="display: none;"
+              >
+                legacy editor
+              </a>
+            </div>
             <div class="ui-flow-beta-url-row">
               <input id="ui-flow-beta-url" type="text" placeholder="https://example.com">
               <button type="button" id="ui-flow-beta-recording-btn" onclick="toggleUIFlowsBetaRecording()">Start Recording</button>
@@ -34,7 +45,7 @@
           <div id="ui-flow-beta-typing-panel" class="ui-flow-beta-inline-content" style="display: none;">
             <div class="ui-flow-beta-inline-meta">
               <span id="ui-flow-beta-selected-action" class="ui-flow-beta-selected-action">Type</span>
-              <a href="#" onclick="clearUIFlowsBetaTextInput(); return false;">clear</a>
+              <a href="#" class="ui-flow-beta-text-link" onclick="clearUIFlowsBetaTextInput(); return false;">clear</a>
             </div>
             <div id="ui-flow-beta-validate-controls" class="ui-flow-beta-validate-controls" style="display: none;">
               <label for="ui-flow-beta-validate-match" id="ui-flow-beta-match-label">Validation type</label>
@@ -76,7 +87,7 @@
           <div class="ui-flow-beta-preview-header">
             <div id="ui-flow-beta-current-url" class="ui-flow-beta-current-url">Open a page to begin.</div>
             <div class="ui-flow-beta-preview-actions">
-              <a href="#" class="ui-flow-beta-refresh-link" onclick="refreshUIFlowsBetaSession(); return false;">refresh</a>
+              <a href="#" class="ui-flow-beta-text-link ui-flow-beta-refresh-link" onclick="refreshUIFlowsBetaSession(); return false;">refresh</a>
               <span id="ui-flow-beta-session-badge" class="ui-flow-beta-session-badge">Inactive</span>
             </div>
           </div>
@@ -114,8 +125,36 @@
       </div>
     </div>
     <div class="modal-footer">
+      <button type="button" id="ui-flow-beta-preview-btn" class="secondary-btn" onclick="previewUIFlowBeta()">Preview</button>
       <button type="button" onclick="saveUIFlowBeta()">Save</button>
       <button type="button" onclick="cancelUIFlowBetaSave()" class="cancel-btn">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<div id="ui-flow-beta-preview-modal" class="modal">
+  <div class="modal-content modal-lg">
+    <div class="modal-header">
+      <h3>Flow Preview</h3>
+    </div>
+    <div class="modal-body">
+      <div id="ui-flow-beta-preview-status" class="status"></div>
+      <div style="display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap;">
+        <div style="flex: 1 1 420px; min-width: 320px;">
+          <div id="ui-flow-beta-preview-current-step" style="margin-bottom: 10px; color: #555; font-size: 13px;">Preparing preview…</div>
+          <div style="border: 1px solid #d9d9d9; border-radius: 10px; background: #f7f7f7; overflow: hidden;">
+            <div id="ui-flow-beta-preview-live-empty" class="no-data-message" style="margin: 0; padding: 48px 24px;">No preview frame available.</div>
+            <img id="ui-flow-beta-preview-live-image" alt="Live flow preview" style="display: none; width: 100%; height: auto; background: #fff;">
+          </div>
+        </div>
+        <div style="flex: 0 0 260px; min-width: 240px;">
+          <div style="font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: #666; margin-bottom: 10px;">Execution Steps</div>
+          <div id="ui-flow-beta-preview-steps" style="display: flex; flex-direction: column; gap: 8px; max-height: 420px; overflow: auto;"></div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" onclick="closeUIFlowsBetaPreviewModal(true)" class="cancel-btn">Back</button>
     </div>
   </div>
 </div>

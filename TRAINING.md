@@ -12,7 +12,7 @@ Versa is an HTTPS Express application with a vanilla JavaScript SPA frontend and
 - runs, scheduling, retries, and logs
 - dynamic SQLite tables created from spreadsheet uploads
 - file-backed prompts and Puppeteer flow definitions
-- a separate admin-only UI Flows Beta recorder
+- a Beta recorder backend used by the UI Flows creation flow
 
 ## Core Runtime
 
@@ -134,12 +134,16 @@ Important limitation:
 - Prompt files live in `prompts/`
 - Puppeteer flow JSON lives in `ui_flows/`
 - `scripts/puppeteer-runner.js` resolves bare flow filenames under `ui_flows/`
+- The `UI Flows` add action now routes into the Beta recorder flow first
+- From that recorder-backed creation flow, users can switch back to the legacy large JSON modal with the inline `legacy editor` link
 
-### UI Flows Beta
+### UI Flows Beta Backend
 
-- Separate from the normal UI Flows page
-- Admin-only
+- The user-facing navigation is centered on `UI Flows`
+- New-flow creation now routes into the recorder-backed flow instead of a separate menu destination
+- Admin-only backend behavior still applies
 - Uses Puppeteer on the backend
+- Grants geolocation permission per origin and reapplies it on main-frame navigation
 - Supports action endpoints for:
   - `click`
   - `type`
@@ -149,6 +153,7 @@ Important limitation:
   - `scroll`
   - `click-on`
 - Frontend currently uses a save modal rather than an always-open side panel
+- The save modal can launch a live preview session that reuses the existing session polling flow and shows current screenshots plus step progress before returning to save
 - Saving or overwriting a recorded flow triggers a delayed UI reset
 - Saves output compatible with the file-backed `ui_flows/` model
 

@@ -75,6 +75,7 @@ let uiFlowsPage = { current: 1, get pageSize() { return gridPageSize; }, total: 
 const uiFlowsBetaState = {
   sessionActive: false,
   isRecording: false,
+  mode: 'recording',
   currentUrl: '',
   screenshotDataUrl: '',
   viewport: null,
@@ -85,6 +86,13 @@ const uiFlowsBetaState = {
   pendingSave: null,
   saveDetailsOpen: false,
   saveResetHandle: null,
+  entryMode: 'standalone',
+  previewPending: false,
+  previewCurrentStepIndex: -1,
+  previewCurrentStepSummary: '',
+  previewRunning: false,
+  previewStatus: '',
+  previewError: '',
 };
 
 const uiComponentMap = {
@@ -1380,14 +1388,6 @@ async function showUIFlows() {
   loadUIFlows();
 }
 
-async function showUIFlowsBeta() {
-  if (!requireAdmin('Viewing UI flows beta')) return;
-  await ensureComponentLoaded('ui-flows-beta');
-  showPage('ui-flows-beta-page');
-  refreshUIFlowsBetaSession(false);
-  renderUIFlowsBetaState();
-}
-
 async function showSettings() {
   if (!requireAdmin('Viewing settings')) return;
   await ensureComponentLoaded('settings');
@@ -1584,13 +1584,11 @@ async function login() {
     document.getElementById('users-menu-item').style.display = 'none';
     document.getElementById('settings-menu-item').style.display = 'none';
     document.getElementById('logs-menu-item').style.display = 'none';
-    document.getElementById('ui-flows-beta-menu-item').style.display = 'none';
 
     if (currentUser && currentUser.admin) {
       document.getElementById('users-menu-item').style.display = 'block';
       document.getElementById('settings-menu-item').style.display = 'block';
       document.getElementById('logs-menu-item').style.display = 'block';
-      document.getElementById('ui-flows-beta-menu-item').style.display = 'block';
     }
 
     // Initialize sidebar state based on screen size
@@ -1646,7 +1644,6 @@ async function logout() {
   document.getElementById('users-menu-item').style.display = 'none';
   document.getElementById('settings-menu-item').style.display = 'none';
   document.getElementById('logs-menu-item').style.display = 'none';
-  document.getElementById('ui-flows-beta-menu-item').style.display = 'none';
   // Close WebSocket connection if open
   if (ws && ws.readyState === WebSocket.OPEN) {
     ws.close();
@@ -3134,15 +3131,55 @@ async function loadUIFlows() {
 
 function addUIFlow() {
   if (!requireAdmin('Creating UI flows')) return;
+  showUIFlowsBetaForNewFlow().catch((error) => {
+    console.error('Error opening UI Flows Beta for new flow:', error);
+    emitComponentError('ui-flows-beta', 'Error opening new UI flow recorder', error);
+  });
+}
+
+function openLegacyAddUIFlowModal(options = {}) {
   currentUIFlowName = null;
   document.getElementById('ui-flow-modal-title').textContent = 'Add UI Flow';
   const nameInput = document.getElementById('edit-ui-flow-name');
-  nameInput.value = '';
+  nameInput.value = options.name || '';
   nameInput.readOnly = false;
-  document.getElementById('edit-ui-flow-content').value = '';
+  document.getElementById('edit-ui-flow-content').value = options.content || '';
   document.getElementById('ui-flow-error-message').textContent = '';
   document.getElementById('ui-flow-ok-btn').disabled = false;
   document.getElementById('edit-ui-flow-modal').style.display = 'flex';
+}
+
+async function showUIFlowsBetaForNewFlow() {
+  if (!requireAdmin('Creating UI flows')) return;
+  await ensureComponentLoaded('ui-flows-beta');
+  uiFlowsBetaState.entryMode = 'ui-flows-create';
+  showPage('ui-flows-beta-page');
+  await resetUIFlowsBeta();
+  renderUIFlowsBetaState();
+}
+
+function buildUIFlowsBetaLegacyDraft() {
+  if (!Array.isArray(uiFlowsBetaState.steps) || uiFlowsBetaState.steps.length === 0) {
+    return null;
+  }
+
+  const { rawName, payload } = buildUIFlowsBetaFlowPayload();
+  return {
+    name: rawName || '',
+    content: JSON.stringify(payload, null, 2),
+  };
+}
+
+async function openLegacyUIFlowFromBeta() {
+  if (!requireAdmin('Creating UI flows')) return;
+  const draft = buildUIFlowsBetaLegacyDraft();
+  await ensureComponentLoaded('ui-flows');
+  uiFlowsBetaState.entryMode = 'standalone';
+  await resetUIFlowsBeta();
+  showPage('ui-flows-page');
+  uiFlowsPage.current = 1;
+  loadUIFlows();
+  openLegacyAddUIFlowModal(draft || {});
 }
 
 async function editUIFlow(row) {
@@ -3306,6 +3343,8 @@ function selectUIFlowsBetaAction(action) {
 
 function getUIFlowsBetaElements() {
   return {
+    pageTitle: document.getElementById('ui-flow-beta-page-title'),
+    legacyButton: document.getElementById('ui-flow-beta-legacy-btn'),
     urlInput: document.getElementById('ui-flow-beta-url'),
     preview: document.getElementById('ui-flow-beta-preview'),
     previewEmpty: document.getElementById('ui-flow-beta-preview-empty'),
@@ -3323,6 +3362,12 @@ function getUIFlowsBetaElements() {
     saveModal: document.getElementById('ui-flow-beta-save-modal'),
     saveDetails: document.getElementById('ui-flow-beta-save-details'),
     saveToggle: document.querySelector('#ui-flow-beta-save-modal .ui-flow-beta-modal-toggle'),
+    previewModal: document.getElementById('ui-flow-beta-preview-modal'),
+    previewStatus: document.getElementById('ui-flow-beta-preview-status'),
+    previewCurrentStep: document.getElementById('ui-flow-beta-preview-current-step'),
+    previewLiveImage: document.getElementById('ui-flow-beta-preview-live-image'),
+    previewLiveEmpty: document.getElementById('ui-flow-beta-preview-live-empty'),
+    previewSteps: document.getElementById('ui-flow-beta-preview-steps'),
     steps: document.getElementById('ui-flow-beta-steps'),
     stepsEmpty: document.getElementById('ui-flow-beta-steps-empty'),
     stepCount: document.getElementById('ui-flow-beta-step-count'),
@@ -3354,6 +3399,16 @@ function setUIFlowsBetaSaveStatus(message, tone) {
   }
 }
 
+function setUIFlowsBetaPreviewStatus(message, tone) {
+  const { previewStatus } = getUIFlowsBetaElements();
+  if (!previewStatus) return;
+  previewStatus.textContent = message || '';
+  previewStatus.className = 'status';
+  if (tone) {
+    previewStatus.classList.add(`status-${tone}`);
+  }
+}
+
 function openUIFlowsBetaSaveModal() {
   const { saveModal } = getUIFlowsBetaElements();
   if (!saveModal) {
@@ -3373,6 +3428,45 @@ function closeUIFlowsBetaSaveModal() {
   }
 }
 
+function openUIFlowsBetaPreviewModal() {
+  const { previewModal } = getUIFlowsBetaElements();
+  if (!previewModal) {
+    setUIFlowsBetaError('Unable to open preview dialog.');
+    return false;
+  }
+  previewModal.style.display = 'flex';
+  return true;
+}
+
+function closeUIFlowsBetaPreviewModal(reopenSave = true) {
+  const { previewModal, previewLiveImage } = getUIFlowsBetaElements();
+  if (previewLiveImage) {
+    previewLiveImage.removeAttribute('src');
+  }
+  if (previewModal) {
+    previewModal.style.display = 'none';
+  }
+  setUIFlowsBetaPreviewStatus('');
+  const shouldCloseSession = uiFlowsBetaState.sessionActive && uiFlowsBetaState.mode === 'preview';
+  const finishClose = async () => {
+    if (shouldCloseSession) {
+      try {
+        assertUIFlowsBetaResponse(
+          await del('/api/ui-flows-beta/session'),
+          'Unable to close preview session.'
+        );
+      } catch (_) {
+        // Keep the save flow usable even if cleanup fails.
+      }
+      markUIFlowsBetaSessionClosed({ preserveSteps: true });
+    }
+    if (reopenSave) {
+      openUIFlowsBetaSaveModal();
+    }
+  };
+  void finishClose();
+}
+
 function cancelUIFlowBetaSave() {
   closeUIFlowsBetaSaveModal();
 }
@@ -3380,6 +3474,15 @@ function cancelUIFlowBetaSave() {
 function toggleUIFlowsBetaSaveDetails() {
   uiFlowsBetaState.saveDetailsOpen = !uiFlowsBetaState.saveDetailsOpen;
   renderUIFlowsBetaState();
+}
+
+function resetUIFlowsBetaPreviewState() {
+  uiFlowsBetaState.previewPending = false;
+  uiFlowsBetaState.previewCurrentStepIndex = -1;
+  uiFlowsBetaState.previewCurrentStepSummary = '';
+  uiFlowsBetaState.previewRunning = false;
+  uiFlowsBetaState.previewStatus = '';
+  uiFlowsBetaState.previewError = '';
 }
 
 function resetUIFlowsBetaUI() {
@@ -3392,11 +3495,13 @@ function resetUIFlowsBetaUI() {
   uiFlowsBetaState.currentUrl = '';
   uiFlowsBetaState.screenshotDataUrl = '';
   uiFlowsBetaState.viewport = null;
+  uiFlowsBetaState.mode = 'recording';
   uiFlowsBetaState.steps = [];
   uiFlowsBetaState.selectedAction = 'type';
   uiFlowsBetaState.recordingActionPending = '';
   uiFlowsBetaState.pendingSave = null;
   uiFlowsBetaState.saveDetailsOpen = false;
+  resetUIFlowsBetaPreviewState();
   stopUIFlowsBetaPolling();
 
   const {
@@ -3406,6 +3511,8 @@ function resetUIFlowsBetaUI() {
     validateMatch,
     timeoutInput,
     scrollBlock,
+    scrollDirection,
+    scrollPixelsInput,
   } = getUIFlowsBetaElements();
 
   if (urlInput) {
@@ -3436,7 +3543,9 @@ function resetUIFlowsBetaUI() {
   setUIFlowsBetaTypingPanelOpen(false);
   setUIFlowsBetaStatus('No active recorder session.');
   setUIFlowsBetaSaveStatus('');
+  setUIFlowsBetaPreviewStatus('');
   closeUIFlowsBetaSaveModal();
+  closeUIFlowsBetaPreviewModal(false);
   closeUIFlowBetaOverwriteModal();
   renderUIFlowsBetaState();
 }
@@ -3593,18 +3702,28 @@ function applyUIFlowsBetaSessionState(session, showIdleMessage = true) {
   const payload = session || {};
   uiFlowsBetaState.sessionActive = !!payload.active;
   uiFlowsBetaState.isRecording = !!payload.isRecording;
+  uiFlowsBetaState.mode = payload.mode || 'recording';
   uiFlowsBetaState.currentUrl = payload.currentUrl || '';
   uiFlowsBetaState.screenshotDataUrl = payload.screenshotDataUrl || '';
   uiFlowsBetaState.viewport = payload.viewport || null;
   uiFlowsBetaState.steps = Array.isArray(payload.steps) ? payload.steps : [];
+  uiFlowsBetaState.previewCurrentStepIndex = Number.isInteger(payload.preview?.currentStepIndex)
+    ? payload.preview.currentStepIndex
+    : -1;
+  uiFlowsBetaState.previewCurrentStepSummary = payload.preview?.currentStepSummary || '';
+  uiFlowsBetaState.previewRunning = !!payload.preview?.running;
+  uiFlowsBetaState.previewStatus = payload.preview?.status || '';
+  uiFlowsBetaState.previewError = payload.preview?.error || '';
 
   if (uiFlowsBetaState.sessionActive) {
     startUIFlowsBetaPolling();
   } else {
     stopUIFlowsBetaPolling();
+    uiFlowsBetaState.mode = 'recording';
     uiFlowsBetaState.currentUrl = '';
     uiFlowsBetaState.screenshotDataUrl = '';
     uiFlowsBetaState.viewport = null;
+    resetUIFlowsBetaPreviewState();
     if (showIdleMessage) {
       setUIFlowsBetaStatus('No active recorder session.');
     }
@@ -3644,9 +3763,11 @@ function markUIFlowsBetaSessionClosed(options = {}) {
   const preserveSteps = options.preserveSteps !== false;
   uiFlowsBetaState.sessionActive = false;
   uiFlowsBetaState.isRecording = false;
+  uiFlowsBetaState.mode = 'recording';
   uiFlowsBetaState.currentUrl = '';
   uiFlowsBetaState.screenshotDataUrl = '';
   uiFlowsBetaState.viewport = null;
+  resetUIFlowsBetaPreviewState();
   if (!preserveSteps) {
     uiFlowsBetaState.steps = [];
   }
@@ -3744,8 +3865,86 @@ function createUIFlowsBetaStepSummary(step, index) {
   }
 }
 
+function buildUIFlowsBetaFlowPayload() {
+  const { nameInput } = getUIFlowsBetaElements();
+  const rawName = nameInput?.value.trim() || '';
+  const fallbackTitle = rawName || 'ui_flow_beta_preview';
+  const normalized = normalizeJsonFileName(fallbackTitle);
+  return {
+    rawName,
+    normalized,
+    payload: {
+      title: normalized.baseName || 'ui_flow_beta_preview',
+      steps: uiFlowsBetaState.steps,
+    },
+  };
+}
+
+function renderUIFlowsBetaPreviewExecution() {
+  const {
+    previewCurrentStep,
+    previewLiveImage,
+    previewLiveEmpty,
+    previewSteps,
+  } = getUIFlowsBetaElements();
+
+  if (previewCurrentStep) {
+    if (uiFlowsBetaState.previewStatus === 'failed') {
+      if (uiFlowsBetaState.previewCurrentStepIndex >= 0) {
+        previewCurrentStep.textContent = `Failed on ${uiFlowsBetaState.previewCurrentStepSummary || `step ${uiFlowsBetaState.previewCurrentStepIndex + 1}`}.`;
+      } else {
+        previewCurrentStep.textContent = 'Preview failed.';
+      }
+    } else if (uiFlowsBetaState.previewCurrentStepSummary) {
+      previewCurrentStep.textContent = uiFlowsBetaState.previewCurrentStepSummary;
+    } else if (uiFlowsBetaState.previewRunning) {
+      previewCurrentStep.textContent = 'Running preview…';
+    } else if (uiFlowsBetaState.previewStatus === 'completed') {
+      previewCurrentStep.textContent = 'Preview completed.';
+    } else {
+      previewCurrentStep.textContent = 'Preparing preview…';
+    }
+  }
+
+  if (previewLiveImage && previewLiveEmpty) {
+    if (uiFlowsBetaState.screenshotDataUrl) {
+      previewLiveImage.src = uiFlowsBetaState.screenshotDataUrl;
+      previewLiveImage.style.display = 'block';
+      previewLiveEmpty.style.display = 'none';
+    } else {
+      previewLiveImage.removeAttribute('src');
+      previewLiveImage.style.display = 'none';
+      previewLiveEmpty.style.display = 'block';
+    }
+  }
+
+  if (!previewSteps) {
+    return;
+  }
+
+  previewSteps.innerHTML = '';
+  uiFlowsBetaState.steps.forEach((step, index) => {
+    const row = document.createElement('div');
+    row.className = 'ui-flow-beta-step';
+    row.style.padding = '10px 12px';
+    row.style.border = '1px solid #e2e2e2';
+    row.style.borderRadius = '8px';
+    row.style.background = index === uiFlowsBetaState.previewCurrentStepIndex ? '#eef4ff' : '#fff';
+    row.style.borderColor = index === uiFlowsBetaState.previewCurrentStepIndex ? '#96b5ff' : '#e2e2e2';
+
+    const text = document.createElement('div');
+    text.className = 'ui-flow-beta-step-text';
+    text.textContent = createUIFlowsBetaStepSummary(step, index);
+
+    row.appendChild(text);
+    previewSteps.appendChild(row);
+  });
+}
+
 function renderUIFlowsBetaState() {
   const {
+    pageTitle,
+    legacyButton,
     steps,
     stepsEmpty,
     stepCount,
@@ -3756,10 +3955,12 @@ function renderUIFlowsBetaState() {
     urlInput,
     saveDetails,
     saveToggle,
+    previewModal,
   } = getUIFlowsBetaElements();
   if (!steps || !stepsEmpty || !stepCount || !preview || !previewEmpty || !currentUrl || !sessionBadge || !urlInput) return;
   const recordingBtn = document.getElementById('ui-flow-beta-recording-btn');
   const refreshLink = document.querySelector('.ui-flow-beta-refresh-link');
+  const previewButton = document.getElementById('ui-flow-beta-preview-btn');
   const selectedAction = document.getElementById('ui-flow-beta-selected-action');
   const actionTypeBtn = document.getElementById('ui-flow-beta-action-type');
   const actionClearTypeBtn = document.getElementById('ui-flow-beta-action-clear-type');
@@ -3776,8 +3977,17 @@ function renderUIFlowsBetaState() {
   const textInput = document.getElementById('ui-flow-beta-text');
   const timeoutInput = document.getElementById('ui-flow-beta-timeout-ms');
   const scrollPixelsInput = document.getElementById('ui-flow-beta-scroll-pixels');
+  const actionsEnabled = uiFlowsBetaState.sessionActive && uiFlowsBetaState.mode !== 'preview';
 
   stepCount.textContent = `${uiFlowsBetaState.steps.length} step${uiFlowsBetaState.steps.length === 1 ? '' : 's'}`;
+  if (pageTitle) {
+    pageTitle.textContent = uiFlowsBetaState.entryMode === 'ui-flows-create' ? 'New UI Flow' : 'UI Flows Beta';
+  }
+  if (legacyButton) {
+    legacyButton.style.display = (
+      uiFlowsBetaState.entryMode === 'ui-flows-create' && !uiFlowsBetaState.isRecording
+    ) ? 'inline' : 'none';
+  }
   currentUrl.textContent = uiFlowsBetaState.currentUrl || 'Open a page to begin.';
   if (uiFlowsBetaState.currentUrl) {
     urlInput.value = uiFlowsBetaState.currentUrl;
@@ -3789,6 +3999,9 @@ function renderUIFlowsBetaState() {
     } else if (uiFlowsBetaState.recordingActionPending === 'stopping') {
       recordingBtn.textContent = 'Stopping...';
       recordingBtn.disabled = true;
+    } else if (uiFlowsBetaState.mode === 'preview') {
+      recordingBtn.textContent = uiFlowsBetaState.previewRunning ? 'Preview Running' : 'Preview Ready';
+      recordingBtn.disabled = true;
     } else {
       recordingBtn.textContent = uiFlowsBetaState.isRecording ? 'Stop Recording' : 'Start Recording';
       recordingBtn.disabled = false;
@@ -3797,29 +4010,33 @@ function renderUIFlowsBetaState() {
   if (refreshLink) {
     refreshLink.style.display = uiFlowsBetaState.sessionActive ? 'inline' : 'none';
   }
+  if (previewButton) {
+    previewButton.disabled = uiFlowsBetaState.previewPending || uiFlowsBetaState.steps.length === 0 || uiFlowsBetaState.previewRunning;
+    previewButton.textContent = uiFlowsBetaState.previewPending ? 'Starting Preview...' : 'Preview';
+  }
   if (selectedAction) {
     selectedAction.textContent = getUIFlowsBetaActionLabel(uiFlowsBetaState.selectedAction);
   }
   if (actionTypeBtn) {
-    actionTypeBtn.disabled = !uiFlowsBetaState.sessionActive;
+    actionTypeBtn.disabled = !actionsEnabled;
   }
   if (actionClearTypeBtn) {
-    actionClearTypeBtn.disabled = !uiFlowsBetaState.sessionActive;
+    actionClearTypeBtn.disabled = !actionsEnabled;
   }
   if (actionValidateBtn) {
-    actionValidateBtn.disabled = !uiFlowsBetaState.sessionActive;
+    actionValidateBtn.disabled = !actionsEnabled;
   }
   if (actionWaitForBtn) {
-    actionWaitForBtn.disabled = !uiFlowsBetaState.sessionActive;
+    actionWaitForBtn.disabled = !actionsEnabled;
   }
   if (actionScrollToBtn) {
-    actionScrollToBtn.disabled = !uiFlowsBetaState.sessionActive;
+    actionScrollToBtn.disabled = !actionsEnabled;
   }
   if (actionScrollBtn) {
-    actionScrollBtn.disabled = !uiFlowsBetaState.sessionActive;
+    actionScrollBtn.disabled = !actionsEnabled;
   }
   if (actionClickOnBtn) {
-    actionClickOnBtn.disabled = !uiFlowsBetaState.sessionActive;
+    actionClickOnBtn.disabled = !actionsEnabled;
   }
   if (validateControls) {
     validateControls.style.display = ['validate', 'wait_for', 'scroll_to', 'click_on'].includes(uiFlowsBetaState.selectedAction) ? 'block' : 'none';
@@ -3898,6 +4115,19 @@ function renderUIFlowsBetaState() {
     row.appendChild(text);
     steps.appendChild(row);
   });
+
+  if (previewModal && previewModal.style.display === 'flex') {
+    renderUIFlowsBetaPreviewExecution();
+    if (uiFlowsBetaState.previewStatus === 'failed') {
+      setUIFlowsBetaPreviewStatus(uiFlowsBetaState.previewError || 'Preview failed.', 'error');
+    } else if (uiFlowsBetaState.previewStatus === 'completed') {
+      setUIFlowsBetaPreviewStatus('Preview completed.', 'success');
+    } else if (uiFlowsBetaState.previewRunning) {
+      setUIFlowsBetaPreviewStatus('Preview is running.', 'running');
+    } else if (uiFlowsBetaState.previewPending) {
+      setUIFlowsBetaPreviewStatus('Starting preview…');
+    }
+  }
 }
 
 async function sendUIFlowsBetaPreviewClick(event) {
@@ -4135,9 +4365,7 @@ async function runUIFlowsBetaSelectedAction() {
 
 async function saveUIFlowBeta() {
   if (!requireAdmin('Saving UI flows beta')) return;
-  const { nameInput } = getUIFlowsBetaElements();
-  const rawName = nameInput?.value.trim() || '';
-  const normalized = normalizeJsonFileName(rawName);
+  const { rawName, normalized, payload } = buildUIFlowsBetaFlowPayload();
   if (!rawName || !normalized.baseName) {
     setUIFlowsBetaError('A flow name is required.');
     return;
@@ -4150,10 +4378,7 @@ async function saveUIFlowBeta() {
   setUIFlowsBetaError('');
   setUIFlowsBetaSaveStatus('Saving flow…');
 
-  const content = JSON.stringify({
-    title: normalized.baseName,
-    steps: uiFlowsBetaState.steps,
-  }, null, 2);
+  const content = JSON.stringify(payload, null, 2);
 
   try {
     const response = await postWithStatus('/api/files', {
@@ -4189,6 +4414,47 @@ async function saveUIFlowBeta() {
   } catch (error) {
     setUIFlowsBetaSaveStatus('');
     setUIFlowsBetaError(error.error || error.message || 'Unable to save flow.');
+  }
+}
+
+async function previewUIFlowBeta() {
+  if (!requireAdmin('Previewing UI flows beta')) return;
+  if (uiFlowsBetaState.previewPending) {
+    return;
+  }
+  if (uiFlowsBetaState.steps.length === 0) {
+    setUIFlowsBetaError('Record at least one step before previewing.');
+    return;
+  }
+
+  const { payload } = buildUIFlowsBetaFlowPayload();
+
+  uiFlowsBetaState.previewPending = true;
+  renderUIFlowsBetaState();
+  setUIFlowsBetaError('');
+  setUIFlowsBetaSaveStatus('Starting preview…');
+
+  try {
+    closeUIFlowsBetaSaveModal();
+    if (!openUIFlowsBetaPreviewModal()) {
+      return;
+    }
+    setUIFlowsBetaPreviewStatus('Starting preview…');
+
+    const result = assertUIFlowsBetaResponse(
+      await post('/api/ui-flows-beta/preview', payload),
+      'Unable to start preview.'
+    );
+    applyUIFlowsBetaSessionState(result, false);
+    setUIFlowsBetaPreviewStatus('Preview is running.', 'running');
+  } catch (error) {
+    closeUIFlowsBetaPreviewModal(false);
+    setUIFlowsBetaSaveStatus('');
+    setUIFlowsBetaError(error.error || error.message || 'Unable to start preview.');
+    openUIFlowsBetaSaveModal();
+  } finally {
+    uiFlowsBetaState.previewPending = false;
+    renderUIFlowsBetaState();
   }
 }
 
