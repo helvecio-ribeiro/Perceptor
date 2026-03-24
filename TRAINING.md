@@ -152,19 +152,27 @@ Important limitation:
   - `scroll-to`
   - `scroll`
   - `click-on`
+  - `click-image`
+- Typed action input supports:
+  - `{SETTING_KEY}` macros from Settings
+  - `{{KEY}}` special tokens that compile into `pressKey` steps
 - Frontend currently uses a save modal rather than an always-open side panel
 - The save modal can launch a live preview session that reuses the existing session polling flow and shows current screenshots plus step progress before returning to save
 - Saving or overwriting a recorded flow triggers a delayed UI reset
 - Saves output compatible with the file-backed `ui_flows/` model
+- Reusable image templates are managed through the admin-only `Templates` page and stored as SQLite metadata plus `ui_flow_templates/` assets
 
 ### Puppeteer Runner Extensions
 
 - `scripts/puppeteer-runner.js` supports additional step types beyond standard Recorder playback:
   - `clickElement`
+  - `clickImage`
+  - `pressKey`
   - `waitForElement` with `match` and `value`
   - `scrollToElement`
   - `scrollPage`
 - The Beta recorder uses those step types when generating flows
+- Preview and runtime DOM behavior is shared through `lib/ui-flow-dom-actions.cjs`
 
 ## Practical Editing Guidance
 
@@ -193,7 +201,8 @@ Important limitation:
 - standard file CRUD lives in `routes/files.js`
 - Beta recorder logic lives in `routes/ui-flows-beta.js`
 - Beta step replay support lives in `scripts/puppeteer-runner.js`
-- do not assume they share implementation
+- shared DOM replay logic lives in `lib/ui-flow-dom-actions.cjs`
+- update the shared module first when changing target resolution or click semantics
 
 ## Useful Paths
 

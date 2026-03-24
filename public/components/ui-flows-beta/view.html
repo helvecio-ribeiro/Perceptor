@@ -33,12 +33,13 @@
         <span class="ui-flow-beta-section-label">Actions</span>
         <div class="ui-flow-beta-action-bar">
           <button type="button" id="ui-flow-beta-action-type" class="secondary-btn" onclick="selectUIFlowsBetaAction('type')">Type</button>
-          <button type="button" id="ui-flow-beta-action-clear-type" class="secondary-btn" onclick="selectUIFlowsBetaAction('clear_and_type')">Clear and Type</button>
+          <button type="button" id="ui-flow-beta-action-clear-type" class="secondary-btn" onclick="selectUIFlowsBetaAction('clear_and_type')">Clear + Type</button>
           <button type="button" id="ui-flow-beta-action-validate" class="secondary-btn" onclick="selectUIFlowsBetaAction('validate')">Validate</button>
           <button type="button" id="ui-flow-beta-action-wait-for" class="secondary-btn" onclick="selectUIFlowsBetaAction('wait_for')">Wait For</button>
           <button type="button" id="ui-flow-beta-action-scroll-to" class="secondary-btn" onclick="selectUIFlowsBetaAction('scroll_to')">Scroll To</button>
           <button type="button" id="ui-flow-beta-action-scroll" class="secondary-btn" onclick="selectUIFlowsBetaAction('scroll')">Scroll</button>
           <button type="button" id="ui-flow-beta-action-click-on" class="secondary-btn" onclick="selectUIFlowsBetaAction('click_on')">Click On</button>
+          <button type="button" id="ui-flow-beta-action-click-image" class="secondary-btn" onclick="selectUIFlowsBetaAction('click_image')">Click Image</button>
         </div>
 
         <div class="ui-flow-beta-inline-panel is-collapsed">
@@ -77,6 +78,24 @@
               <input id="ui-flow-beta-scroll-pixels" type="number" min="1" step="10" value="300">
             </div>
             <textarea id="ui-flow-beta-text" placeholder="Click into a field on the preview, then type here."></textarea>
+            <div id="ui-flow-beta-settings-picker" class="ui-flow-beta-settings-picker" style="display: none;">
+              <div id="ui-flow-beta-settings-picker-status" class="ui-flow-beta-settings-picker-status"></div>
+              <div id="ui-flow-beta-settings-picker-list" class="ui-flow-beta-settings-picker-list"></div>
+            </div>
+            <div id="ui-flow-beta-special-picker" class="ui-flow-beta-settings-picker" style="display: none;">
+              <div id="ui-flow-beta-special-picker-status" class="ui-flow-beta-settings-picker-status"></div>
+              <div id="ui-flow-beta-special-picker-list" class="ui-flow-beta-settings-picker-list"></div>
+            </div>
+            <div id="ui-flow-beta-click-image-controls" class="ui-flow-beta-click-image-controls" style="display: none;">
+              <div class="ui-flow-beta-click-image-copy">
+                Capture a new reusable template from the preview or pick an existing one from the library.
+              </div>
+              <div class="ui-flow-beta-click-image-actions">
+                <button type="button" class="secondary-btn" onclick="beginUIFlowsBetaImageTemplateCapture()">Capture New Template</button>
+                <button type="button" class="secondary-btn" onclick="openUIFlowsBetaImageTemplatePicker()">Use Existing Template</button>
+              </div>
+              <div id="ui-flow-beta-click-image-status" class="status"></div>
+            </div>
             <div class="ui-flow-beta-save-actions">
               <button type="button" onclick="runUIFlowsBetaSelectedAction()">Do it</button>
             </div>
@@ -94,6 +113,9 @@
           <div id="ui-flow-beta-preview-shell" class="ui-flow-beta-preview-shell">
             <div id="ui-flow-beta-preview-empty" class="no-data-message">No preview available.</div>
             <img id="ui-flow-beta-preview" class="ui-flow-beta-preview" alt="Recorder preview">
+            <div id="ui-flow-beta-capture-overlay" class="ui-flow-beta-capture-overlay" style="display: none;">
+              <div id="ui-flow-beta-capture-selection" class="ui-flow-beta-capture-selection"></div>
+            </div>
           </div>
         </div>
       </section>
@@ -173,6 +195,49 @@
     <div class="modal-footer">
       <button type="button" onclick="confirmUIFlowBetaOverwrite()">Override</button>
       <button type="button" onclick="closeUIFlowBetaOverwriteModal()" class="cancel-btn">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<div id="ui-flow-beta-template-picker-modal" class="modal">
+  <div class="modal-content modal-md">
+    <div class="modal-header">
+      <h3>Choose Template</h3>
+      <div id="ui-flow-beta-template-picker-status" class="status"></div>
+    </div>
+    <div class="modal-body">
+      <label for="ui-flow-beta-template-search">Search</label>
+      <input id="ui-flow-beta-template-search" type="text" placeholder="Search by description">
+      <div id="ui-flow-beta-template-picker-empty" class="no-data-message" style="display: none;">No templates match this search.</div>
+      <div id="ui-flow-beta-template-picker-list" class="ui-flow-beta-template-picker-list"></div>
+      <div id="ui-flow-beta-template-picker-preview-card" class="image-template-preview-card" style="display: none;">
+        <img id="ui-flow-beta-template-picker-preview" class="image-template-preview" alt="Selected template preview">
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" onclick="confirmUIFlowsBetaImageTemplateSelection()">Use Template</button>
+      <button type="button" onclick="closeUIFlowsBetaImageTemplatePicker()" class="cancel-btn">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<div id="ui-flow-beta-template-save-modal" class="modal">
+  <div class="modal-content modal-md">
+    <div class="modal-header">
+      <h3>Save Image Template</h3>
+      <div id="ui-flow-beta-template-save-status" class="status"></div>
+    </div>
+    <div class="modal-body">
+      <div class="image-template-preview-card">
+        <img id="ui-flow-beta-template-save-preview" class="image-template-preview" alt="Captured template preview">
+      </div>
+      <label for="ui-flow-beta-template-description">Description</label>
+      <input id="ui-flow-beta-template-description" type="text" placeholder="GBM Mis cuentas button">
+    </div>
+    <div class="modal-footer">
+      <button type="button" onclick="saveUIFlowsBetaCapturedTemplate()">Save Template</button>
+      <button type="button" onclick="retakeUIFlowsBetaImageTemplateCapture()" class="secondary-btn">Retake</button>
+      <button type="button" onclick="cancelUIFlowsBetaImageTemplateSave()" class="cancel-btn">Cancel</button>
     </div>
   </div>
 </div>

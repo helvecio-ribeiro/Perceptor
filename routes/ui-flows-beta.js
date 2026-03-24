@@ -1,6 +1,32 @@
 const express = require('express');
+const path = require('path');
+const crypto = require('crypto');
+const fs = require('fs');
+const sqlite3 = require('better-sqlite3');
 const puppeteer = require('../scripts/node_modules/puppeteer');
 const { requireAuth, requireAdmin } = require('./access-control');
+const db = require('../db');
+const {
+  TEMPLATE_DIR,
+  ensureTemplateStorage,
+  buildTempTemplatePath,
+  createImageTemplate,
+  getImageTemplateById,
+  searchImageTemplates,
+  buildPermanentTemplateRelativePath,
+  updateImageTemplateDescription,
+  deactivateImageTemplate,
+} = require('../lib/ui-image-template-store');
+const { DEFAULT_THRESHOLD, runMatcher, writeDebugOverlay } = require('../lib/ui-image-matcher');
+const {
+  applyRecordedChange,
+  clickPageElement,
+  pressStepKey,
+  scrollToPageElement,
+  validatePageElement,
+  waitForPageElement,
+  waitForRecordedSelector,
+} = require('../lib/ui-flow-dom-actions.cjs');
 
 const router = express.Router();
 
@@ -22,6 +48,130 @@ const DEFAULT_VIEWPORT = {
   isLandscape: true,
 };
 const PREVIEW_STEP_TIMEOUT_MS = 10000;
+const TYPED_KEY_TOKEN_MAP = new Map([
+  ['TAB', { key: 'Tab', modifiers: [] }],
+  ['SHIFT_TAB', { key: 'Tab', modifiers: ['Shift'] }],
+  ['ENTER', { key: 'Enter', modifiers: [] }],
+  ['ESCAPE', { key: 'Escape', modifiers: [] }],
+  ['BACKSPACE', { key: 'Backspace', modifiers: [] }],
+  ['DELETE', { key: 'Delete', modifiers: [] }],
+  ['ARROW_UP', { key: 'ArrowUp', modifiers: [] }],
+  ['ARROW_DOWN', { key: 'ArrowDown', modifiers: [] }],
+  ['ARROW_LEFT', { key: 'ArrowLeft', modifiers: [] }],
+  ['ARROW_RIGHT', { key: 'ArrowRight', modifiers: [] }],
+]);
+
+ensureTemplateStorage();
+
+function decryptSetting(encrypted) {
+  const parts = String(encrypted || '').split(':');
+  if (parts.length !== 3) {
+    return String(encrypted || '');
+  }
+  const [ivHex, tagHex, cipherHex] = parts;
+  const iv = Buffer.from(ivHex, 'hex');
+  const tag = Buffer.from(tagHex, 'hex');
+  const ciphertext = Buffer.from(cipherHex, 'hex');
+  const keySeed = process.env.ENCRYPTION_KEY || 'perceptor-secret-key-32-chars!!';
+  const key = crypto.scryptSync(keySeed, 'salt', 32);
+  const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+  decipher.setAuthTag(tag);
+  const plaintext = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+  return plaintext.toString('utf8');
+}
+
+function defaultDbPath() {
+  return path.join(process.cwd(), 'perceptor.db');
+}
+
+function loadSetting(dbPath, key) {
+  const db = new sqlite3(dbPath, { readonly: true });
+  try {
+    const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key);
+    if (!row || !row.value) {
+      throw new Error(`Missing setting: ${key}`);
+    }
+    return decryptSetting(row.value);
+  } finally {
+    db.close();
+  }
+}
+
+function substituteMacrosInString(text, dbPath, cache) {
+  if (!text || typeof text !== 'string') return text;
+  return text.replace(/\{([A-Z0-9_]+)\}/g, (_, key) => {
+    if (!cache.has(key)) {
+      cache.set(key, loadSetting(dbPath, key));
+    }
+    return cache.get(key);
+  });
+}
+
+function substituteMacrosInObject(value, dbPath, cache = new Map()) {
+  if (typeof value === 'string') {
+    return substituteMacrosInString(value, dbPath, cache);
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => substituteMacrosInObject(item, dbPath, cache));
+  }
+  if (value && typeof value === 'object') {
+    const result = {};
+    Object.entries(value).forEach(([key, val]) => {
+      result[key] = substituteMacrosInObject(val, dbPath, cache);
+    });
+    return result;
+  }
+  return value;
+}
+
+function containsMacroToken(text) {
+  return typeof text === 'string' && /\{[A-Z0-9_]+\}/.test(text);
+}
+
+function buildRecordedTypedValue(actualValue, rawText, resolvedText, clearFirst) {
+  const actual = String(actualValue ?? '');
+  const raw = String(rawText ?? '');
+  const resolved = String(resolvedText ?? '');
+
+  if (!containsMacroToken(raw)) {
+    return actual;
+  }
+  if (clearFirst || actual === resolved) {
+    return raw;
+  }
+  if (resolved && actual.endsWith(resolved)) {
+    return `${actual.slice(0, actual.length - resolved.length)}${raw}`;
+  }
+  return actual;
+}
+
+function parseTypedActionSegments(rawText) {
+  const text = String(rawText ?? '');
+  const segments = [];
+  const tokenPattern = /\{\{([A-Z_]+)\}\}/g;
+  let cursor = 0;
+  let match;
+
+  while ((match = tokenPattern.exec(text)) !== null) {
+    if (match.index > cursor) {
+      segments.push({ type: 'text', rawText: text.slice(cursor, match.index) });
+    }
+    const tokenName = String(match[1] || '').trim().toUpperCase();
+    const tokenConfig = TYPED_KEY_TOKEN_MAP.get(tokenName);
+    if (tokenConfig) {
+      segments.push({ type: 'key', key: tokenConfig.key, modifiers: tokenConfig.modifiers || [] });
+    } else {
+      segments.push({ type: 'text', rawText: match[0] });
+    }
+    cursor = match.index + match[0].length;
+  }
+
+  if (cursor < text.length) {
+    segments.push({ type: 'text', rawText: text.slice(cursor) });
+  }
+
+  return segments;
+}
 
 function delay(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -103,6 +253,66 @@ async function closeRecorderSession(userId) {
     }
   } catch (_) {
     // Ignore close errors.
+  }
+}
+
+function getTemplatePublicUrl(id) {
+  return `/api/ui-flows-beta/image-templates/${id}/image`;
+}
+
+function getTempTemplatePublicUrl(tempId) {
+  return `/api/ui-flows-beta/image-templates/temp/${encodeURIComponent(tempId)}/image`;
+}
+
+function sanitizeCaptureBox(payload) {
+  const x = Math.max(0, Math.round(Number(payload?.x) || 0));
+  const y = Math.max(0, Math.round(Number(payload?.y) || 0));
+  const width = Math.max(1, Math.round(Number(payload?.width) || 0));
+  const height = Math.max(1, Math.round(Number(payload?.height) || 0));
+  return { x, y, width, height };
+}
+
+function getSessionTempTemplate(session, tempId) {
+  if (!session || !session.tempTemplates || !tempId) {
+    return null;
+  }
+  return session.tempTemplates.get(String(tempId)) || null;
+}
+
+async function clickImageTemplate(page, step, debugLabel) {
+  const template = getImageTemplateById(step?.templateId);
+  if (!template) {
+    throw new Error(`Image template ${step?.templateId || ''} was not found.`);
+  }
+  const screenshotPath = path.join(
+    __dirname,
+    '..',
+    'logs',
+    'tmp',
+    `ui-flow-match-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.png`
+  );
+  await page.screenshot({ path: screenshotPath, type: 'png', fullPage: false });
+  try {
+    const matchResult = await runMatcher(path.resolve(screenshotPath), path.resolve(template.imagePath), step?.threshold || DEFAULT_THRESHOLD);
+    if (!matchResult.found) {
+      throw new Error(
+        `Image template "${template.description}" was not found with sufficient confidence (${Number(matchResult.confidence || 0).toFixed(3)} < ${Number(matchResult.threshold || step?.threshold || DEFAULT_THRESHOLD).toFixed(3)}).`
+      );
+    }
+    await writeDebugOverlay(path.resolve(screenshotPath), matchResult, debugLabel);
+    const clickX = Math.round(matchResult.x + (Number(template.clickOffsetX) || Math.round(matchResult.width / 2)));
+    const clickY = Math.round(matchResult.y + (Number(template.clickOffsetY) || Math.round(matchResult.height / 2)));
+    await page.mouse.click(clickX, clickY);
+    await settlePage(page);
+    return {
+      ok: true,
+      description: template.description,
+      confidence: matchResult.confidence,
+      x: clickX,
+      y: clickY,
+    };
+  } finally {
+    fs.rmSync(screenshotPath, { force: true });
   }
 }
 
@@ -326,6 +536,14 @@ function getPreviewStepSummary(step, index) {
       return `${index + 1}. Scroll ${step.deltaY < 0 ? 'up' : 'down'} ${Math.abs(step.deltaY || 0)}px`;
     case 'clickElement':
       return `${index + 1}. Click on ${step.match || 'value'} ${JSON.stringify(step.value ?? '')}`;
+    case 'pressKey': {
+      const keyLabel = step.modifiers?.includes('Shift') && step.key === 'Tab'
+        ? 'Shift+Tab'
+        : (step.key || 'key');
+      return `${index + 1}. Press ${keyLabel}`;
+    }
+    case 'clickImage':
+      return `${index + 1}. Click image ${JSON.stringify(step.description || `template ${step.templateId}`)}`;
     default:
       return `${index + 1}. ${step.type}`;
   }
@@ -357,57 +575,6 @@ function firstPreviewUrl(steps) {
     ? steps.find((step) => step && step.type === 'navigate' && isHttpUrl(step.url))
     : null;
   return navigateStep ? navigateStep.url : '';
-}
-
-async function waitForRecordedSelector(page, selectors, timeoutMs = PREVIEW_STEP_TIMEOUT_MS) {
-  const selectorList = Array.isArray(selectors)
-    ? selectors.map((entry) => Array.isArray(entry) ? entry[0] : entry).filter(Boolean)
-    : [];
-
-  if (selectorList.length === 0) {
-    throw new Error('Recorded step has no selectors.');
-  }
-
-  let lastError = null;
-  const perSelectorTimeout = Math.max(500, Math.floor(timeoutMs / selectorList.length));
-
-  for (const selector of selectorList) {
-    try {
-      await page.waitForSelector(selector, { visible: true, timeout: perSelectorTimeout });
-      return selector;
-    } catch (error) {
-      lastError = error;
-    }
-  }
-
-  throw lastError || new Error('Unable to resolve recorded selectors.');
-}
-
-async function applyRecordedChange(page, selectors, value, timeoutMs = PREVIEW_STEP_TIMEOUT_MS) {
-  const selector = await waitForRecordedSelector(page, selectors, timeoutMs);
-  const handle = await page.waitForSelector(selector, { visible: true, timeout: timeoutMs });
-  if (!handle) {
-    throw new Error('Preview could not resolve a recorded change target.');
-  }
-
-  const canAcceptValue = await handle.evaluate((element) => (
-    !!element &&
-    ('value' in element || element.isContentEditable)
-  ));
-  if (!canAcceptValue) {
-    throw new Error('Preview resolved a non-editable change target.');
-  }
-
-  await handle.click({ clickCount: 3 });
-  await page.keyboard.press('Backspace');
-  if (value != null && String(value) !== '') {
-    await page.keyboard.type(String(value), { delay: 20 });
-  }
-  await page.evaluate(() => {
-    const element = document.activeElement;
-    if (!element) return;
-    element.dispatchEvent(new Event('change', { bubbles: true }));
-  });
 }
 
 async function runPreviewStep(session, step) {
@@ -458,6 +625,10 @@ async function runPreviewStep(session, step) {
       await settlePage(session.page);
       break;
     }
+    case 'pressKey':
+      await pressStepKey(session.page, step.key, step.modifiers);
+      await settlePage(session.page);
+      break;
     case 'assertElement': {
       const result = await validatePageElement(session.page, step.match, step.value);
       if (!result.ok) {
@@ -489,8 +660,11 @@ async function runPreviewStep(session, step) {
       if (!target.ok) {
         throw new Error(target.message || 'Preview click-on failed.');
       }
-      await session.page.mouse.click(target.x, target.y);
       await settlePage(session.page);
+      break;
+    }
+    case 'clickImage': {
+      await clickImageTemplate(session.page, step, 'preview-click-image');
       break;
     }
     default:
@@ -570,293 +744,208 @@ function getInteractiveRecorderSession(userId) {
   return { session };
 }
 
-async function validatePageElement(page, match, value) {
-  return page.evaluate(({ validationMatch, validationValue }) => {
-    const normalizedValue = String(validationValue || '').trim();
-    if (!normalizedValue) {
-      return { ok: false, message: 'Validation value is required.' };
+router.get('/image-templates', (req, res) => {
+  const search = String(req.query?.search || '').trim();
+  const limit = Math.max(1, Math.min(Number(req.query?.limit) || 100, 500));
+  try {
+    const templates = searchImageTemplates(search, limit).map((template) => ({
+      ...template,
+      imageUrl: getTemplatePublicUrl(template.id),
+    }));
+    res.json({ success: true, data: templates });
+  } catch (error) {
+    console.error('UI Flows Beta: failed to list image templates', serializeError(error));
+    res.status(500).json({ error: 'Unable to list image templates.' });
+  }
+});
+
+router.get('/image-templates/:id', (req, res) => {
+  try {
+    const template = getImageTemplateById(Number(req.params.id));
+    if (!template) {
+      return res.status(404).json({ error: 'Image template not found.' });
     }
+    res.json({ success: true, data: { ...template, imageUrl: getTemplatePublicUrl(template.id) } });
+  } catch (error) {
+    console.error('UI Flows Beta: failed to load image template', serializeError(error));
+    res.status(500).json({ error: 'Unable to load image template.' });
+  }
+});
 
-    const getElementValues = (element) => [
-      element.innerText || '',
-      element.textContent || '',
-      element.getAttribute?.('placeholder') || '',
-      element.getAttribute?.('aria-label') || '',
-      typeof element.value === 'string' ? element.value : '',
-    ];
+router.get('/image-templates/:id/image', (req, res) => {
+  try {
+    const template = getImageTemplateById(Number(req.params.id));
+    if (!template) {
+      return res.status(404).json({ error: 'Image template not found.' });
+    }
+    res.sendFile(path.resolve(template.imagePath));
+  } catch (error) {
+    console.error('UI Flows Beta: failed to serve image template asset', serializeError(error));
+    res.status(500).json({ error: 'Unable to serve image template asset.' });
+  }
+});
 
-    const normalizeText = (text) => String(text || '').replace(/\s+/g, ' ').trim();
+router.get('/image-templates/temp/:tempId/image', (req, res) => {
+  const session = recorderSessions.get(req.session.userId);
+  const tempTemplate = getSessionTempTemplate(session, req.params.tempId);
+  if (!tempTemplate) {
+    return res.status(404).json({ error: 'Temporary image template not found.' });
+  }
+  res.sendFile(path.resolve(tempTemplate.filePath));
+});
 
-    const findMatchingElement = (root, matcher) => {
-      if (!root) return null;
-      const queue = [];
-      if (root instanceof Document || root instanceof ShadowRoot) {
-        if (root.documentElement) queue.push(root.documentElement);
-        else queue.push(...Array.from(root.children || []));
-      } else if (root instanceof Element) {
-        queue.push(root);
-      }
+router.post('/image-templates/capture', async (req, res) => {
+  const lookup = getInteractiveRecorderSession(req.session.userId);
+  if (lookup.error) {
+    return res.status(lookup.status).json({ error: lookup.error });
+  }
+  const { session } = lookup;
 
-      while (queue.length) {
-        const current = queue.shift();
-        if (!(current instanceof Element)) continue;
-        if (matcher(current)) {
-          return current;
-        }
-        if (current.shadowRoot) {
-          queue.push(...Array.from(current.shadowRoot.children));
-        }
-        queue.push(...Array.from(current.children));
-      }
-      return null;
+  const box = sanitizeCaptureBox(req.body);
+  if (!box.width || !box.height) {
+    return res.status(400).json({ error: 'Capture width and height are required.' });
+  }
+
+  try {
+    const viewport = session.viewport || DEFAULT_VIEWPORT;
+    const maxWidth = Math.max(1, Number(viewport.width) || DEFAULT_VIEWPORT.width);
+    const maxHeight = Math.max(1, Number(viewport.height) || DEFAULT_VIEWPORT.height);
+    const clipX = Math.min(box.x, maxWidth - 1);
+    const clipY = Math.min(box.y, maxHeight - 1);
+    const clip = {
+      x: clipX,
+      y: clipY,
+      width: Math.max(1, Math.min(box.width, maxWidth - clipX)),
+      height: Math.max(1, Math.min(box.height, maxHeight - clipY)),
     };
-
-    if (validationMatch === 'id') {
-      const found = findMatchingElement(document, (element) => element.id === normalizedValue);
-      return found
-        ? { ok: true, message: `Found id "${normalizedValue}".` }
-        : { ok: false, message: `Could not find id "${normalizedValue}".` };
-    }
-
-    if (validationMatch === 'class') {
-      const found = findMatchingElement(document, (element) => element.classList.contains(normalizedValue));
-      return found
-        ? { ok: true, message: `Found class "${normalizedValue}".` }
-        : { ok: false, message: `Could not find class "${normalizedValue}".` };
-    }
-
-    const found = findMatchingElement(document, (element) =>
-      getElementValues(element).some((entry) => normalizeText(entry).includes(normalizedValue))
-    );
-    return found
-      ? { ok: true, message: `Found text "${normalizedValue}".` }
-      : { ok: false, message: `Could not find text "${normalizedValue}".` };
-  }, { validationMatch: match, validationValue: value });
-}
-
-async function waitForPageElement(page, match, value, timeoutMs) {
-  const normalizedTimeout = Math.max(0, Number(timeoutMs) || 10000);
-  return page.waitForFunction(({ waitMatch, waitValue }) => {
-    const normalizedValue = String(waitValue || '').trim();
-    if (!normalizedValue) {
-      return false;
-    }
-
-    const getElementValues = (element) => [
-      element.innerText || '',
-      element.textContent || '',
-      element.getAttribute?.('placeholder') || '',
-      element.getAttribute?.('aria-label') || '',
-      typeof element.value === 'string' ? element.value : '',
-    ];
-
-    const normalizeText = (text) => String(text || '').replace(/\s+/g, ' ').trim();
-
-    const findMatchingElement = (root, matcher) => {
-      if (!root) return null;
-      const queue = [];
-      if (root instanceof Document || root instanceof ShadowRoot) {
-        if (root.documentElement) queue.push(root.documentElement);
-        else queue.push(...Array.from(root.children || []));
-      } else if (root instanceof Element) {
-        queue.push(root);
-      }
-
-      while (queue.length) {
-        const current = queue.shift();
-        if (!(current instanceof Element)) continue;
-        if (matcher(current)) {
-          return current;
-        }
-        if (current.shadowRoot) {
-          queue.push(...Array.from(current.shadowRoot.children));
-        }
-        queue.push(...Array.from(current.children));
-      }
-      return null;
+    const tempId = crypto.randomUUID();
+    const filePath = buildTempTemplatePath(req.session.userId, tempId);
+    await session.page.screenshot({ path: filePath, type: 'png', clip });
+    const tempTemplate = {
+      id: tempId,
+      filePath,
+      width: clip.width,
+      height: clip.height,
+      clickOffsetX: Math.max(0, Math.min(Math.round(Number(req.body?.clickOffsetX) || Math.round(clip.width / 2)), clip.width)),
+      clickOffsetY: Math.max(0, Math.min(Math.round(Number(req.body?.clickOffsetY) || Math.round(clip.height / 2)), clip.height)),
+      sourceUrl: session.page.url(),
+      createdDate: Date.now(),
     };
-
-    if (waitMatch === 'id') {
-      return !!findMatchingElement(document, (element) => element.id === normalizedValue);
+    if (!session.tempTemplates) {
+      session.tempTemplates = new Map();
     }
+    session.tempTemplates.set(tempId, tempTemplate);
+    res.json({
+      success: true,
+      data: {
+        id: tempTemplate.id,
+        width: tempTemplate.width,
+        height: tempTemplate.height,
+        clickOffsetX: tempTemplate.clickOffsetX,
+        clickOffsetY: tempTemplate.clickOffsetY,
+        sourceUrl: tempTemplate.sourceUrl,
+        imageUrl: getTempTemplatePublicUrl(tempTemplate.id),
+      },
+    });
+  } catch (error) {
+    console.error('UI Flows Beta: failed to capture image template', serializeError(error));
+    res.status(500).json({ error: `Unable to capture image template: ${error.message}` });
+  }
+});
 
-    if (waitMatch === 'class') {
-      return !!findMatchingElement(document, (element) => element.classList.contains(normalizedValue));
+router.post('/image-templates', async (req, res) => {
+  const session = recorderSessions.get(req.session.userId);
+  const tempId = String(req.body?.tempId || '').trim();
+  const description = String(req.body?.description || '').trim();
+  const tempTemplate = getSessionTempTemplate(session, tempId);
+  if (!tempTemplate) {
+    return res.status(404).json({ error: 'Temporary image template not found.' });
+  }
+  if (!description) {
+    return res.status(400).json({ error: 'Description is required.' });
+  }
+
+  try {
+    const placeholderPath = buildPermanentTemplateRelativePath(`pending-${tempTemplate.id}`);
+    const created = createImageTemplate({
+      description,
+      imagePath: placeholderPath,
+      width: tempTemplate.width,
+      height: tempTemplate.height,
+      clickOffsetX: Math.max(0, Math.min(Math.round(Number(req.body?.clickOffsetX) || tempTemplate.clickOffsetX), tempTemplate.width)),
+      clickOffsetY: Math.max(0, Math.min(Math.round(Number(req.body?.clickOffsetY) || tempTemplate.clickOffsetY), tempTemplate.height)),
+      sourceUrl: tempTemplate.sourceUrl,
+      userId: req.session.userId,
+    });
+    const finalRelativePath = buildPermanentTemplateRelativePath(created.id);
+    const finalAbsolutePath = path.join(TEMPLATE_DIR, `${created.id}.png`);
+    fs.copyFileSync(tempTemplate.filePath, finalAbsolutePath);
+    db.prepare(`
+      UPDATE ui_image_templates
+      SET image_path = ?, modified_date = ?, modified_by = ?
+      WHERE id = ?
+    `).run(finalRelativePath, Math.floor(Date.now() / 1000), req.session.userId, created.id);
+    session.tempTemplates.delete(tempId);
+    res.json({
+      success: true,
+      data: {
+        ...getImageTemplateById(created.id),
+        imageUrl: getTemplatePublicUrl(created.id),
+      },
+    });
+  } catch (error) {
+    console.error('UI Flows Beta: failed to save image template', serializeError(error));
+    res.status(500).json({ error: `Unable to save image template: ${error.message}` });
+  }
+});
+
+router.put('/image-templates/:id', (req, res) => {
+  const templateId = Number(req.params.id);
+  const description = String(req.body?.description || '').trim();
+  if (!templateId) {
+    return res.status(400).json({ error: 'A valid image template id is required.' });
+  }
+  if (!description) {
+    return res.status(400).json({ error: 'Description is required.' });
+  }
+
+  try {
+    const existing = getImageTemplateById(templateId);
+    if (!existing) {
+      return res.status(404).json({ error: 'Image template not found.' });
     }
+    const updated = updateImageTemplateDescription(templateId, description, req.session.userId);
+    res.json({
+      success: true,
+      data: {
+        ...updated,
+        imageUrl: getTemplatePublicUrl(updated.id),
+      },
+    });
+  } catch (error) {
+    console.error('UI Flows Beta: failed to update image template', serializeError(error));
+    res.status(500).json({ error: 'Unable to update image template.' });
+  }
+});
 
-    return !!findMatchingElement(document, (element) =>
-      getElementValues(element).some((entry) => normalizeText(entry).includes(normalizedValue))
-    );
-  }, { timeout: normalizedTimeout, polling: 200 }, { waitMatch: match, waitValue: value });
-}
+router.delete('/image-templates/:id', (req, res) => {
+  const templateId = Number(req.params.id);
+  if (!templateId) {
+    return res.status(400).json({ error: 'A valid image template id is required.' });
+  }
 
-async function scrollToPageElement(page, match, value, block) {
-  return page.evaluate(({ scrollMatch, scrollValue, scrollBlock }) => {
-    const normalizedValue = String(scrollValue || '').trim();
-    if (!normalizedValue) {
-      return { ok: false, message: 'Scroll target is required.' };
+  try {
+    const existing = getImageTemplateById(templateId);
+    if (!existing) {
+      return res.status(404).json({ error: 'Image template not found.' });
     }
-
-    const getElementValues = (element) => [
-      element.innerText || '',
-      element.textContent || '',
-      element.getAttribute?.('placeholder') || '',
-      element.getAttribute?.('aria-label') || '',
-      typeof element.value === 'string' ? element.value : '',
-    ];
-
-    const normalizeText = (text) => String(text || '').replace(/\s+/g, ' ').trim();
-
-    const findMatchingElement = (root, matcher) => {
-      if (!root) return null;
-      const queue = [];
-      if (root instanceof Document || root instanceof ShadowRoot) {
-        if (root.documentElement) queue.push(root.documentElement);
-        else queue.push(...Array.from(root.children || []));
-      } else if (root instanceof Element) {
-        queue.push(root);
-      }
-
-      while (queue.length) {
-        const current = queue.shift();
-        if (!(current instanceof Element)) continue;
-        if (matcher(current)) {
-          return current;
-        }
-        if (current.shadowRoot) {
-          queue.push(...Array.from(current.shadowRoot.children));
-        }
-        queue.push(...Array.from(current.children));
-      }
-      return null;
-    };
-
-    let element = null;
-    if (scrollMatch === 'id') {
-      element = findMatchingElement(document, (candidate) => candidate.id === normalizedValue);
-    } else if (scrollMatch === 'class') {
-      element = findMatchingElement(document, (candidate) => candidate.classList.contains(normalizedValue));
-    } else {
-      element = findMatchingElement(document, (candidate) =>
-        getElementValues(candidate).some((entry) => normalizeText(entry).includes(normalizedValue))
-      );
-    }
-
-    if (!element) {
-      return { ok: false, message: `Could not find ${scrollMatch} "${normalizedValue}".` };
-    }
-
-    element.scrollIntoView({ behavior: 'auto', block: scrollBlock || 'center', inline: 'nearest' });
-    return { ok: true };
-  }, { scrollMatch: match, scrollValue: value, scrollBlock: block });
-}
-
-async function clickPageElement(page, match, value) {
-  return page.evaluate(({ clickMatch, clickValue }) => {
-    const normalizedValue = String(clickValue || '').trim();
-    if (!normalizedValue) {
-      return { ok: false, message: 'Click target is required.' };
-    }
-
-    const getElementValues = (element) => [
-      element.innerText || '',
-      element.textContent || '',
-      element.getAttribute?.('placeholder') || '',
-      element.getAttribute?.('aria-label') || '',
-      typeof element.value === 'string' ? element.value : '',
-    ];
-
-    const normalizeText = (text) => String(text || '').replace(/\s+/g, ' ').trim();
-
-    const isClickableElement = (element) => {
-      if (!element || !(element instanceof Element)) return false;
-      const tag = element.tagName.toLowerCase();
-      const role = (element.getAttribute('role') || '').toLowerCase();
-      const tabIndex = element.tabIndex;
-      const style = window.getComputedStyle(element);
-
-      if (style.pointerEvents === 'none' || style.visibility === 'hidden' || style.display === 'none') {
-        return false;
-      }
-
-      if (['a', 'button', 'label', 'summary', 'option'].includes(tag)) return true;
-      if (['input', 'select', 'textarea'].includes(tag) && !element.disabled) return true;
-      if (element.hasAttribute('onclick')) return true;
-      if (role && ['button', 'link', 'tab', 'menuitem', 'checkbox', 'radio', 'switch'].includes(role)) return true;
-      if (typeof tabIndex === 'number' && tabIndex >= 0) return true;
-      if (style.cursor === 'pointer') return true;
-      return false;
-    };
-
-    const resolveClickTarget = (element) => {
-      let current = element;
-      let fallback = element;
-      while (current && current !== document.body && current !== document.documentElement) {
-        const rect = current.getBoundingClientRect();
-        if (rect.width > 0 && rect.height > 0) {
-          fallback = current;
-        }
-        if (isClickableElement(current)) {
-          return current;
-        }
-        current = current.parentElement;
-      }
-      return fallback;
-    };
-
-    const findMatchingElement = (root, matcher) => {
-      if (!root) return null;
-      const queue = [];
-      if (root instanceof Document || root instanceof ShadowRoot) {
-        if (root.documentElement) queue.push(root.documentElement);
-        else queue.push(...Array.from(root.children || []));
-      } else if (root instanceof Element) {
-        queue.push(root);
-      }
-
-      while (queue.length) {
-        const current = queue.shift();
-        if (!(current instanceof Element)) continue;
-        if (matcher(current)) {
-          return current;
-        }
-        if (current.shadowRoot) {
-          queue.push(...Array.from(current.shadowRoot.children));
-        }
-        queue.push(...Array.from(current.children));
-      }
-      return null;
-    };
-
-    let element = null;
-    if (clickMatch === 'id') {
-      element = findMatchingElement(document, (candidate) => candidate.id === normalizedValue);
-    } else if (clickMatch === 'class') {
-      element = findMatchingElement(document, (candidate) => candidate.classList.contains(normalizedValue));
-    } else {
-      element = findMatchingElement(document, (candidate) =>
-        getElementValues(candidate).some((entry) => normalizeText(entry).includes(normalizedValue))
-      );
-    }
-
-    if (!element) {
-      return { ok: false, message: `Could not find ${clickMatch} "${normalizedValue}".` };
-    }
-
-    const target = resolveClickTarget(element);
-    const rect = target.getBoundingClientRect();
-    if (!rect.width || !rect.height) {
-      return { ok: false, message: `Resolved click target for ${clickMatch} "${normalizedValue}" is not visible.` };
-    }
-
-    return {
-      ok: true,
-      x: Math.round(rect.left + (rect.width / 2)),
-      y: Math.round(rect.top + (rect.height / 2)),
-      resolvedTag: target.tagName.toLowerCase(),
-    };
-  }, { clickMatch: match, clickValue: value });
-}
+    deactivateImageTemplate(templateId, req.session.userId);
+    res.json({ success: true });
+  } catch (error) {
+    console.error('UI Flows Beta: failed to delete image template', serializeError(error));
+    res.status(500).json({ error: 'Unable to delete image template.' });
+  }
+});
 
 router.get('/session', async (req, res) => {
   const session = recorderSessions.get(req.session.userId);
@@ -913,6 +1002,7 @@ router.post('/session', async (req, res) => {
       steps: [],
       activeSelectors: null,
       preview: null,
+      tempTemplates: new Map(),
     };
 
     recorderSessions.set(req.session.userId, session);
@@ -952,6 +1042,8 @@ router.post('/preview', async (req, res) => {
 
     const page = await browser.newPage();
     const browserContext = browser.defaultBrowserContext();
+    const dbPath = defaultDbPath();
+    const substitutedSteps = substituteMacrosInObject(JSON.parse(JSON.stringify(steps)), dbPath, new Map());
     const initialViewportStep = steps.find((step) => step && step.type === 'setViewport');
     const previewViewport = initialViewportStep
       ? {
@@ -983,9 +1075,10 @@ router.post('/preview', async (req, res) => {
       viewport: previewViewport,
       mode: 'preview',
       isRecording: false,
-      steps: JSON.parse(JSON.stringify(steps)),
+      steps: substitutedSteps,
       activeSelectors: null,
       preview: createPreviewState(steps),
+      tempTemplates: new Map(),
     };
 
     recorderSessions.set(req.session.userId, session);
@@ -1091,6 +1184,9 @@ router.post('/actions/type', async (req, res) => {
 
   try {
     const previousUrl = session.page.url();
+    const macroCache = new Map();
+    const segments = parseTypedActionSegments(text);
+    const textSegments = segments.filter((segment) => segment.type === 'text' && segment.rawText);
     const hadActiveField = await session.page.evaluate((shouldClear) => {
       const element = document.activeElement;
       if (!element || element === document.body) return false;
@@ -1107,22 +1203,61 @@ router.post('/actions/type', async (req, res) => {
       return res.status(400).json({ error: 'Click into a field before typing.' });
     }
 
-    if (text) {
-      await session.page.keyboard.type(text, { delay: 20 });
+    if (clearFirst && textSegments.length === 0 && session.isRecording) {
+      const clearedInfo = await getActiveElementInfo(session.page);
+      if (clearedInfo && clearedInfo.selectors && clearedInfo.selectors.length > 0) {
+        session.steps.push({
+          type: 'change',
+          value: '',
+          selectors: clearedInfo.selectors,
+          target: 'main',
+        });
+      }
     }
-    await settlePage(session.page);
+
+    let shouldClearNextTextSegment = clearFirst;
+    for (const segment of segments) {
+      if (segment.type === 'text') {
+        const resolvedSegmentText = substituteMacrosInString(segment.rawText, defaultDbPath(), macroCache);
+        if (resolvedSegmentText) {
+          await session.page.keyboard.type(resolvedSegmentText, { delay: 20 });
+        }
+        await settlePage(session.page);
+
+        const activeInfo = await getActiveElementInfo(session.page);
+        if (activeInfo && activeInfo.selectors && activeInfo.selectors.length > 0) {
+          session.activeSelectors = activeInfo.selectors;
+          if (session.isRecording) {
+            session.steps.push({
+              type: 'change',
+              value: buildRecordedTypedValue(
+                activeInfo.value,
+                segment.rawText,
+                resolvedSegmentText,
+                shouldClearNextTextSegment
+              ),
+              selectors: activeInfo.selectors,
+              target: 'main',
+            });
+          }
+        }
+        shouldClearNextTextSegment = false;
+      } else if (segment.type === 'key' && segment.key) {
+        await pressStepKey(session.page, segment.key, segment.modifiers);
+        await settlePage(session.page);
+        if (session.isRecording) {
+          session.steps.push({
+            type: 'pressKey',
+            key: segment.key,
+            modifiers: Array.isArray(segment.modifiers) ? segment.modifiers : [],
+          });
+        }
+      }
+    }
 
     const activeInfo = await getActiveElementInfo(session.page);
     if (activeInfo && activeInfo.selectors && activeInfo.selectors.length > 0) {
       session.activeSelectors = activeInfo.selectors;
-      if (session.isRecording) {
-        session.steps.push({
-          type: 'change',
-          value: activeInfo.value,
-          selectors: activeInfo.selectors,
-          target: 'main',
-        });
-      }
     }
 
     await appendNavigateStepIfChanged(session, previousUrl);
@@ -1288,8 +1423,6 @@ router.post('/actions/click-on', async (req, res) => {
     if (!target.ok) {
       return res.status(400).json({ error: target.message || 'Click failed' });
     }
-
-    await session.page.mouse.click(target.x, target.y);
     await settlePage(session.page);
 
     if (session.isRecording) {
@@ -1310,6 +1443,51 @@ router.post('/actions/click-on', async (req, res) => {
   } catch (error) {
     console.error('UI Flows Beta: click-on failed', serializeError(error));
     res.status(500).json({ error: `Click failed: ${error.message}` });
+  }
+});
+
+router.post('/actions/click-image', async (req, res) => {
+  const lookup = getInteractiveRecorderSession(req.session.userId);
+  if (lookup.error) {
+    return res.status(lookup.status).json({ error: lookup.error });
+  }
+  const { session } = lookup;
+
+  const templateId = Number(req.body?.templateId);
+  if (!templateId) {
+    return res.status(400).json({ error: 'Image template id is required' });
+  }
+
+  try {
+    const previousUrl = session.page.url();
+    const result = await clickImageTemplate(
+      session.page,
+      { templateId, threshold: req.body?.threshold },
+      `recorder-click-image-${req.session.userId}`
+    );
+
+    if (!result?.ok) {
+      return res.status(400).json({ error: 'Image click failed' });
+    }
+
+    if (session.isRecording) {
+      session.steps.push({
+        type: 'clickImage',
+        templateId,
+        description: result.description || '',
+      });
+    }
+
+    const activeInfo = await getActiveElementInfo(session.page);
+    session.activeSelectors = activeInfo && activeInfo.selectors && activeInfo.selectors.length > 0
+      ? activeInfo.selectors
+      : null;
+
+    await appendNavigateStepIfChanged(session, previousUrl);
+    res.json(await captureRecorderState(session));
+  } catch (error) {
+    console.error('UI Flows Beta: click-image failed', serializeError(error));
+    res.status(500).json({ error: `Image click failed: ${error.message}` });
   }
 });
 

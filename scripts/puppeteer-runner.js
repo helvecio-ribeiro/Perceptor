@@ -5,6 +5,19 @@ import crypto from 'crypto';
 import puppeteer from 'puppeteer';
 import { PuppeteerRunnerExtension } from '@puppeteer/replay';
 import { PuppeteerScreenRecorder } from 'puppeteer-screen-recorder';
+import uiImageTemplateStore from '../lib/ui-image-template-store.js';
+import uiImageMatcher from '../lib/ui-image-matcher.js';
+import domActions from '../lib/ui-flow-dom-actions.cjs';
+
+const {
+  applyRecordedChange: applyRecordedChangeShared,
+  clickPageElement: clickPageElementShared,
+  pressStepKey: pressStepKeyShared,
+  scrollToPageElement: scrollToPageElementShared,
+  validatePageElement: validatePageElementShared,
+  waitForPageElement: waitForPageElementShared,
+  waitForRecordedSelector: waitForRecordedSelectorShared,
+} = domActions;
 
 /**
  * Puppeteer Engine Runner for Versa
@@ -16,6 +29,18 @@ import { PuppeteerScreenRecorder } from 'puppeteer-screen-recorder';
 // Simple delay helper for pacing
 function delay(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+async function settlePage(page) {
+  try {
+    await Promise.race([
+      page.waitForNavigation({ waitUntil: 'load', timeout: 1800 }),
+      page.waitForNetworkIdle({ idleTime: 350, timeout: 1800 }),
+    ]);
+  } catch (_) {
+    // Best effort only.
+  }
+  await delay(250);
 }
 
 function decryptSetting(encrypted) {
@@ -285,234 +310,21 @@ async function run() {
     }
   };
 
-  const waitForSelectors = async (selectors, timeoutMs) => {
-    const selectorList = [];
-    for (const entry of selectors || []) {
-      if (Array.isArray(entry)) {
-        selectorList.push(...entry);
-      } else if (typeof entry === 'string') {
-        selectorList.push(entry);
-      }
-    }
-    if (selectorList.length === 0) {
-      throw new Error('waitForElement has no selectors');
-    }
-    let lastError = null;
-    for (const selector of selectorList) {
-      try {
-        await page.waitForSelector(selector, { timeout: timeoutMs });
-        return selector;
-      } catch (err) {
-        lastError = err;
-      }
-    }
-    throw lastError || new Error('waitForElement failed for all selectors');
-  };
-
-  const waitForMatchValue = async (match, value, timeoutMs) => {
-    const normalizedMatch = typeof match === 'string' ? match.toLowerCase() : 'text';
-    const normalizedValue = String(value ?? '').trim();
-    if (!normalizedValue) {
-      throw new Error('waitForElement requires a value');
-    }
-    await page.waitForFunction(({ currentMatch, currentValue }) => {
-      const getElementValues = (element) => [
-        element.innerText || '',
-        element.textContent || '',
-        element.getAttribute?.('placeholder') || '',
-        element.getAttribute?.('aria-label') || '',
-        typeof element.value === 'string' ? element.value : '',
-      ];
-
-      const normalizeText = (text) => String(text || '').replace(/\s+/g, ' ').trim();
-
-      const findMatchingElement = (root, matcher) => {
-        if (!root) return null;
-        const queue = [];
-        if (root instanceof Document || root instanceof ShadowRoot) {
-          if (root.documentElement) queue.push(root.documentElement);
-          else queue.push(...Array.from(root.children || []));
-        } else if (root instanceof Element) {
-          queue.push(root);
-        }
-
-        while (queue.length) {
-          const current = queue.shift();
-          if (!(current instanceof Element)) continue;
-          if (matcher(current)) {
-            return current;
-          }
-          if (current.shadowRoot) {
-            queue.push(...Array.from(current.shadowRoot.children));
-          }
-          queue.push(...Array.from(current.children));
-        }
-        return null;
-      };
-
-      if (currentMatch === 'id') {
-        return !!findMatchingElement(document, (element) => element.id === currentValue);
-      }
-      if (currentMatch === 'class') {
-        return !!findMatchingElement(document, (element) => element.classList.contains(currentValue));
-      }
-      return !!findMatchingElement(document, (element) =>
-        getElementValues(element).some((entry) => normalizeText(entry).includes(currentValue))
-      );
-    }, { timeout: timeoutMs, polling: 200 }, { currentMatch: normalizedMatch, currentValue: normalizedValue });
-    console.log(`    ✅ waitForElement matched ${normalizedMatch} "${normalizedValue}"`);
-  };
-
-  const assertElement = async (match, value) => {
-    const normalizedMatch = typeof match === 'string' ? match.toLowerCase() : 'text';
-    const normalizedValue = String(value ?? '').trim();
-    const timeoutMs = 10000;
-    const pollIntervalMs = 200;
-    if (!normalizedValue) {
-      throw new Error('assertElement requires a value');
-    }
-
-    const description = `${normalizedMatch} "${normalizedValue}"`;
-    const start = Date.now();
-    let result = { ok: false, description };
-
-    while (Date.now() - start < timeoutMs) {
-      result = await page.evaluate(({ currentMatch, currentValue }) => {
-        const getElementValues = (element) => [
-          element.innerText || '',
-          element.textContent || '',
-          element.getAttribute?.('placeholder') || '',
-          element.getAttribute?.('aria-label') || '',
-          typeof element.value === 'string' ? element.value : '',
-        ];
-
-        const normalizeText = (text) => String(text || '').replace(/\s+/g, ' ').trim();
-
-        const findMatchingElement = (root, matcher) => {
-          if (!root) return null;
-          const queue = [];
-          if (root instanceof Document || root instanceof ShadowRoot) {
-            if (root.documentElement) queue.push(root.documentElement);
-            else queue.push(...Array.from(root.children || []));
-          } else if (root instanceof Element) {
-            queue.push(root);
-          }
-
-          while (queue.length) {
-            const current = queue.shift();
-            if (!(current instanceof Element)) continue;
-            if (matcher(current)) {
-              return current;
-            }
-            if (current.shadowRoot) {
-              queue.push(...Array.from(current.shadowRoot.children));
-            }
-            queue.push(...Array.from(current.children));
-          }
-          return null;
-        };
-
-        if (currentMatch === 'id') {
-          return {
-            ok: !!findMatchingElement(document, (element) => element.id === currentValue),
-            description: `id "${currentValue}"`,
-          };
-        }
-        if (currentMatch === 'class') {
-          return {
-            ok: !!findMatchingElement(document, (element) => element.classList.contains(currentValue)),
-            description: `class "${currentValue}"`,
-          };
-        }
-        return {
-          ok: !!findMatchingElement(document, (element) =>
-            getElementValues(element).some((entry) => normalizeText(entry).includes(currentValue))
-          ),
-          description: `text "${currentValue}"`,
-        };
-      }, { currentMatch: normalizedMatch, currentValue: normalizedValue });
-
-      if (result.ok) {
-        break;
-      }
-
-      await delay(pollIntervalMs);
-    }
-
+  const validateElement = async (match, value) => {
+    const result = await validatePageElementShared(page, match, value);
     if (!result.ok) {
-      throw new Error(`Validation failed for ${result.description} after ${timeoutMs}ms`);
+      throw new Error(result.message || 'Validation failed.');
     }
-
-    console.log(`    ✅ Validation passed for ${result.description}`);
+    console.log(`    ✅ Validation passed for ${(match || 'text')} "${String(value ?? '').trim()}"`);
   };
 
   const scrollToElement = async (match, value, block) => {
-    const normalizedMatch = typeof match === 'string' ? match.toLowerCase() : 'text';
-    const normalizedValue = String(value ?? '').trim();
-    const normalizedBlock = ['start', 'center', 'end'].includes(block) ? block : 'center';
-    if (!normalizedValue) {
-      throw new Error('scrollToElement requires a value');
-    }
-
-    const result = await page.evaluate(({ currentMatch, currentValue, currentBlock }) => {
-      const getElementValues = (element) => [
-        element.innerText || '',
-        element.textContent || '',
-        element.getAttribute?.('placeholder') || '',
-        element.getAttribute?.('aria-label') || '',
-        typeof element.value === 'string' ? element.value : '',
-      ];
-
-      const normalizeText = (text) => String(text || '').replace(/\s+/g, ' ').trim();
-
-      const findMatchingElement = (root, matcher) => {
-        if (!root) return null;
-        const queue = [];
-        if (root instanceof Document || root instanceof ShadowRoot) {
-          if (root.documentElement) queue.push(root.documentElement);
-          else queue.push(...Array.from(root.children || []));
-        } else if (root instanceof Element) {
-          queue.push(root);
-        }
-
-        while (queue.length) {
-          const current = queue.shift();
-          if (!(current instanceof Element)) continue;
-          if (matcher(current)) {
-            return current;
-          }
-          if (current.shadowRoot) {
-            queue.push(...Array.from(current.shadowRoot.children));
-          }
-          queue.push(...Array.from(current.children));
-        }
-        return null;
-      };
-
-      let element = null;
-      if (currentMatch === 'id') {
-        element = findMatchingElement(document, (candidate) => candidate.id === currentValue);
-      } else if (currentMatch === 'class') {
-        element = findMatchingElement(document, (candidate) => candidate.classList.contains(currentValue));
-      } else {
-        element = findMatchingElement(document, (candidate) =>
-          getElementValues(candidate).some((entry) => normalizeText(entry).includes(currentValue))
-        );
-      }
-
-      if (!element) {
-        return { ok: false };
-      }
-
-      element.scrollIntoView({ behavior: 'auto', block: currentBlock, inline: 'nearest' });
-      return { ok: true };
-    }, { currentMatch: normalizedMatch, currentValue: normalizedValue, currentBlock: normalizedBlock });
-
+    const result = await scrollToPageElementShared(page, match, value, block);
     if (!result.ok) {
-      throw new Error(`Could not scroll to ${normalizedMatch} "${normalizedValue}"`);
+      throw new Error(result.message || 'Could not scroll to element');
     }
-
-    console.log(`    ✅ Scrolled to ${normalizedMatch} "${normalizedValue}" (${normalizedBlock})`);
+    await settlePage(page);
+    console.log(`    ✅ Scrolled to ${(match || 'text')} "${String(value ?? '').trim()}" (${['start', 'center', 'end'].includes(block) ? block : 'center'})`);
   };
 
   const scrollPage = async (deltaY) => {
@@ -523,121 +335,81 @@ async function run() {
     await page.evaluate((scrollDeltaY) => {
       window.scrollBy(0, scrollDeltaY);
     }, normalizedDelta);
+    await settlePage(page);
     console.log(`    ✅ Scrolled ${normalizedDelta < 0 ? 'up' : 'down'} ${Math.abs(normalizedDelta)}px`);
   };
 
+  const clickRecordedStep = async (step) => {
+    const selector = await waitForRecordedSelectorShared(page, step.selectors, defaultTimeoutMs);
+    const handle = await page.waitForSelector(selector, { visible: true, timeout: defaultTimeoutMs });
+    if (!handle) {
+      throw new Error('Runtime could not resolve a recorded click target.');
+    }
+    const box = await handle.boundingBox();
+    if (!box) {
+      throw new Error('Runtime click target is not visible.');
+    }
+    const offsetX = Number.isFinite(step.offsetX) ? step.offsetX : Math.round(box.width / 2);
+    const offsetY = Number.isFinite(step.offsetY) ? step.offsetY : Math.round(box.height / 2);
+    const clickX = Math.round(box.x + Math.min(Math.max(offsetX, 1), Math.max(1, box.width - 1)));
+    const clickY = Math.round(box.y + Math.min(Math.max(offsetY, 1), Math.max(1, box.height - 1)));
+    await page.mouse.click(clickX, clickY);
+    await settlePage(page);
+    console.log(`    ✅ Clicked recorded selector "${selector}"`);
+  };
+
+  const applyRecordedChange = async (step) => {
+    const selector = await applyRecordedChangeShared(page, step.selectors, step.value, defaultTimeoutMs);
+    await settlePage(page);
+    console.log(`    ✅ Changed recorded selector "${selector}"`);
+  };
+
   const clickElement = async (match, value) => {
-    const normalizedMatch = typeof match === 'string' ? match.toLowerCase() : 'text';
+    const normalizedMatch = match || 'text';
     const normalizedValue = String(value ?? '').trim();
-    if (!normalizedValue) {
-      throw new Error('clickElement requires a value');
+    const target = await clickPageElementShared(page, normalizedMatch, normalizedValue);
+    if (!target.ok) {
+      throw new Error(target.message || `Could not click ${normalizedMatch} "${normalizedValue}"`);
+    }
+    await settlePage(page);
+    console.log(`    ✅ Clicked ${normalizedMatch} "${normalizedValue}" via <${target.resolvedTag || 'element'}> [${target.clickMethod || 'mouse'}]`);
+  };
+
+  const clickImage = async (step, stepNum) => {
+    const template = uiImageTemplateStore.getImageTemplateById(Number(step?.templateId));
+    if (!template) {
+      throw new Error(`Image template ${step?.templateId || ''} was not found.`);
     }
 
-    const target = await page.evaluate(({ currentMatch, currentValue }) => {
-      const getElementValues = (element) => [
-        element.innerText || '',
-        element.textContent || '',
-        element.getAttribute?.('placeholder') || '',
-        element.getAttribute?.('aria-label') || '',
-        typeof element.value === 'string' ? element.value : '',
-      ];
-
-      const normalizeText = (text) => String(text || '').replace(/\s+/g, ' ').trim();
-
-      const isClickableElement = (element) => {
-        if (!element || !(element instanceof Element)) return false;
-        const tag = element.tagName.toLowerCase();
-        const role = (element.getAttribute('role') || '').toLowerCase();
-        const tabIndex = element.tabIndex;
-        const style = window.getComputedStyle(element);
-
-        if (style.pointerEvents === 'none' || style.visibility === 'hidden' || style.display === 'none') {
-          return false;
-        }
-
-        if (['a', 'button', 'label', 'summary', 'option'].includes(tag)) return true;
-        if (['input', 'select', 'textarea'].includes(tag) && !element.disabled) return true;
-        if (element.hasAttribute('onclick')) return true;
-        if (role && ['button', 'link', 'tab', 'menuitem', 'checkbox', 'radio', 'switch'].includes(role)) return true;
-        if (typeof tabIndex === 'number' && tabIndex >= 0) return true;
-        if (style.cursor === 'pointer') return true;
-        return false;
-      };
-
-      const resolveClickTarget = (element) => {
-        let current = element;
-        let fallback = element;
-        while (current && current !== document.body && current !== document.documentElement) {
-          const rect = current.getBoundingClientRect();
-          if (rect.width > 0 && rect.height > 0) {
-            fallback = current;
-          }
-          if (isClickableElement(current)) {
-            return current;
-          }
-          current = current.parentElement;
-        }
-        return fallback;
-      };
-
-      const findMatchingElement = (root, matcher) => {
-        if (!root) return null;
-        const queue = [];
-        if (root instanceof Document || root instanceof ShadowRoot) {
-          if (root.documentElement) queue.push(root.documentElement);
-          else queue.push(...Array.from(root.children || []));
-        } else if (root instanceof Element) {
-          queue.push(root);
-        }
-
-        while (queue.length) {
-          const current = queue.shift();
-          if (!(current instanceof Element)) continue;
-          if (matcher(current)) {
-            return current;
-          }
-          if (current.shadowRoot) {
-            queue.push(...Array.from(current.shadowRoot.children));
-          }
-          queue.push(...Array.from(current.children));
-        }
-        return null;
-      };
-
-      let element = null;
-      if (currentMatch === 'id') {
-        element = findMatchingElement(document, (candidate) => candidate.id === currentValue);
-      } else if (currentMatch === 'class') {
-        element = findMatchingElement(document, (candidate) => candidate.classList.contains(currentValue));
-      } else {
-        element = findMatchingElement(document, (candidate) =>
-          getElementValues(candidate).some((entry) => normalizeText(entry).includes(currentValue))
+    const screenshotPath = path.join(downloadDir, `click-image-match-${stepNum}-${Date.now()}.png`);
+    await page.screenshot({ path: screenshotPath, type: 'png', fullPage: false });
+    try {
+      const matchResult = await uiImageMatcher.runMatcher(
+        path.resolve(screenshotPath),
+        path.resolve(template.imagePath),
+        step?.threshold || uiImageMatcher.DEFAULT_THRESHOLD
+      );
+      if (!matchResult.found) {
+        throw new Error(
+          `Image template "${template.description}" was not found with sufficient confidence (${Number(matchResult.confidence || 0).toFixed(3)} < ${Number(matchResult.threshold || step?.threshold || uiImageMatcher.DEFAULT_THRESHOLD).toFixed(3)}).`
         );
       }
-
-      if (!element) {
-        return { ok: false };
-      }
-
-      const resolved = resolveClickTarget(element);
-      const rect = resolved.getBoundingClientRect();
-      if (!rect.width || !rect.height) {
-        return { ok: false };
-      }
-
-      return {
-        ok: true,
-        x: Math.round(rect.left + (rect.width / 2)),
-        y: Math.round(rect.top + (rect.height / 2)),
-      };
-    }, { currentMatch: normalizedMatch, currentValue: normalizedValue });
-
-    if (!target.ok) {
-      throw new Error(`Could not click ${normalizedMatch} "${normalizedValue}"`);
+      await uiImageMatcher.writeDebugOverlay(path.resolve(screenshotPath), matchResult, `run-${runId || 'manual'}-click-image`);
+      const clickX = Math.round(matchResult.x + (Number(template.clickOffsetX) || Math.round(matchResult.width / 2)));
+      const clickY = Math.round(matchResult.y + (Number(template.clickOffsetY) || Math.round(matchResult.height / 2)));
+      await page.mouse.click(clickX, clickY);
+      await settlePage(page);
+      console.log(`    ✅ Clicked image template "${template.description}" (${Number(matchResult.confidence).toFixed(3)})`);
+    } finally {
+      fs.rmSync(screenshotPath, { force: true });
     }
+  };
 
-    await page.mouse.click(target.x, target.y);
-    console.log(`    ✅ Clicked ${normalizedMatch} "${normalizedValue}"`);
+  const pressStepKey = async (key, modifiers = []) => {
+    await pressStepKeyShared(page, key, modifiers);
+    const activeModifiers = Array.isArray(modifiers) ? modifiers.filter(Boolean) : [];
+    await settlePage(page);
+    console.log(`    ✅ Pressed ${activeModifiers.length ? `${activeModifiers.join('+')}+` : ''}${key}`);
   };
 
   page.on('framenavigated', (frame) => {
@@ -697,10 +469,22 @@ async function run() {
       }
       // Execute step using PuppeteerRunnerExtension
       if (step.type === 'assertElement') {
-        await assertElement(step.match, step.value);
+        await validateElement(step.match, step.value);
+        successCount++;
+      } else if (step.type === 'click') {
+        await clickRecordedStep(step);
+        successCount++;
+      } else if (step.type === 'change') {
+        await applyRecordedChange(step);
         successCount++;
       } else if (step.type === 'clickElement') {
         await clickElement(step.match, step.value);
+        successCount++;
+      } else if (step.type === 'clickImage') {
+        await clickImage(step, stepNum);
+        successCount++;
+      } else if (step.type === 'pressKey') {
+        await pressStepKey(step.key, step.modifiers);
         successCount++;
       } else if (step.type === 'scrollToElement') {
         await scrollToElement(step.match, step.value, step.block);
@@ -708,12 +492,13 @@ async function run() {
       } else if (step.type === 'scrollPage') {
         await scrollPage(step.deltaY);
         successCount++;
-      } else if (step.type === 'waitForElement' && stepTimeoutOverride) {
+      } else if (step.type === 'waitForElement') {
         if (Array.isArray(step.selectors) && step.selectors.length > 0) {
-          const selector = await waitForSelectors(step.selectors, stepTimeoutOverride);
+          const selector = await waitForRecordedSelectorShared(page, step.selectors, stepTimeoutOverride || defaultTimeoutMs);
           console.log(`    ✅ waitForElement matched selector="${selector}"`);
         } else {
-          await waitForMatchValue(step.match, step.value, stepTimeoutOverride);
+          await waitForPageElementShared(page, step.match, step.value, stepTimeoutOverride || defaultTimeoutMs);
+          console.log(`    ✅ waitForElement matched ${(step.match || 'text')} "${String(step.value ?? '').trim()}"`);
         }
         successCount++;
       } else if (typeof extension.runStep === 'function') {
@@ -735,15 +520,37 @@ async function run() {
             }
             break;
           case 'assertElement':
-            await assertElement(step.match, step.value);
+            await validateElement(step.match, step.value);
+            successCount++;
+            break;
+          case 'click':
+            await clickRecordedStep(step);
+            successCount++;
+            break;
+          case 'change':
+            await applyRecordedChange(step);
             successCount++;
             break;
           case 'clickElement':
             await clickElement(step.match, step.value);
             successCount++;
             break;
+          case 'clickImage':
+            await clickImage(step, stepNum);
+            successCount++;
+            break;
+          case 'pressKey':
+            await pressStepKey(step.key, step.modifiers);
+            successCount++;
+            break;
           case 'waitForElement':
-            await waitForMatchValue(step.match, step.value, step.timeoutMs || defaultTimeoutMs);
+            if (Array.isArray(step.selectors) && step.selectors.length > 0) {
+              const selector = await waitForRecordedSelectorShared(page, step.selectors, step.timeoutMs || defaultTimeoutMs);
+              console.log(`    ✅ waitForElement matched selector="${selector}"`);
+            } else {
+              await waitForPageElementShared(page, step.match, step.value, step.timeoutMs || defaultTimeoutMs);
+              console.log(`    ✅ waitForElement matched ${(step.match || 'text')} "${String(step.value ?? '').trim()}"`);
+            }
             successCount++;
             break;
           case 'scrollToElement':
@@ -761,10 +568,6 @@ async function run() {
             failCount++;
         }
       }
-
-      // Small delay for video capture and visual pacing
-      await delay(250);
-
     } catch (err) {
       failCount++;
       console.error(`    ❌ Step ${stepNum} failed:`, err.message);

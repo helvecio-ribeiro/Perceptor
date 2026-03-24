@@ -18,6 +18,11 @@ python3 -m venv python/.venv
 python/.venv/bin/pip install -r python/requirements.txt
 ```
 
+This Python environment is also required for UI image-template matching (`clickImage`), which uses:
+
+- `opencv-python-headless`
+- `numpy`
+
 ### 2. Provide TLS files
 
 The app expects these files in the project root:
@@ -100,6 +105,21 @@ At runtime the app writes to:
 
 Make sure the deployment user can write there.
 
+For image-template support, the deployment user must also be able to write to:
+
+- `ui_flow_templates/`
+- `logs/ui-flow-match-debug/`
+
+Temporary template captures are stored under:
+
+- `logs/tmp/ui-flow-templates/`
+
+If the recorder-backed UI Flows flow is used in production, verify all of these locations are writable by the same service user that runs:
+
+- `server.js`
+- `scripts/puppeteer-runner.js`
+- `python/ui_flow_matcher.py`
+
 ## PM2 Example
 
 ```bash
@@ -111,6 +131,8 @@ pm2 save
 
 - App responds at `https://<host>:3000`
 - `scripts/` dependencies are installed if Puppeteer is used
+- `python/.venv/bin/python -c "import cv2"` succeeds if `clickImage` is used
 - `server.key` and `server.cert` exist
 - `logs/` is writable
+- `ui_flow_templates/` is writable if image templates are used
 - `.env` contains valid SMTP settings if email delivery is required

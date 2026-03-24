@@ -96,3 +96,19 @@ CREATE TABLE IF NOT EXISTS runs (
   FOREIGN KEY (job_id) REFERENCES jobs(id),
   FOREIGN KEY (last_task_id) REFERENCES tasks(id)
 );
+
+CREATE TABLE IF NOT EXISTS ui_image_templates (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  description TEXT NOT NULL,
+  image_path TEXT NOT NULL,
+  width INTEGER NOT NULL,
+  height INTEGER NOT NULL,
+  click_offset_x INTEGER NOT NULL,
+  click_offset_y INTEGER NOT NULL,
+  source_url TEXT,
+  is_active INTEGER DEFAULT 1,
+  created_date INTEGER,
+  modified_date INTEGER,
+  created_by INTEGER,
+  modified_by INTEGER
+);

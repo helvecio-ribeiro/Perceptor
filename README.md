@@ -120,11 +120,20 @@ Notes:
 - Engine spawn should point to:
   - `scripts/puppeteer-wrapper.sh`
 - Bare flow filenames resolve under `ui_flows/`
-- The runner supports both standard Recorder steps and Versa-added Beta step types:
+- The runner supports both standard Recorder steps and Versa-added recorder step types:
   - `clickElement`
+  - `clickImage`
+  - `pressKey`
   - `waitForElement` by match/value
   - `scrollToElement`
   - `scrollPage`
+- Preview and runtime now share the same DOM action helpers through `lib/ui-flow-dom-actions.cjs` for:
+  - recorded selector resolution
+  - `clickElement`
+  - `waitForElement`
+  - `assertElement`
+  - `scrollToElement`
+  - `pressKey`
 - Job-triggered outputs are written to `logs/`:
   - `run_<id>.log`
   - `run_<id>_replay*.mp4`
@@ -135,17 +144,29 @@ Notes:
 - `UI Flows` remains the main user-facing page
 - Creating a new flow now routes into the recorder-backed experience
 - The recorder backend lives at `/api/ui-flows-beta`
+- Admins can browse the reusable image-template library from the `Templates` sidebar page, where descriptions can be edited and templates can be deleted
 - It uses Puppeteer to open a page, capture screenshots, and build/edit steps
 - It also grants geolocation permission per origin and reapplies it on main-frame navigation, matching the playback runner behavior
 - Available direct actions currently include:
   - click on preview
   - type
-  - clear and type
+  - clear + type
   - validate by text, id, or class
   - wait for by text, id, or class
   - scroll to element
   - scroll page by direction and pixel delta
   - click on element by text, id, or class
+  - click on image using a reusable template from the template library
+- When typing into the recorder input, entering `{` opens a settings-key picker sourced from the Settings table
+- When typing `{{`, the recorder opens a special-key picker for tokens such as `{{TAB}}`, `{{ENTER}}`, arrow keys, delete, and escape
+- Selecting a key inserts `{SETTING_KEY}` into the input and keeps the macro token in the saved flow JSON
+- Recorder typing and live preview resolve `{SETTING_KEY}` macros against the Settings table before sending text to the browser, matching runtime playback behavior
+- In `Type` and `Clear + Type`, supported `{{KEY}}` tokens are compiled into recorded `pressKey` steps instead of literal text
+- `Click Image` supports:
+  - capturing a new image template from the live preview
+  - saving it into the reusable template library with a required description
+  - selecting an existing template by description from the library
+- `Click Image` templates are stored as SQLite metadata plus image assets under `ui_flow_templates/`
 - Stopping a recording opens a save modal that shows the recorded steps
 - That save modal also has a `Preview` action that starts a live Puppeteer-backed preview session, shows execution screenshots and step progress in a preview modal, and returns to the save modal when the preview is closed
 - Saving or overwriting a flow schedules a UI reset after a short delay
@@ -200,6 +221,7 @@ Notes:
 
 ## Related Docs
 
+- [docs/user/README.md](docs/user/README.md)
 - [ARCHITECTURE.md](ARCHITECTURE.md)
 - [JOB_EDITOR_GUIDE.md](JOB_EDITOR_GUIDE.md)
 - [REPEAT_RUNS_FEATURE.md](REPEAT_RUNS_FEATURE.md)

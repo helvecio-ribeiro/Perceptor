@@ -72,6 +72,24 @@ let enginesPage = { current: 1, get pageSize() { return gridPageSize; }, total: 
 let settingsPage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 };
 let promptsPage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 };
 let uiFlowsPage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 };
+let imageTemplatesPage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 };
+const helpDocs = [
+  { id: 'overview', title: 'Overview', group: 'Start Here', path: '/docs/user/01-overview.md' },
+  { id: 'getting-started', title: 'Getting Started', group: 'Start Here', path: '/docs/user/02-getting-started.md' },
+  { id: 'jobs-and-tasks', title: 'Jobs and Tasks', group: 'Core Workflows', path: '/docs/user/03-jobs-and-tasks.md' },
+  { id: 'runs-and-monitoring', title: 'Runs and Monitoring', group: 'Core Workflows', path: '/docs/user/04-runs-and-monitoring.md' },
+  { id: 'engines-settings-prompts', title: 'Engines, Settings, and Prompts', group: 'Core Workflows', path: '/docs/user/05-engines-settings-prompts.md' },
+  { id: 'ui-flows-and-templates', title: 'UI Flows and Templates', group: 'Core Workflows', path: '/docs/user/06-ui-flows-and-templates.md' },
+  { id: 'layouts-and-dynamic-tables', title: 'Layouts and Dynamic Tables', group: 'Core Workflows', path: '/docs/user/07-layouts-and-dynamic-tables.md' },
+  { id: 'troubleshooting-and-faq', title: 'Troubleshooting and FAQ', group: 'Troubleshooting', path: '/docs/user/08-troubleshooting-and-faq.md' },
+];
+const helpState = {
+  activeDocId: '',
+  search: '',
+  cache: new Map(),
+  index: [],
+  indexLoaded: false,
+};
 const uiFlowsBetaState = {
   sessionActive: false,
   isRecording: false,
@@ -93,6 +111,30 @@ const uiFlowsBetaState = {
   previewRunning: false,
   previewStatus: '',
   previewError: '',
+  settingsKeys: [],
+  settingsKeysLoaded: false,
+  settingsKeysLoading: false,
+  settingsPickerVisible: false,
+  settingsPickerQuery: '',
+  settingsPickerAnchor: -1,
+  settingsPickerIndex: 0,
+  specialPickerVisible: false,
+  specialPickerQuery: '',
+  specialPickerAnchor: -1,
+  specialPickerIndex: 0,
+  clickImageMode: 'idle',
+  clickImageStatus: '',
+  clickImageStatusTone: '',
+  captureDragActive: false,
+  captureStartX: 0,
+  captureStartY: 0,
+  captureBox: null,
+  tempTemplate: null,
+  templateDescriptionDraft: '',
+  templateLibrary: [],
+  templateLibraryLoading: false,
+  templateLibraryQuery: '',
+  selectedTemplateId: null,
 };
 
 const uiComponentMap = {
@@ -102,7 +144,9 @@ const uiComponentMap = {
   engines: 'components/engines/view.html',
   prompts: 'components/prompts/view.html',
   'ui-flows': 'components/ui-flows/view.html',
+  help: 'components/help/view.html',
   'ui-flows-beta': 'components/ui-flows-beta/view.html',
+  'image-templates': 'components/image-templates/view.html',
   settings: 'components/settings/view.html',
   layouts: 'components/layouts/view.html',
   'dynamic-table': 'components/dynamic-table/view.html',
@@ -138,7 +182,7 @@ function getVersaAboutMarkup(options = {}) {
     <div class="centered-content about-page-wrap">
       ${appHeader}
       <div class="${panelClass}">
-        <section class="about-hero">
+        <section class="about-hero content-body">
           <div class="about-kicker">What is Versa?</div>
           <h2>Versa helps teams run recurring work without relying on memory, spreadsheets, or manual follow-up.</h2>
           <p>
@@ -148,7 +192,7 @@ function getVersaAboutMarkup(options = {}) {
         </section>
 
         <section class="about-grid">
-          <article class="about-card">
+          <article class="about-card content-body">
             <h3>What It Can Do</h3>
             <ul class="about-points">
               <li>Set up repeatable jobs for operational tasks that need to happen again and again.</li>
@@ -158,7 +202,7 @@ function getVersaAboutMarkup(options = {}) {
             </ul>
           </article>
 
-          <article class="about-card">
+          <article class="about-card content-body">
             <h3>Main Components</h3>
             <ul class="about-points">
               <li><strong>Jobs</strong>: reusable workflows that describe the work to be done.</li>
@@ -168,7 +212,7 @@ function getVersaAboutMarkup(options = {}) {
             </ul>
           </article>
 
-          <article class="about-card">
+          <article class="about-card content-body">
             <h3>How It Helps</h3>
             <ul class="about-points">
               <li>Reduces repetitive manual work by turning it into a managed routine.</li>
@@ -179,31 +223,31 @@ function getVersaAboutMarkup(options = {}) {
           </article>
         </section>
 
-        <section class="about-card about-flow-card">
+        <section class="about-card about-flow-card content-body">
           <h3>How Recurring Tasks Work</h3>
           <div class="about-flow">
-            <div class="about-step">
+            <div class="about-step content-body">
               <span class="about-step-number">1</span>
               <div>
                 <strong>Create a job</strong>
                 <p>Define the process once, including the steps that should happen in order.</p>
               </div>
             </div>
-            <div class="about-step">
+            <div class="about-step content-body">
               <span class="about-step-number">2</span>
               <div>
                 <strong>Choose a schedule</strong>
                 <p>Run it immediately or set it to repeat every few minutes, hours, days, or weeks.</p>
               </div>
             </div>
-            <div class="about-step">
+            <div class="about-step content-body">
               <span class="about-step-number">3</span>
               <div>
                 <strong>Monitor the run</strong>
                 <p>See progress, review logs, and understand whether the work finished successfully.</p>
               </div>
             </div>
-            <div class="about-step">
+            <div class="about-step content-body">
               <span class="about-step-number">4</span>
               <div>
                 <strong>Review and improve</strong>
@@ -418,6 +462,9 @@ const componentInit = {
   layouts: () => {
     setupExcelUploadDragDrop();
   },
+  help: () => {
+    initializeHelp();
+  },
   'ui-flows-beta': () => {
     initializeUIFlowsBeta();
   },
@@ -482,6 +529,485 @@ async function ensureComponentLoaded(name) {
     uiComponentPromises[name] = loadUiComponent(name, uiComponentMap[name]);
   }
   await uiComponentPromises[name];
+}
+
+function getHelpDocById(docId) {
+  return helpState.index.find((doc) => doc.id === docId) || helpDocs.find((doc) => doc.id === docId) || helpDocs[0];
+}
+
+function getHelpDocIdFromHref(href) {
+  if (!href) return null;
+  const normalizedHref = String(href).trim();
+  const match = helpDocs.find((doc) =>
+    normalizedHref === doc.path ||
+    normalizedHref === doc.path.replace('/docs/user/', '') ||
+    normalizedHref === doc.path.split('/').pop()
+  );
+  return match ? match.id : null;
+}
+
+async function loadHelpIndex() {
+  if (helpState.indexLoaded) {
+    return helpState.index;
+  }
+  const payload = await get('/api/help/index');
+  helpState.index = Array.isArray(payload?.docs) && payload.docs.length > 0 ? payload.docs : helpDocs.map((doc) => ({ ...doc, url: doc.path, sections: [] }));
+  helpState.indexLoaded = true;
+  return helpState.index;
+}
+
+function renderHelpInlineMarkdown(text) {
+  let html = escapeHtml(text);
+  html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label, href) => {
+    const docId = getHelpDocIdFromHref(href);
+    if (docId) {
+      return `<a href="#" class="help-link" data-help-doc="${escapeHtml(docId)}">${escapeHtml(label)}</a>`;
+    }
+    return `<a href="${escapeHtml(href)}" class="help-link" target="_blank" rel="noopener noreferrer">${escapeHtml(label)}</a>`;
+  });
+  html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
+  return html;
+}
+
+function renderHelpMarkdown(markdown) {
+  const lines = String(markdown || '').replace(/\r\n/g, '\n').split('\n');
+  const html = [];
+  let index = 0;
+  let firstHeadingRendered = false;
+  let leadParagraphRendered = false;
+
+  function isMarkdownBlockStart(value) {
+    return (
+      !value ||
+      value.startsWith('```') ||
+      /^(#{1,4})\s+/.test(value) ||
+      /^[-*]\s+/.test(value) ||
+      /^\d+\.\s+/.test(value) ||
+      /^>\s+/.test(value) ||
+      /^([-*_])\1{2,}\s*$/.test(value) ||
+      /^\|.*\|\s*$/.test(value)
+    );
+  }
+
+  function renderTable(startIndex) {
+    const headerLine = lines[startIndex]?.trim();
+    const separatorLine = lines[startIndex + 1]?.trim();
+    if (!headerLine || !separatorLine) {
+      return null;
+    }
+    if (!/^\|.*\|\s*$/.test(headerLine) || !/^\|\s*[-:| ]+\|\s*$/.test(separatorLine)) {
+      return null;
+    }
+
+    const parseCells = (line) =>
+      line
+        .trim()
+        .replace(/^\|/, '')
+        .replace(/\|$/, '')
+        .split('|')
+        .map((cell) => renderHelpInlineMarkdown(cell.trim()));
+
+    const headers = parseCells(headerLine);
+    const rows = [];
+    let cursor = startIndex + 2;
+    while (cursor < lines.length && /^\|.*\|\s*$/.test(lines[cursor].trim())) {
+      rows.push(parseCells(lines[cursor]));
+      cursor += 1;
+    }
+
+    return {
+      nextIndex: cursor,
+      html: `
+        <div class="content-table-wrap">
+          <table class="content-table">
+            <thead><tr>${headers.map((cell) => `<th>${cell}</th>`).join('')}</tr></thead>
+            <tbody>
+              ${rows.map((row) => `<tr>${row.map((cell) => `<td>${cell}</td>`).join('')}</tr>`).join('')}
+            </tbody>
+          </table>
+        </div>
+      `,
+    };
+  }
+
+  while (index < lines.length) {
+    const line = lines[index];
+    const trimmed = line.trim();
+
+    if (!trimmed) {
+      index += 1;
+      continue;
+    }
+
+    if (trimmed.startsWith('```')) {
+      const codeLines = [];
+      const language = trimmed.slice(3).trim();
+      index += 1;
+      while (index < lines.length && !lines[index].trim().startsWith('```')) {
+        codeLines.push(lines[index]);
+        index += 1;
+      }
+      index += 1;
+      html.push(`
+        <div class="content-code-block">
+          ${language ? `<div class="content-code-label">${escapeHtml(language)}</div>` : ''}
+          <pre><code>${escapeHtml(codeLines.join('\n'))}</code></pre>
+        </div>
+      `);
+      continue;
+    }
+
+    if (/^([-*_])\1{2,}\s*$/.test(trimmed)) {
+      html.push('<hr class="content-rule">');
+      index += 1;
+      continue;
+    }
+
+    const headingMatch = trimmed.match(/^(#{1,4})\s+(.*)$/);
+    if (headingMatch) {
+      const level = Math.min(4, headingMatch[1].length + 1);
+      let className = '';
+      if (!firstHeadingRendered) {
+        className = ' class="content-title"';
+        firstHeadingRendered = true;
+      } else if (level === 3) {
+        className = ' class="content-section-title"';
+      } else if (level === 4) {
+        className = ' class="content-subsection-title"';
+      }
+      html.push(`<h${level}${className}>${renderHelpInlineMarkdown(headingMatch[2])}</h${level}>`);
+      index += 1;
+      continue;
+    }
+
+    const table = renderTable(index);
+    if (table) {
+      html.push(table.html);
+      index = table.nextIndex;
+      continue;
+    }
+
+    if (/^[-*]\s+/.test(trimmed)) {
+      const items = [];
+      while (index < lines.length && /^[-*]\s+/.test(lines[index].trim())) {
+        items.push(`<li>${renderHelpInlineMarkdown(lines[index].trim().replace(/^[-*]\s+/, ''))}</li>`);
+        index += 1;
+      }
+      html.push(`<ul>${items.join('')}</ul>`);
+      continue;
+    }
+
+    if (/^\d+\.\s+/.test(trimmed)) {
+      const items = [];
+      while (index < lines.length && /^\d+\.\s+/.test(lines[index].trim())) {
+        items.push(`<li>${renderHelpInlineMarkdown(lines[index].trim().replace(/^\d+\.\s+/, ''))}</li>`);
+        index += 1;
+      }
+      html.push(`<ol>${items.join('')}</ol>`);
+      continue;
+    }
+
+    if (/^>\s+/.test(trimmed)) {
+      const quoteLines = [];
+      while (index < lines.length && /^>\s+/.test(lines[index].trim())) {
+        quoteLines.push(lines[index].trim().replace(/^>\s+/, ''));
+        index += 1;
+      }
+      html.push(`<div class="content-callout"><p>${renderHelpInlineMarkdown(quoteLines.join(' '))}</p></div>`);
+      continue;
+    }
+
+    const paragraphLines = [];
+    while (index < lines.length) {
+      const paragraphLine = lines[index];
+      const paragraphTrimmed = paragraphLine.trim();
+      if (isMarkdownBlockStart(paragraphTrimmed)) {
+        break;
+      }
+      paragraphLines.push(paragraphTrimmed);
+      index += 1;
+    }
+    if (paragraphLines.length > 0) {
+      const paragraphClass = firstHeadingRendered && !leadParagraphRendered ? ' class="content-lead"' : '';
+      html.push(`<p${paragraphClass}>${renderHelpInlineMarkdown(paragraphLines.join(' '))}</p>`);
+      if (firstHeadingRendered && !leadParagraphRendered) {
+        leadParagraphRendered = true;
+      }
+    } else {
+      index += 1;
+    }
+  }
+
+  return html.join('');
+}
+
+function getHelpTileIcon(groupName) {
+  const icons = {
+    'Start Here': `
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 3l8 7v10a1 1 0 01-1 1h-4v-6H9v6H5a1 1 0 01-1-1V10l8-7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    `,
+    'Core Workflows': `
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="4" y="5" width="6" height="6" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/>
+        <rect x="14" y="5" width="6" height="6" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/>
+        <rect x="9" y="13" width="6" height="6" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/>
+        <path d="M10 8h4M12 11v2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+      </svg>
+    `,
+    Troubleshooting: `
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/>
+        <path d="M9.75 9a2.25 2.25 0 114.2 1.15c-.34.62-.92 1-1.41 1.39-.64.5-1.04.86-1.04 1.71v.25" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        <circle cx="12" cy="17" r="1" fill="currentColor"/>
+      </svg>
+    `,
+  };
+  return icons[groupName] || '';
+}
+
+function renderHelpTiles() {
+  const tiles = document.getElementById('help-tiles');
+  if (!tiles) return;
+
+  const docs = helpState.index.length > 0 ? helpState.index : helpDocs;
+  const groups = [];
+  docs.forEach((doc) => {
+    let group = groups.find((entry) => entry.name === doc.group);
+    if (!group) {
+      group = { name: doc.group, docs: [] };
+      groups.push(group);
+    }
+    group.docs.push(doc);
+  });
+
+  tiles.innerHTML = groups.map((group) => `
+    <section class="help-tile">
+      <div class="help-tile-heading">
+        <span class="help-tile-heading-icon">${getHelpTileIcon(group.name)}</span>
+        <span>${escapeHtml(group.name)}</span>
+      </div>
+      <div class="help-tile-links">
+      ${group.docs.map((doc) => `
+        <button
+          type="button"
+          class="help-tile-link${doc.id === helpState.activeDocId ? ' active' : ''}"
+          data-help-doc="${escapeHtml(doc.id)}"
+        >${escapeHtml(doc.title)}</button>
+      `).join('')}
+      </div>
+    </section>
+  `).join('');
+}
+
+function renderHelpLoading(message) {
+  const article = document.getElementById('help-article');
+  if (!article) return;
+  article.style.display = 'block';
+  article.innerHTML = `<div class="help-loading">${escapeHtml(message)}</div>`;
+}
+
+function clearHelpArticleHighlights(root) {
+  if (!root) return;
+  root.querySelectorAll('mark.help-highlight').forEach((mark) => {
+    const textNode = document.createTextNode(mark.textContent || '');
+    mark.replaceWith(textNode);
+  });
+  root.normalize();
+}
+
+function highlightHelpArticle(term) {
+  const article = document.getElementById('help-article');
+  if (!article) return;
+
+  const shell = article.querySelector('.help-article-shell');
+  if (!shell) return;
+
+  clearHelpArticleHighlights(shell);
+
+  const normalizedTerm = String(term || '').trim();
+  if (!normalizedTerm) return;
+
+  const escapedTerm = normalizedTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const matcher = new RegExp(escapedTerm, 'gi');
+  const walker = document.createTreeWalker(shell, NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      const parent = node.parentElement;
+      if (!parent) return NodeFilter.FILTER_REJECT;
+      if (parent.closest('pre, code, mark')) return NodeFilter.FILTER_REJECT;
+      if (!node.nodeValue || !node.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
+      return matcher.test(node.nodeValue) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+    },
+  });
+
+  const textNodes = [];
+  let currentNode = walker.nextNode();
+  while (currentNode) {
+    textNodes.push(currentNode);
+    currentNode = walker.nextNode();
+  }
+
+  textNodes.forEach((node) => {
+    const text = node.nodeValue || '';
+    matcher.lastIndex = 0;
+    if (!matcher.test(text)) return;
+
+    const fragment = document.createDocumentFragment();
+    let lastIndex = 0;
+    text.replace(matcher, (match, offset) => {
+      if (offset > lastIndex) {
+        fragment.appendChild(document.createTextNode(text.slice(lastIndex, offset)));
+      }
+      const mark = document.createElement('mark');
+      mark.className = 'help-highlight';
+      mark.textContent = match;
+      fragment.appendChild(mark);
+      lastIndex = offset + match.length;
+      return match;
+    });
+
+    if (lastIndex < text.length) {
+      fragment.appendChild(document.createTextNode(text.slice(lastIndex)));
+    }
+
+    node.parentNode.replaceChild(fragment, node);
+  });
+
+  const firstHighlight = shell.querySelector('mark.help-highlight');
+  if (firstHighlight) {
+    firstHighlight.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+}
+
+function renderHelpSearchResults() {
+  const resultsEl = document.getElementById('help-search-results');
+  if (!resultsEl) return;
+
+  const query = helpState.search.trim().toLowerCase();
+  if (!query) {
+    resultsEl.style.display = 'none';
+    resultsEl.innerHTML = '';
+    return;
+  }
+
+  const docs = helpState.index.length > 0 ? helpState.index : helpDocs;
+  const matches = [];
+  docs.forEach((doc) => {
+    if (doc.title.toLowerCase().includes(query)) {
+      matches.push({ type: 'article', label: doc.title, meta: doc.group, docId: doc.id });
+    }
+    (doc.sections || []).forEach((sectionTitle) => {
+      if (String(sectionTitle).toLowerCase().includes(query)) {
+        matches.push({ type: 'section', label: sectionTitle, meta: doc.title, docId: doc.id });
+      }
+    });
+  });
+
+  if (matches.length === 0) {
+    resultsEl.style.display = 'block';
+    resultsEl.innerHTML = '<div class="help-search-empty">No matches found.</div>';
+    return;
+  }
+
+  resultsEl.style.display = 'block';
+  resultsEl.innerHTML = matches.slice(0, 12).map((match) => `
+    <button type="button" class="help-search-result" data-help-doc="${escapeHtml(match.docId)}">
+      <span class="help-search-result-label">${escapeHtml(match.label)}</span>
+      <span class="help-search-result-meta">${escapeHtml(match.meta)}</span>
+    </button>
+  `).join('');
+}
+
+async function loadHelpDoc(docId) {
+  const doc = getHelpDocById(docId);
+  helpState.activeDocId = doc.id;
+  renderHelpTiles();
+  renderHelpLoading('Loading article...');
+
+  try {
+    let markdown = helpState.cache.get(doc.id);
+    if (!markdown) {
+      const response = await fetch(doc.url || doc.path, { cache: 'no-store' });
+      if (!response.ok) {
+        throw new Error(`Failed to load help article: ${response.status}`);
+      }
+      markdown = await response.text();
+      helpState.cache.set(doc.id, markdown);
+    }
+
+    const article = document.getElementById('help-article');
+    if (!article) return;
+    article.style.display = 'block';
+    article.innerHTML = `
+      <div class="help-article-shell">
+        <div class="help-article-header">
+          <div class="help-breadcrumb">Help / ${escapeHtml(doc.group)}</div>
+        </div>
+        <div class="help-article-body content-body">
+          ${renderHelpMarkdown(markdown)}
+        </div>
+      </div>
+    `;
+    highlightHelpArticle(helpState.search);
+  } catch (error) {
+    const article = document.getElementById('help-article');
+    if (!article) return;
+    article.innerHTML = `<div class="help-error">Failed to load help article: ${escapeHtml(error.message || 'Unknown error')}</div>`;
+  }
+}
+
+function initializeHelp() {
+  const searchInput = document.getElementById('help-search');
+  if (searchInput && !searchInput.dataset.bound) {
+    searchInput.dataset.bound = 'true';
+    searchInput.addEventListener('input', (event) => {
+      helpState.search = event.target.value || '';
+      renderHelpSearchResults();
+    });
+  }
+
+  const tiles = document.getElementById('help-tiles');
+  if (tiles && !tiles.dataset.bound) {
+    tiles.dataset.bound = 'true';
+    tiles.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-help-doc]');
+      if (!button) return;
+      const docId = button.getAttribute('data-help-doc');
+      if (!docId) return;
+      loadHelpDoc(docId);
+    });
+  }
+
+  const results = document.getElementById('help-search-results');
+  if (results && !results.dataset.bound) {
+    results.dataset.bound = 'true';
+    results.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-help-doc]');
+      if (!button) return;
+      const docId = button.getAttribute('data-help-doc');
+      if (!docId) return;
+      loadHelpDoc(docId);
+    });
+  }
+
+  const article = document.getElementById('help-article');
+  if (article && !article.dataset.bound) {
+    article.dataset.bound = 'true';
+    article.addEventListener('click', (event) => {
+      const link = event.target.closest('[data-help-doc]');
+      if (!link) return;
+      event.preventDefault();
+      const docId = link.getAttribute('data-help-doc');
+      if (docId) {
+        loadHelpDoc(docId);
+      }
+    });
+  }
+
+  renderHelpTiles();
+  renderHelpSearchResults();
 }
 
 // Load grid page size from settings
@@ -1183,6 +1709,10 @@ function renderRunsOutcomeChart(data) {
 
   const labels = data.map(d => d.id);
   const values = data.map(d => d.value);
+  const rootStyles = getComputedStyle(document.documentElement);
+  const passColor = (rootStyles.getPropertyValue('--color-success') || '#166534').trim();
+  const failColor = (rootStyles.getPropertyValue('--color-danger') || '#b42318').trim();
+  const pointColors = values.map((value) => (value === 100 ? passColor : failColor));
 
   runsOutcomeChart = new Chart(ctx, {
     type: 'line',
@@ -1192,7 +1722,9 @@ function renderRunsOutcomeChart(data) {
         label: 'Run Outcomes',
         data: values,
         borderColor: 'rgba(0, 123, 255, 0)',
-        backgroundColor: 'rgba(0, 123, 255, 0.8)',
+        backgroundColor: pointColors,
+        pointBackgroundColor: pointColors,
+        pointBorderColor: pointColors,
         borderWidth: 0,
         showLine: false,
         pointRadius: 3,
@@ -1380,6 +1912,26 @@ async function showPrompts() {
   loadPrompts();
 }
 
+async function showHelp(docId = null) {
+  await ensureComponentLoaded('help');
+  showPage('help-page');
+  await loadHelpIndex();
+  const searchInput = document.getElementById('help-search');
+  if (searchInput) {
+    searchInput.value = helpState.search;
+  }
+  renderHelpTiles();
+  renderHelpSearchResults();
+  const article = document.getElementById('help-article');
+  if (article && !docId && !helpState.activeDocId) {
+    article.style.display = 'none';
+    article.innerHTML = '';
+  }
+  if (docId) {
+    await loadHelpDoc(docId);
+  }
+}
+
 async function showUIFlows() {
   if (!requireAdmin('Viewing UI flows')) return;
   await ensureComponentLoaded('ui-flows');
@@ -1393,6 +1945,14 @@ async function showSettings() {
   await ensureComponentLoaded('settings');
   showPage('settings-page');
   loadSettings();
+}
+
+async function showImageTemplates() {
+  if (!requireAdmin('Viewing image templates')) return;
+  await ensureComponentLoaded('image-templates');
+  showPage('image-templates-page');
+  imageTemplatesPage.current = 1;
+  loadImageTemplates();
 }
 
 async function showLogs() {
@@ -1582,11 +2142,13 @@ async function login() {
     await loadGridPageSize();
 
     document.getElementById('users-menu-item').style.display = 'none';
+    document.getElementById('image-templates-menu-item').style.display = 'none';
     document.getElementById('settings-menu-item').style.display = 'none';
     document.getElementById('logs-menu-item').style.display = 'none';
 
     if (currentUser && currentUser.admin) {
       document.getElementById('users-menu-item').style.display = 'block';
+      document.getElementById('image-templates-menu-item').style.display = 'block';
       document.getElementById('settings-menu-item').style.display = 'block';
       document.getElementById('logs-menu-item').style.display = 'block';
     }
@@ -1642,6 +2204,7 @@ async function logout() {
   // Clear user state
   currentUser = null;
   document.getElementById('users-menu-item').style.display = 'none';
+  document.getElementById('image-templates-menu-item').style.display = 'none';
   document.getElementById('settings-menu-item').style.display = 'none';
   document.getElementById('logs-menu-item').style.display = 'none';
   // Close WebSocket connection if open
@@ -3253,7 +3816,10 @@ function initializeUIFlowsBeta() {
   const urlInput = document.getElementById('ui-flow-beta-url');
   const nameInput = document.getElementById('ui-flow-beta-name');
   const preview = document.getElementById('ui-flow-beta-preview');
-  if (!urlInput || !preview) return;
+  const previewShell = document.getElementById('ui-flow-beta-preview-shell');
+  const templateSearch = document.getElementById('ui-flow-beta-template-search');
+  const templateDescription = document.getElementById('ui-flow-beta-template-description');
+  if (!urlInput || !preview || !previewShell) return;
 
   bindOnce(urlInput, 'betaRecorderUrlBound', (el) => {
     el.addEventListener('keydown', (event) => {
@@ -3272,11 +3838,34 @@ function initializeUIFlowsBeta() {
     });
   });
 
+  bindOnce(templateSearch, 'betaTemplateSearchBound', (el) => {
+    el.addEventListener('input', () => {
+      uiFlowsBetaState.templateLibraryQuery = el.value || '';
+      loadUIFlowsBetaImageTemplateLibrary();
+    });
+  });
+
+  bindOnce(templateDescription, 'betaTemplateDescriptionBound', (el) => {
+    el.addEventListener('input', () => {
+      uiFlowsBetaState.templateDescriptionDraft = el.value || '';
+    });
+  });
+
   bindOnce(preview, 'betaRecorderPreviewBound', (el) => {
     el.addEventListener('click', (event) => {
       sendUIFlowsBetaPreviewClick(event);
     });
   });
+
+  bindOnce(previewShell, 'betaRecorderPreviewShellBound', (el) => {
+    el.addEventListener('mousedown', beginUIFlowsBetaCaptureDrag);
+  });
+
+  if (!document.body.dataset.uiFlowsBetaCaptureBound) {
+    document.body.dataset.uiFlowsBetaCaptureBound = 'true';
+    document.addEventListener('mousemove', updateUIFlowsBetaCaptureDrag);
+    document.addEventListener('mouseup', endUIFlowsBetaCaptureDrag);
+  }
 
   if (!urlInput.value) {
     urlInput.value = 'https://';
@@ -3301,7 +3890,7 @@ function clearUIFlowsBetaTextInput() {
 
 function getUIFlowsBetaActionLabel(action) {
   if (action === 'clear_and_type') {
-    return 'Clear and Type';
+    return 'Clear + Type';
   }
   if (action === 'validate') {
     return 'Validate';
@@ -3317,6 +3906,9 @@ function getUIFlowsBetaActionLabel(action) {
   }
   if (action === 'click_on') {
     return 'Click On';
+  }
+  if (action === 'click_image') {
+    return 'Click Image';
   }
   return 'Type';
 }
@@ -3334,6 +3926,8 @@ function selectUIFlowsBetaAction(action) {
     uiFlowsBetaState.selectedAction = 'scroll';
   } else if (action === 'click_on') {
     uiFlowsBetaState.selectedAction = 'click_on';
+  } else if (action === 'click_image') {
+    uiFlowsBetaState.selectedAction = 'click_image';
   } else {
     uiFlowsBetaState.selectedAction = 'type';
   }
@@ -3348,9 +3942,20 @@ function getUIFlowsBetaElements() {
     urlInput: document.getElementById('ui-flow-beta-url'),
     preview: document.getElementById('ui-flow-beta-preview'),
     previewEmpty: document.getElementById('ui-flow-beta-preview-empty'),
+    previewShell: document.getElementById('ui-flow-beta-preview-shell'),
+    captureOverlay: document.getElementById('ui-flow-beta-capture-overlay'),
+    captureSelection: document.getElementById('ui-flow-beta-capture-selection'),
     currentUrl: document.getElementById('ui-flow-beta-current-url'),
     sessionBadge: document.getElementById('ui-flow-beta-session-badge'),
     textInput: document.getElementById('ui-flow-beta-text'),
+    settingsPicker: document.getElementById('ui-flow-beta-settings-picker'),
+    settingsPickerStatus: document.getElementById('ui-flow-beta-settings-picker-status'),
+    settingsPickerList: document.getElementById('ui-flow-beta-settings-picker-list'),
+    specialPicker: document.getElementById('ui-flow-beta-special-picker'),
+    specialPickerStatus: document.getElementById('ui-flow-beta-special-picker-status'),
+    specialPickerList: document.getElementById('ui-flow-beta-special-picker-list'),
+    clickImageControls: document.getElementById('ui-flow-beta-click-image-controls'),
+    clickImageStatus: document.getElementById('ui-flow-beta-click-image-status'),
     validateMatch: document.getElementById('ui-flow-beta-validate-match'),
     timeoutInput: document.getElementById('ui-flow-beta-timeout-ms'),
     scrollBlock: document.getElementById('ui-flow-beta-scroll-block'),
@@ -3368,10 +3973,684 @@ function getUIFlowsBetaElements() {
     previewLiveImage: document.getElementById('ui-flow-beta-preview-live-image'),
     previewLiveEmpty: document.getElementById('ui-flow-beta-preview-live-empty'),
     previewSteps: document.getElementById('ui-flow-beta-preview-steps'),
+    templatePickerModal: document.getElementById('ui-flow-beta-template-picker-modal'),
+    templatePickerStatus: document.getElementById('ui-flow-beta-template-picker-status'),
+    templatePickerEmpty: document.getElementById('ui-flow-beta-template-picker-empty'),
+    templatePickerList: document.getElementById('ui-flow-beta-template-picker-list'),
+    templatePickerPreviewCard: document.getElementById('ui-flow-beta-template-picker-preview-card'),
+    templatePickerPreview: document.getElementById('ui-flow-beta-template-picker-preview'),
+    templateSearchInput: document.getElementById('ui-flow-beta-template-search'),
+    templateSaveModal: document.getElementById('ui-flow-beta-template-save-modal'),
+    templateSaveStatus: document.getElementById('ui-flow-beta-template-save-status'),
+    templateSavePreview: document.getElementById('ui-flow-beta-template-save-preview'),
+    templateDescriptionInput: document.getElementById('ui-flow-beta-template-description'),
     steps: document.getElementById('ui-flow-beta-steps'),
     stepsEmpty: document.getElementById('ui-flow-beta-steps-empty'),
     stepCount: document.getElementById('ui-flow-beta-step-count'),
   };
+}
+
+function ensureUIFlowsBetaInputBindings() {
+  const { textInput } = getUIFlowsBetaElements();
+  if (!textInput || textInput.dataset.settingsPickerBound === 'true') {
+    return;
+  }
+  textInput.dataset.settingsPickerBound = 'true';
+  textInput.addEventListener('input', handleUIFlowsBetaTextInput);
+  textInput.addEventListener('click', handleUIFlowsBetaTextInput);
+  textInput.addEventListener('keyup', handleUIFlowsBetaTextInput);
+  textInput.addEventListener('keydown', handleUIFlowsBetaTextKeydown);
+  if (!document.body.dataset.uiFlowsBetaPickerBound) {
+    document.body.dataset.uiFlowsBetaPickerBound = 'true';
+    document.addEventListener('mousedown', handleUIFlowsBetaPickerDocumentClick);
+  }
+}
+
+function handleUIFlowsBetaPickerDocumentClick(event) {
+  if (!uiFlowsBetaState.settingsPickerVisible && !uiFlowsBetaState.specialPickerVisible) {
+    return;
+  }
+  const { textInput, settingsPicker, specialPicker } = getUIFlowsBetaElements();
+  if (textInput?.contains(event.target) || settingsPicker?.contains(event.target) || specialPicker?.contains(event.target)) {
+    return;
+  }
+  closeUIFlowsBetaSettingsPicker();
+  closeUIFlowsBetaSpecialPicker();
+  renderUIFlowsBetaState();
+}
+
+function getUIFlowsBetaMacroContext(text, cursorPosition) {
+  const safeText = String(text || '');
+  const cursor = Math.max(0, Number.isFinite(cursorPosition) ? cursorPosition : safeText.length);
+  const beforeCursor = safeText.slice(0, cursor);
+  const lastOpen = beforeCursor.lastIndexOf('{');
+  if (lastOpen < 0) {
+    return null;
+  }
+  const lastClose = beforeCursor.lastIndexOf('}');
+  if (lastClose > lastOpen) {
+    return null;
+  }
+  const query = beforeCursor.slice(lastOpen + 1);
+  if (/[^A-Za-z0-9_]/.test(query)) {
+    return null;
+  }
+  return {
+    start: lastOpen,
+    end: cursor,
+    query,
+  };
+}
+
+function getUIFlowsBetaSpecialTokenContext(text, cursorPosition) {
+  const safeText = String(text || '');
+  const cursor = Math.max(0, Number.isFinite(cursorPosition) ? cursorPosition : safeText.length);
+  const beforeCursor = safeText.slice(0, cursor);
+  const lastOpen = beforeCursor.lastIndexOf('{{');
+  if (lastOpen < 0) {
+    return null;
+  }
+  const afterOpen = beforeCursor.slice(lastOpen + 2);
+  if (afterOpen.includes('}')) {
+    return null;
+  }
+  if (/[^A-Za-z_]/.test(afterOpen)) {
+    return null;
+  }
+  return {
+    start: lastOpen,
+    end: cursor,
+    query: afterOpen.toUpperCase(),
+  };
+}
+
+function getUIFlowsBetaSpecialTokenOptions() {
+  return [
+    { key: 'TAB', label: 'Tab', token: '{{TAB}}' },
+    { key: 'SHIFT_TAB', label: 'Shift+Tab', token: '{{SHIFT_TAB}}' },
+    { key: 'ENTER', label: 'Enter', token: '{{ENTER}}' },
+    { key: 'ESCAPE', label: 'Escape', token: '{{ESCAPE}}' },
+    { key: 'BACKSPACE', label: 'Backspace', token: '{{BACKSPACE}}' },
+    { key: 'DELETE', label: 'Delete', token: '{{DELETE}}' },
+    { key: 'ARROW_UP', label: 'Arrow Up', token: '{{ARROW_UP}}' },
+    { key: 'ARROW_DOWN', label: 'Arrow Down', token: '{{ARROW_DOWN}}' },
+    { key: 'ARROW_LEFT', label: 'Arrow Left', token: '{{ARROW_LEFT}}' },
+    { key: 'ARROW_RIGHT', label: 'Arrow Right', token: '{{ARROW_RIGHT}}' },
+  ];
+}
+
+async function ensureUIFlowsBetaSettingsKeys() {
+  if (uiFlowsBetaState.settingsKeysLoaded || uiFlowsBetaState.settingsKeysLoading) {
+    return;
+  }
+  uiFlowsBetaState.settingsKeysLoading = true;
+  renderUIFlowsBetaState();
+  try {
+    const response = await get('/api/settings?page=1&pageSize=5000');
+    const rows = Array.isArray(response?.data) ? response.data : Array.isArray(response) ? response : [];
+    uiFlowsBetaState.settingsKeys = rows
+      .map((row) => String(row?.key || '').trim())
+      .filter(Boolean)
+      .sort((a, b) => a.localeCompare(b));
+    uiFlowsBetaState.settingsKeysLoaded = true;
+  } catch (error) {
+    console.error('Unable to load settings keys for UI Flows Beta:', error);
+  } finally {
+    uiFlowsBetaState.settingsKeysLoading = false;
+    renderUIFlowsBetaState();
+  }
+}
+
+function closeUIFlowsBetaSettingsPicker() {
+  uiFlowsBetaState.settingsPickerVisible = false;
+  uiFlowsBetaState.settingsPickerQuery = '';
+  uiFlowsBetaState.settingsPickerAnchor = -1;
+  uiFlowsBetaState.settingsPickerIndex = 0;
+}
+
+function closeUIFlowsBetaSpecialPicker() {
+  uiFlowsBetaState.specialPickerVisible = false;
+  uiFlowsBetaState.specialPickerQuery = '';
+  uiFlowsBetaState.specialPickerAnchor = -1;
+  uiFlowsBetaState.specialPickerIndex = 0;
+}
+
+function getFilteredUIFlowsBetaSettingsKeys() {
+  const query = String(uiFlowsBetaState.settingsPickerQuery || '').trim().toUpperCase();
+  const keys = Array.isArray(uiFlowsBetaState.settingsKeys) ? uiFlowsBetaState.settingsKeys : [];
+  if (!query) {
+    return keys;
+  }
+  return keys.filter((key) => key.includes(query));
+}
+
+function openUIFlowsBetaSettingsPicker(context) {
+  uiFlowsBetaState.settingsPickerVisible = true;
+  uiFlowsBetaState.settingsPickerQuery = String(context?.query || '').toUpperCase();
+  uiFlowsBetaState.settingsPickerAnchor = Number.isInteger(context?.start) ? context.start : -1;
+  uiFlowsBetaState.settingsPickerIndex = 0;
+  void ensureUIFlowsBetaSettingsKeys();
+}
+
+function openUIFlowsBetaSpecialPicker(context) {
+  uiFlowsBetaState.specialPickerVisible = true;
+  uiFlowsBetaState.specialPickerQuery = String(context?.query || '').toUpperCase();
+  uiFlowsBetaState.specialPickerAnchor = Number.isInteger(context?.start) ? context.start : -1;
+  uiFlowsBetaState.specialPickerIndex = 0;
+}
+
+function getFilteredUIFlowsBetaSpecialOptions() {
+  const query = String(uiFlowsBetaState.specialPickerQuery || '').trim().toUpperCase();
+  const options = getUIFlowsBetaSpecialTokenOptions();
+  if (!query) {
+    return options;
+  }
+  return options.filter((option) =>
+    option.key.includes(query) || option.label.toUpperCase().includes(query)
+  );
+}
+
+function applyUIFlowsBetaSettingsMacro(key) {
+  const { textInput } = getUIFlowsBetaElements();
+  if (!textInput || !key) {
+    closeUIFlowsBetaSettingsPicker();
+    renderUIFlowsBetaState();
+    return;
+  }
+  const selectionStart = Number.isFinite(textInput.selectionStart) ? textInput.selectionStart : textInput.value.length;
+  const context = getUIFlowsBetaMacroContext(textInput.value, selectionStart);
+  const anchor = Number.isInteger(uiFlowsBetaState.settingsPickerAnchor) && uiFlowsBetaState.settingsPickerAnchor >= 0
+    ? uiFlowsBetaState.settingsPickerAnchor
+    : context?.start;
+  const end = context?.end ?? selectionStart;
+  if (!Number.isInteger(anchor) || anchor < 0) {
+    closeUIFlowsBetaSettingsPicker();
+    renderUIFlowsBetaState();
+    return;
+  }
+
+  let suffix = textInput.value.slice(end);
+  if (suffix.startsWith('}')) {
+    suffix = suffix.slice(1);
+  }
+  const replacement = `{${key}}`;
+  textInput.value = `${textInput.value.slice(0, anchor)}${replacement}${suffix}`;
+  const cursor = anchor + replacement.length;
+  textInput.focus();
+  textInput.setSelectionRange(cursor, cursor);
+  closeUIFlowsBetaSettingsPicker();
+  renderUIFlowsBetaState();
+}
+
+function applyUIFlowsBetaSpecialToken(option) {
+  const { textInput } = getUIFlowsBetaElements();
+  if (!textInput || !option?.token) {
+    closeUIFlowsBetaSpecialPicker();
+    renderUIFlowsBetaState();
+    return;
+  }
+  const selectionStart = Number.isFinite(textInput.selectionStart) ? textInput.selectionStart : textInput.value.length;
+  const context = getUIFlowsBetaSpecialTokenContext(textInput.value, selectionStart);
+  const anchor = Number.isInteger(uiFlowsBetaState.specialPickerAnchor) && uiFlowsBetaState.specialPickerAnchor >= 0
+    ? uiFlowsBetaState.specialPickerAnchor
+    : context?.start;
+  const end = context?.end ?? selectionStart;
+  if (!Number.isInteger(anchor) || anchor < 0) {
+    closeUIFlowsBetaSpecialPicker();
+    renderUIFlowsBetaState();
+    return;
+  }
+
+  let suffix = textInput.value.slice(end);
+  if (suffix.startsWith('}}')) {
+    suffix = suffix.slice(2);
+  }
+  textInput.value = `${textInput.value.slice(0, anchor)}${option.token}${suffix}`;
+  const cursor = anchor + option.token.length;
+  textInput.focus();
+  textInput.setSelectionRange(cursor, cursor);
+  closeUIFlowsBetaSpecialPicker();
+  renderUIFlowsBetaState();
+}
+
+function handleUIFlowsBetaTextInput() {
+  const { textInput } = getUIFlowsBetaElements();
+  if (!textInput) {
+    return;
+  }
+  const specialContext = getUIFlowsBetaSpecialTokenContext(textInput.value, textInput.selectionStart);
+  if (specialContext) {
+    closeUIFlowsBetaSettingsPicker();
+    openUIFlowsBetaSpecialPicker(specialContext);
+    renderUIFlowsBetaState();
+    return;
+  }
+  const context = getUIFlowsBetaMacroContext(textInput.value, textInput.selectionStart);
+  if (!context) {
+    if (uiFlowsBetaState.settingsPickerVisible) {
+      closeUIFlowsBetaSettingsPicker();
+    }
+    if (uiFlowsBetaState.specialPickerVisible) {
+      closeUIFlowsBetaSpecialPicker();
+    }
+    renderUIFlowsBetaState();
+    return;
+  }
+  closeUIFlowsBetaSpecialPicker();
+  openUIFlowsBetaSettingsPicker(context);
+  renderUIFlowsBetaState();
+}
+
+function handleUIFlowsBetaTextKeydown(event) {
+  if (uiFlowsBetaState.specialPickerVisible) {
+    const items = getFilteredUIFlowsBetaSpecialOptions();
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeUIFlowsBetaSpecialPicker();
+      renderUIFlowsBetaState();
+      return;
+    }
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      if (items.length > 0) {
+        uiFlowsBetaState.specialPickerIndex = Math.min(uiFlowsBetaState.specialPickerIndex + 1, items.length - 1);
+        renderUIFlowsBetaState();
+      }
+      return;
+    }
+    if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (items.length > 0) {
+        uiFlowsBetaState.specialPickerIndex = Math.max(uiFlowsBetaState.specialPickerIndex - 1, 0);
+        renderUIFlowsBetaState();
+      }
+      return;
+    }
+    if (event.key === 'Enter' || event.key === 'Tab') {
+      if (items.length > 0) {
+        event.preventDefault();
+        applyUIFlowsBetaSpecialToken(items[uiFlowsBetaState.specialPickerIndex] || items[0]);
+      }
+      return;
+    }
+  }
+  if (!uiFlowsBetaState.settingsPickerVisible) {
+    return;
+  }
+  const items = getFilteredUIFlowsBetaSettingsKeys();
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    closeUIFlowsBetaSettingsPicker();
+    renderUIFlowsBetaState();
+    return;
+  }
+  if (event.key === 'ArrowDown') {
+    event.preventDefault();
+    if (items.length > 0) {
+      uiFlowsBetaState.settingsPickerIndex = Math.min(uiFlowsBetaState.settingsPickerIndex + 1, items.length - 1);
+      renderUIFlowsBetaState();
+    }
+    return;
+  }
+  if (event.key === 'ArrowUp') {
+    event.preventDefault();
+    if (items.length > 0) {
+      uiFlowsBetaState.settingsPickerIndex = Math.max(uiFlowsBetaState.settingsPickerIndex - 1, 0);
+      renderUIFlowsBetaState();
+    }
+    return;
+  }
+  if (event.key === 'Enter' || event.key === 'Tab') {
+    if (items.length > 0) {
+      event.preventDefault();
+      applyUIFlowsBetaSettingsMacro(items[uiFlowsBetaState.settingsPickerIndex] || items[0]);
+    }
+  }
+}
+
+function resetUIFlowsBetaClickImageState() {
+  uiFlowsBetaState.clickImageMode = 'idle';
+  uiFlowsBetaState.clickImageStatus = '';
+  uiFlowsBetaState.clickImageStatusTone = '';
+  uiFlowsBetaState.captureDragActive = false;
+  uiFlowsBetaState.captureStartX = 0;
+  uiFlowsBetaState.captureStartY = 0;
+  uiFlowsBetaState.captureBox = null;
+  uiFlowsBetaState.tempTemplate = null;
+  uiFlowsBetaState.templateDescriptionDraft = '';
+  uiFlowsBetaState.templateLibraryLoading = false;
+  uiFlowsBetaState.templateLibraryQuery = '';
+  uiFlowsBetaState.selectedTemplateId = null;
+}
+
+function setUIFlowsBetaClickImageStatus(message, tone) {
+  uiFlowsBetaState.clickImageStatus = message || '';
+  uiFlowsBetaState.clickImageStatusTone = tone || '';
+  const { clickImageStatus } = getUIFlowsBetaElements();
+  if (!clickImageStatus) {
+    return;
+  }
+  clickImageStatus.textContent = message || '';
+  clickImageStatus.className = 'status';
+  if (tone) {
+    clickImageStatus.classList.add(`status-${tone}`);
+  }
+}
+
+function shouldUseUIFlowsBetaImageCapture() {
+  return (
+    uiFlowsBetaState.selectedAction === 'click_image' &&
+    uiFlowsBetaState.clickImageMode === 'capture' &&
+    uiFlowsBetaState.sessionActive &&
+    uiFlowsBetaState.mode !== 'preview' &&
+    !!uiFlowsBetaState.viewport &&
+    !!uiFlowsBetaState.screenshotDataUrl
+  );
+}
+
+function getUIFlowsBetaPreviewPointer(event) {
+  const { preview } = getUIFlowsBetaElements();
+  if (!preview || !uiFlowsBetaState.viewport) {
+    return null;
+  }
+  const rect = preview.getBoundingClientRect();
+  if (!rect.width || !rect.height) {
+    return null;
+  }
+  const localX = Math.min(Math.max(event.clientX - rect.left, 0), rect.width);
+  const localY = Math.min(Math.max(event.clientY - rect.top, 0), rect.height);
+  return {
+    rect,
+    localX,
+    localY,
+    viewportX: Math.round(localX * (uiFlowsBetaState.viewport.width / rect.width)),
+    viewportY: Math.round(localY * (uiFlowsBetaState.viewport.height / rect.height)),
+  };
+}
+
+function beginUIFlowsBetaImageTemplateCapture() {
+  if (!uiFlowsBetaState.sessionActive || !uiFlowsBetaState.screenshotDataUrl) {
+    setUIFlowsBetaError('Open a live preview before capturing an image template.');
+    return;
+  }
+  uiFlowsBetaState.clickImageMode = 'capture';
+  uiFlowsBetaState.captureDragActive = false;
+  uiFlowsBetaState.captureBox = null;
+  setUIFlowsBetaError('');
+  setUIFlowsBetaClickImageStatus('Drag on the preview to capture the image template.', 'running');
+  renderUIFlowsBetaState();
+}
+
+function beginUIFlowsBetaCaptureDrag(event) {
+  if (!shouldUseUIFlowsBetaImageCapture()) {
+    return;
+  }
+  const pointer = getUIFlowsBetaPreviewPointer(event);
+  if (!pointer) {
+    return;
+  }
+  event.preventDefault();
+  uiFlowsBetaState.captureDragActive = true;
+  uiFlowsBetaState.captureStartX = pointer.localX;
+  uiFlowsBetaState.captureStartY = pointer.localY;
+  uiFlowsBetaState.captureBox = {
+    x: pointer.localX,
+    y: pointer.localY,
+    width: 1,
+    height: 1,
+  };
+  renderUIFlowsBetaState();
+}
+
+function updateUIFlowsBetaCaptureDrag(event) {
+  if (!uiFlowsBetaState.captureDragActive || !shouldUseUIFlowsBetaImageCapture()) {
+    return;
+  }
+  const pointer = getUIFlowsBetaPreviewPointer(event);
+  if (!pointer) {
+    return;
+  }
+  event.preventDefault();
+  const left = Math.min(uiFlowsBetaState.captureStartX, pointer.localX);
+  const top = Math.min(uiFlowsBetaState.captureStartY, pointer.localY);
+  const width = Math.abs(pointer.localX - uiFlowsBetaState.captureStartX);
+  const height = Math.abs(pointer.localY - uiFlowsBetaState.captureStartY);
+  uiFlowsBetaState.captureBox = { x: left, y: top, width, height };
+  renderUIFlowsBetaState();
+}
+
+async function endUIFlowsBetaCaptureDrag(event) {
+  if (!uiFlowsBetaState.captureDragActive || !shouldUseUIFlowsBetaImageCapture()) {
+    return;
+  }
+  const pointer = getUIFlowsBetaPreviewPointer(event);
+  uiFlowsBetaState.captureDragActive = false;
+  if (!pointer || !uiFlowsBetaState.captureBox) {
+    renderUIFlowsBetaState();
+    return;
+  }
+  const left = Math.min(uiFlowsBetaState.captureStartX, pointer.localX);
+  const top = Math.min(uiFlowsBetaState.captureStartY, pointer.localY);
+  const width = Math.abs(pointer.localX - uiFlowsBetaState.captureStartX);
+  const height = Math.abs(pointer.localY - uiFlowsBetaState.captureStartY);
+  uiFlowsBetaState.captureBox = { x: left, y: top, width, height };
+  renderUIFlowsBetaState();
+
+  if (width < 12 || height < 12) {
+    setUIFlowsBetaClickImageStatus('Capture area is too small. Drag a larger box around the full visual target.', 'error');
+    return;
+  }
+
+  const viewportWidth = uiFlowsBetaState.viewport?.width || 0;
+  const viewportHeight = uiFlowsBetaState.viewport?.height || 0;
+  const x = Math.round(left * (viewportWidth / pointer.rect.width));
+  const y = Math.round(top * (viewportHeight / pointer.rect.height));
+  const captureWidth = Math.round(width * (viewportWidth / pointer.rect.width));
+  const captureHeight = Math.round(height * (viewportHeight / pointer.rect.height));
+
+  setUIFlowsBetaClickImageStatus('Capturing image template…', 'running');
+  try {
+    const result = assertUIFlowsBetaResponse(
+      await post('/api/ui-flows-beta/image-templates/capture', {
+        x,
+        y,
+        width: captureWidth,
+        height: captureHeight,
+        clickOffsetX: Math.round(captureWidth / 2),
+        clickOffsetY: Math.round(captureHeight / 2),
+      }),
+      'Unable to capture image template.'
+    );
+    uiFlowsBetaState.tempTemplate = result.data || result;
+    uiFlowsBetaState.clickImageMode = 'captured';
+    uiFlowsBetaState.captureBox = null;
+    uiFlowsBetaState.templateDescriptionDraft = '';
+    openUIFlowsBetaTemplateSaveModal();
+    setUIFlowsBetaClickImageStatus('Template captured. Add a description to save it.', 'success');
+  } catch (error) {
+    setUIFlowsBetaClickImageStatus(error.error || error.message || 'Unable to capture image template.', 'error');
+  } finally {
+    renderUIFlowsBetaState();
+  }
+}
+
+async function loadUIFlowsBetaImageTemplateLibrary() {
+  const { templatePickerStatus } = getUIFlowsBetaElements();
+  uiFlowsBetaState.templateLibraryLoading = true;
+  if (templatePickerStatus) {
+    templatePickerStatus.textContent = 'Loading templates…';
+    templatePickerStatus.className = 'status';
+  }
+  try {
+    const response = await get(`/api/ui-flows-beta/image-templates?limit=200&search=${encodeURIComponent(uiFlowsBetaState.templateLibraryQuery || '')}`);
+    const templates = Array.isArray(response?.data) ? response.data : Array.isArray(response) ? response : [];
+    uiFlowsBetaState.templateLibrary = templates;
+    if (!templates.some((template) => template.id === uiFlowsBetaState.selectedTemplateId)) {
+      uiFlowsBetaState.selectedTemplateId = templates[0]?.id || null;
+    }
+  } catch (error) {
+    uiFlowsBetaState.templateLibrary = [];
+    if (templatePickerStatus) {
+      templatePickerStatus.textContent = error.error || error.message || 'Unable to load templates.';
+      templatePickerStatus.classList.add('status-error');
+    }
+  } finally {
+    uiFlowsBetaState.templateLibraryLoading = false;
+    renderUIFlowsBetaState();
+  }
+}
+
+function openUIFlowsBetaImageTemplatePicker() {
+  if (!uiFlowsBetaState.sessionActive) {
+    setUIFlowsBetaError('Open a live preview before using an image template.');
+    return;
+  }
+  const { templatePickerModal, templateSearchInput } = getUIFlowsBetaElements();
+  if (!templatePickerModal) {
+    setUIFlowsBetaError('Unable to open the image template picker.');
+    return;
+  }
+  uiFlowsBetaState.clickImageMode = 'library';
+  uiFlowsBetaState.templateLibraryQuery = '';
+  uiFlowsBetaState.selectedTemplateId = null;
+  if (templateSearchInput) {
+    templateSearchInput.value = '';
+  }
+  templatePickerModal.style.display = 'flex';
+  void loadUIFlowsBetaImageTemplateLibrary();
+  renderUIFlowsBetaState();
+}
+
+function closeUIFlowsBetaImageTemplatePicker() {
+  const { templatePickerModal } = getUIFlowsBetaElements();
+  if (templatePickerModal) {
+    templatePickerModal.style.display = 'none';
+  }
+  if (uiFlowsBetaState.clickImageMode === 'library') {
+    uiFlowsBetaState.clickImageMode = 'idle';
+  }
+}
+
+function openUIFlowsBetaTemplateSaveModal() {
+  const { templateSaveModal, templateSavePreview, templateDescriptionInput, templateSaveStatus } = getUIFlowsBetaElements();
+  if (!templateSaveModal) {
+    setUIFlowsBetaError('Unable to open template save dialog.');
+    return;
+  }
+  if (templateSavePreview) {
+    templateSavePreview.src = uiFlowsBetaState.tempTemplate?.imageUrl || '';
+  }
+  if (templateDescriptionInput) {
+    templateDescriptionInput.value = uiFlowsBetaState.templateDescriptionDraft || '';
+    templateDescriptionInput.focus();
+  }
+  if (templateSaveStatus) {
+    templateSaveStatus.textContent = '';
+    templateSaveStatus.className = 'status';
+  }
+  templateSaveModal.style.display = 'flex';
+}
+
+function closeUIFlowsBetaTemplateSaveModal() {
+  const { templateSaveModal } = getUIFlowsBetaElements();
+  if (templateSaveModal) {
+    templateSaveModal.style.display = 'none';
+  }
+}
+
+function cancelUIFlowsBetaImageTemplateSave() {
+  closeUIFlowsBetaTemplateSaveModal();
+  resetUIFlowsBetaClickImageState();
+  renderUIFlowsBetaState();
+}
+
+function retakeUIFlowsBetaImageTemplateCapture() {
+  closeUIFlowsBetaTemplateSaveModal();
+  uiFlowsBetaState.tempTemplate = null;
+  uiFlowsBetaState.clickImageMode = 'capture';
+  uiFlowsBetaState.templateDescriptionDraft = '';
+  uiFlowsBetaState.captureBox = null;
+  setUIFlowsBetaClickImageStatus('Drag on the preview to capture the image template.', 'running');
+  renderUIFlowsBetaState();
+}
+
+async function executeUIFlowsBetaClickImageTemplate(templateId) {
+  const session = assertUIFlowsBetaResponse(
+    await post('/api/ui-flows-beta/actions/click-image', { templateId }),
+    'Unable to click image template.'
+  );
+  applyUIFlowsBetaSessionState(session, false);
+  setUIFlowsBetaStatus(uiFlowsBetaState.isRecording ? 'Image click recorded.' : 'Image click sent.', uiFlowsBetaState.isRecording ? 'running' : 'success');
+}
+
+async function saveUIFlowsBetaCapturedTemplate() {
+  const { templateDescriptionInput, templateSaveStatus } = getUIFlowsBetaElements();
+  const description = (templateDescriptionInput?.value || '').trim();
+  if (!uiFlowsBetaState.tempTemplate?.id) {
+    if (templateSaveStatus) {
+      templateSaveStatus.textContent = 'No captured template is available.';
+      templateSaveStatus.className = 'status status-error';
+    }
+    return;
+  }
+  if (!description) {
+    if (templateSaveStatus) {
+      templateSaveStatus.textContent = 'Description is required.';
+      templateSaveStatus.className = 'status status-error';
+    }
+    return;
+  }
+
+  uiFlowsBetaState.templateDescriptionDraft = description;
+  if (templateSaveStatus) {
+    templateSaveStatus.textContent = 'Saving template…';
+    templateSaveStatus.className = 'status status-running';
+  }
+
+  try {
+    const result = assertUIFlowsBetaResponse(
+      await post('/api/ui-flows-beta/image-templates', {
+        tempId: uiFlowsBetaState.tempTemplate.id,
+        description,
+      }),
+      'Unable to save image template.'
+    );
+    closeUIFlowsBetaTemplateSaveModal();
+    await executeUIFlowsBetaClickImageTemplate((result.data || result).id);
+    resetUIFlowsBetaClickImageState();
+    setUIFlowsBetaClickImageStatus(`Saved template "${description}" and applied it.`, 'success');
+    renderUIFlowsBetaState();
+  } catch (error) {
+    if (templateSaveStatus) {
+      templateSaveStatus.textContent = error.error || error.message || 'Unable to save image template.';
+      templateSaveStatus.className = 'status status-error';
+    }
+  }
+}
+
+async function confirmUIFlowsBetaImageTemplateSelection() {
+  if (!uiFlowsBetaState.selectedTemplateId) {
+    const { templatePickerStatus } = getUIFlowsBetaElements();
+    if (templatePickerStatus) {
+      templatePickerStatus.textContent = 'Choose a template first.';
+      templatePickerStatus.className = 'status status-error';
+    }
+    return;
+  }
+
+  try {
+    await executeUIFlowsBetaClickImageTemplate(uiFlowsBetaState.selectedTemplateId);
+    closeUIFlowsBetaImageTemplatePicker();
+    resetUIFlowsBetaClickImageState();
+    setUIFlowsBetaClickImageStatus('Image template applied.', 'success');
+    renderUIFlowsBetaState();
+  } catch (error) {
+    const { templatePickerStatus } = getUIFlowsBetaElements();
+    if (templatePickerStatus) {
+      templatePickerStatus.textContent = error.error || error.message || 'Unable to apply image template.';
+      templatePickerStatus.className = 'status status-error';
+    }
+  }
 }
 
 function setUIFlowsBetaStatus(message, tone) {
@@ -3502,6 +4781,9 @@ function resetUIFlowsBetaUI() {
   uiFlowsBetaState.pendingSave = null;
   uiFlowsBetaState.saveDetailsOpen = false;
   resetUIFlowsBetaPreviewState();
+  resetUIFlowsBetaClickImageState();
+  closeUIFlowsBetaSettingsPicker();
+  closeUIFlowsBetaSpecialPicker();
   stopUIFlowsBetaPolling();
 
   const {
@@ -3546,6 +4828,8 @@ function resetUIFlowsBetaUI() {
   setUIFlowsBetaPreviewStatus('');
   closeUIFlowsBetaSaveModal();
   closeUIFlowsBetaPreviewModal(false);
+  closeUIFlowsBetaImageTemplatePicker();
+  closeUIFlowsBetaTemplateSaveModal();
   closeUIFlowBetaOverwriteModal();
   renderUIFlowsBetaState();
 }
@@ -3860,6 +5144,14 @@ function createUIFlowsBetaStepSummary(step, index) {
       return `${index + 1}. Scroll ${step.deltaY < 0 ? 'up' : 'down'} ${Math.abs(step.deltaY || 0)}px`;
     case 'clickElement':
       return `${index + 1}. Click on ${step.match || 'value'} ${JSON.stringify(step.value ?? '')}`;
+    case 'clickImage':
+      return `${index + 1}. Click image ${JSON.stringify(step.description || `template ${step.templateId}`)}`;
+    case 'pressKey': {
+      const keyLabel = step.modifiers?.includes('Shift') && step.key === 'Tab'
+        ? 'Shift+Tab'
+        : (step.key || 'key');
+      return `${index + 1}. Press ${keyLabel}`;
+    }
     default:
       return `${index + 1}. ${step.type}`;
   }
@@ -3945,6 +5237,13 @@ function renderUIFlowsBetaState() {
   const {
     pageTitle,
     legacyButton,
+    textInput,
+    settingsPicker,
+    settingsPickerStatus,
+    settingsPickerList,
+    specialPicker,
+    specialPickerStatus,
+    specialPickerList,
     steps,
     stepsEmpty,
     stepCount,
@@ -3958,6 +5257,7 @@ function renderUIFlowsBetaState() {
     previewModal,
   } = getUIFlowsBetaElements();
   if (!steps || !stepsEmpty || !stepCount || !preview || !previewEmpty || !currentUrl || !sessionBadge || !urlInput) return;
+  ensureUIFlowsBetaInputBindings();
   const recordingBtn = document.getElementById('ui-flow-beta-recording-btn');
   const refreshLink = document.querySelector('.ui-flow-beta-refresh-link');
   const previewButton = document.getElementById('ui-flow-beta-preview-btn');
@@ -3969,12 +5269,14 @@ function renderUIFlowsBetaState() {
   const actionScrollToBtn = document.getElementById('ui-flow-beta-action-scroll-to');
   const actionScrollBtn = document.getElementById('ui-flow-beta-action-scroll');
   const actionClickOnBtn = document.getElementById('ui-flow-beta-action-click-on');
+  const actionClickImageBtn = document.getElementById('ui-flow-beta-action-click-image');
   const validateControls = document.getElementById('ui-flow-beta-validate-controls');
   const timeoutControls = document.getElementById('ui-flow-beta-timeout-controls');
   const scrollControls = document.getElementById('ui-flow-beta-scroll-controls');
   const scrollPageControls = document.getElementById('ui-flow-beta-scroll-page-controls');
+  const clickImageControls = document.getElementById('ui-flow-beta-click-image-controls');
+  const saveActions = document.querySelector('#ui-flow-beta-typing-panel .ui-flow-beta-save-actions');
   const matchLabel = document.getElementById('ui-flow-beta-match-label');
-  const textInput = document.getElementById('ui-flow-beta-text');
   const timeoutInput = document.getElementById('ui-flow-beta-timeout-ms');
   const scrollPixelsInput = document.getElementById('ui-flow-beta-scroll-pixels');
   const actionsEnabled = uiFlowsBetaState.sessionActive && uiFlowsBetaState.mode !== 'preview';
@@ -4038,6 +5340,9 @@ function renderUIFlowsBetaState() {
   if (actionClickOnBtn) {
     actionClickOnBtn.disabled = !actionsEnabled;
   }
+  if (actionClickImageBtn) {
+    actionClickImageBtn.disabled = !actionsEnabled;
+  }
   if (validateControls) {
     validateControls.style.display = ['validate', 'wait_for', 'scroll_to', 'click_on'].includes(uiFlowsBetaState.selectedAction) ? 'block' : 'none';
   }
@@ -4049,6 +5354,12 @@ function renderUIFlowsBetaState() {
   }
   if (scrollPageControls) {
     scrollPageControls.style.display = uiFlowsBetaState.selectedAction === 'scroll' ? 'block' : 'none';
+  }
+  if (clickImageControls) {
+    clickImageControls.style.display = uiFlowsBetaState.selectedAction === 'click_image' ? 'block' : 'none';
+  }
+  if (saveActions) {
+    saveActions.style.display = uiFlowsBetaState.selectedAction === 'click_image' ? 'none' : 'flex';
   }
   if (matchLabel) {
     matchLabel.textContent = uiFlowsBetaState.selectedAction === 'validate'
@@ -4076,15 +5387,108 @@ function renderUIFlowsBetaState() {
       textInput.placeholder = 'Enter the text, id, or class value to scroll to.';
     } else if (uiFlowsBetaState.selectedAction === 'click_on') {
       textInput.placeholder = 'Enter the text, id, or class value to click on.';
+    } else if (uiFlowsBetaState.selectedAction === 'click_image') {
+      textInput.placeholder = '';
     } else if (uiFlowsBetaState.selectedAction === 'scroll') {
       textInput.placeholder = '';
     } else {
-      textInput.placeholder = 'Click into a field on the preview, then type here.';
+      textInput.placeholder = 'Click into a field on the preview, then type here. Use {{TAB}} to move focus.';
     }
-    textInput.style.display = uiFlowsBetaState.selectedAction === 'scroll' ? 'none' : 'block';
+    textInput.style.display = ['scroll', 'click_image'].includes(uiFlowsBetaState.selectedAction) ? 'none' : 'block';
+  }
+  if (settingsPicker && settingsPickerStatus && settingsPickerList) {
+    const shouldShowPicker = uiFlowsBetaState.settingsPickerVisible && textInput && textInput.style.display !== 'none';
+    settingsPicker.style.display = shouldShowPicker ? 'block' : 'none';
+    settingsPickerList.innerHTML = '';
+    if (shouldShowPicker) {
+      const items = getFilteredUIFlowsBetaSettingsKeys();
+      if (uiFlowsBetaState.settingsPickerIndex >= items.length) {
+        uiFlowsBetaState.settingsPickerIndex = Math.max(0, items.length - 1);
+      }
+      if (uiFlowsBetaState.settingsKeysLoading) {
+        settingsPickerStatus.textContent = 'Loading settings keys…';
+      } else if (items.length === 0) {
+        settingsPickerStatus.textContent = uiFlowsBetaState.settingsPickerQuery
+          ? `No settings key matches "${uiFlowsBetaState.settingsPickerQuery}".`
+          : 'No settings keys found.';
+      } else {
+        settingsPickerStatus.textContent = uiFlowsBetaState.settingsPickerQuery
+          ? `Insert setting key for {${uiFlowsBetaState.settingsPickerQuery}…}`
+          : 'Insert a setting key';
+      }
+
+      items.forEach((key, index) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'ui-flow-beta-settings-picker-item';
+        if (index === uiFlowsBetaState.settingsPickerIndex) {
+          button.classList.add('is-active');
+        }
+        button.onclick = () => applyUIFlowsBetaSettingsMacro(key);
+
+        const name = document.createElement('span');
+        name.className = 'ui-flow-beta-settings-picker-key';
+        name.textContent = key;
+
+        const token = document.createElement('span');
+        token.className = 'ui-flow-beta-settings-picker-token';
+        token.textContent = `{${key}}`;
+
+        button.appendChild(name);
+        button.appendChild(token);
+        settingsPickerList.appendChild(button);
+      });
+    }
+  }
+  if (specialPicker && specialPickerStatus && specialPickerList) {
+    const shouldShowPicker = uiFlowsBetaState.specialPickerVisible && textInput && textInput.style.display !== 'none';
+    specialPicker.style.display = shouldShowPicker ? 'block' : 'none';
+    specialPickerList.innerHTML = '';
+    if (shouldShowPicker) {
+      const items = getFilteredUIFlowsBetaSpecialOptions();
+      if (uiFlowsBetaState.specialPickerIndex >= items.length) {
+        uiFlowsBetaState.specialPickerIndex = Math.max(0, items.length - 1);
+      }
+      specialPickerStatus.textContent = uiFlowsBetaState.specialPickerQuery
+        ? `Insert special key for {{${uiFlowsBetaState.specialPickerQuery}…}}`
+        : 'Insert a special key';
+
+      items.forEach((option, index) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'ui-flow-beta-settings-picker-item';
+        if (index === uiFlowsBetaState.specialPickerIndex) {
+          button.classList.add('is-active');
+        }
+        button.onclick = () => applyUIFlowsBetaSpecialToken(option);
+
+        const name = document.createElement('span');
+        name.className = 'ui-flow-beta-settings-picker-key';
+        name.textContent = option.label;
+
+        const token = document.createElement('span');
+        token.className = 'ui-flow-beta-settings-picker-token';
+        token.textContent = option.token;
+
+        button.appendChild(name);
+        button.appendChild(token);
+        specialPickerList.appendChild(button);
+      });
+    }
   }
   sessionBadge.textContent = uiFlowsBetaState.sessionActive ? (uiFlowsBetaState.isRecording ? 'Recording' : 'Ready') : 'Inactive';
   sessionBadge.classList.toggle('active', uiFlowsBetaState.sessionActive);
+
+  if (clickImageControls) {
+    const { clickImageStatus } = getUIFlowsBetaElements();
+    if (clickImageStatus) {
+      clickImageStatus.textContent = uiFlowsBetaState.clickImageStatus || '';
+      clickImageStatus.className = 'status';
+      if (uiFlowsBetaState.clickImageStatusTone) {
+        clickImageStatus.classList.add(`status-${uiFlowsBetaState.clickImageStatusTone}`);
+      }
+    }
+  }
 
   if (uiFlowsBetaState.screenshotDataUrl) {
     preview.src = uiFlowsBetaState.screenshotDataUrl;
@@ -4094,6 +5498,72 @@ function renderUIFlowsBetaState() {
     preview.removeAttribute('src');
     preview.classList.remove('is-visible');
     previewEmpty.style.display = 'block';
+  }
+
+  const { captureOverlay, captureSelection, templatePickerStatus, templatePickerEmpty, templatePickerList, templatePickerPreviewCard, templatePickerPreview, templateDescriptionInput } = getUIFlowsBetaElements();
+  if (captureOverlay && captureSelection) {
+    const showCaptureOverlay = shouldUseUIFlowsBetaImageCapture();
+    captureOverlay.style.display = showCaptureOverlay ? 'block' : 'none';
+    if (showCaptureOverlay && uiFlowsBetaState.captureBox) {
+      captureSelection.style.display = 'block';
+      captureSelection.style.left = `${uiFlowsBetaState.captureBox.x}px`;
+      captureSelection.style.top = `${uiFlowsBetaState.captureBox.y}px`;
+      captureSelection.style.width = `${uiFlowsBetaState.captureBox.width}px`;
+      captureSelection.style.height = `${uiFlowsBetaState.captureBox.height}px`;
+    } else {
+      captureSelection.style.display = 'none';
+    }
+  }
+
+  if (templateDescriptionInput && document.activeElement !== templateDescriptionInput && uiFlowsBetaState.tempTemplate) {
+    templateDescriptionInput.value = uiFlowsBetaState.templateDescriptionDraft || '';
+  }
+
+  if (templatePickerStatus && templatePickerEmpty && templatePickerList && templatePickerPreviewCard && templatePickerPreview) {
+    templatePickerList.innerHTML = '';
+    const templates = Array.isArray(uiFlowsBetaState.templateLibrary) ? uiFlowsBetaState.templateLibrary : [];
+    if (uiFlowsBetaState.templateLibraryLoading) {
+      templatePickerStatus.textContent = 'Loading templates…';
+      templatePickerStatus.className = 'status';
+    } else {
+      templatePickerStatus.textContent = '';
+      templatePickerStatus.className = 'status';
+    }
+    templatePickerEmpty.style.display = (!uiFlowsBetaState.templateLibraryLoading && templates.length === 0) ? 'block' : 'none';
+
+    templates.forEach((template) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'ui-flow-beta-template-picker-item';
+      if (template.id === uiFlowsBetaState.selectedTemplateId) {
+        button.classList.add('is-active');
+      }
+      button.onclick = () => {
+        uiFlowsBetaState.selectedTemplateId = template.id;
+        renderUIFlowsBetaState();
+      };
+
+      const title = document.createElement('div');
+      title.className = 'ui-flow-beta-template-picker-title';
+      title.textContent = template.description || `Template ${template.id}`;
+
+      const meta = document.createElement('div');
+      meta.className = 'ui-flow-beta-template-picker-meta';
+      meta.textContent = `${template.width || 0} x ${template.height || 0}`;
+
+      button.appendChild(title);
+      button.appendChild(meta);
+      templatePickerList.appendChild(button);
+    });
+
+    const selectedTemplate = templates.find((template) => template.id === uiFlowsBetaState.selectedTemplateId);
+    if (selectedTemplate?.imageUrl) {
+      templatePickerPreview.src = selectedTemplate.imageUrl;
+      templatePickerPreviewCard.style.display = 'flex';
+    } else {
+      templatePickerPreview.removeAttribute('src');
+      templatePickerPreviewCard.style.display = 'none';
+    }
   }
 
   steps.innerHTML = '';
@@ -4131,6 +5601,9 @@ function renderUIFlowsBetaState() {
 }
 
 async function sendUIFlowsBetaPreviewClick(event) {
+  if (uiFlowsBetaState.selectedAction === 'click_image') {
+    return;
+  }
   if (!uiFlowsBetaState.sessionActive) {
     setUIFlowsBetaError('Open a session before sending clicks.');
     return;
@@ -4338,7 +5811,9 @@ async function clickOnUIFlowsBetaElement() {
     setUIFlowsBetaStatus(`Clicked on ${match}.`, uiFlowsBetaState.isRecording ? 'running' : 'success');
     return true;
   } catch (error) {
-    setUIFlowsBetaError(error.error || error.message || 'Unable to click on element.');
+    const message = error.error || error.message || 'Unable to click on element.';
+    const shouldSuggestImage = /resolve|visible|target/i.test(message);
+    setUIFlowsBetaError(shouldSuggestImage ? `${message} Try Click Image.` : message);
     return false;
   }
 }
@@ -4355,6 +5830,9 @@ async function runUIFlowsBetaSelectedAction() {
     success = await scrollUIFlowsBetaPage();
   } else if (uiFlowsBetaState.selectedAction === 'click_on') {
     success = await clickOnUIFlowsBetaElement();
+  } else if (uiFlowsBetaState.selectedAction === 'click_image') {
+    openUIFlowsBetaImageTemplatePicker();
+    success = false;
   } else {
     success = await typeUIFlowsBetaText(uiFlowsBetaState.selectedAction === 'clear_and_type');
   }
@@ -4570,6 +6048,111 @@ async function confirmDeleteSetting() {
   }
 }
 
+async function loadImageTemplates() {
+  try {
+    const response = await get('/api/ui-flows-beta/image-templates?limit=500');
+    const templates = (response.data || response || []).map((template) => ({
+      id: template.id,
+      preview: template.imageUrl || '',
+      description: template.description || '',
+      width: template.width,
+      height: template.height,
+      created_date: template.createdDate,
+      modified_date: template.modifiedDate,
+      image_url: template.imageUrl || '',
+    }));
+    imageTemplatesPage.total = Math.min(templates.length, imageTemplatesPage.pageSize);
+
+    const container = document.getElementById('image-templates-list');
+    const noDataMsg = document.getElementById('image-templates-no-data');
+    const configs = await loadGridConfigs();
+    const visibleColumns = configs.image_templates || ['id', 'preview', 'description', 'width', 'height', 'modified_date'];
+
+    if (templates.length === 0) {
+      container.style.display = 'none';
+      noDataMsg.style.display = 'block';
+    } else {
+      container.style.display = 'block';
+      noDataMsg.style.display = 'none';
+      createDataGrid(
+        container,
+        templates,
+        (row) => editImageTemplate(row),
+        (row) => deleteImageTemplate(row),
+        visibleColumns,
+        imageTemplatesPage,
+        loadImageTemplates
+      );
+    }
+  } catch (error) {
+    emitComponentError('image-templates', 'Error loading image templates', error);
+    console.error('Error loading image templates:', error);
+  }
+}
+
+async function editImageTemplate(row) {
+  if (!requireAdmin('Editing image templates')) return;
+
+  const response = await get(`/api/ui-flows-beta/image-templates/${row.id}`);
+  const template = response.data || response;
+  const modal = document.getElementById('edit-image-template-modal');
+
+  document.getElementById('image-template-error-message').textContent = '';
+  document.getElementById('edit-image-template-id').value = template.id;
+  document.getElementById('edit-image-template-description').value = template.description || '';
+  document.getElementById('edit-image-template-source-url').value = template.sourceUrl || '';
+  document.getElementById('edit-image-template-size').value = `${template.width || 0} x ${template.height || 0}`;
+  document.getElementById('edit-image-template-created-date').value = formatEpochDate(template.createdDate);
+  document.getElementById('edit-image-template-modified-date').value = formatEpochDate(template.modifiedDate);
+
+  const preview = document.getElementById('edit-image-template-preview');
+  preview.src = template.imageUrl || '';
+  preview.style.display = template.imageUrl ? 'block' : 'none';
+
+  modal.style.display = 'flex';
+}
+
+async function saveImageTemplate() {
+  const id = document.getElementById('edit-image-template-id').value;
+  const description = document.getElementById('edit-image-template-description').value.trim();
+  const errorMessage = document.getElementById('image-template-error-message');
+
+  if (!description) {
+    errorMessage.textContent = 'Description is required.';
+    return;
+  }
+
+  const result = await put(`/api/ui-flows-beta/image-templates/${id}`, { description });
+  if (result.success || result.data) {
+    errorMessage.textContent = '';
+    closeModal();
+    loadImageTemplates();
+  } else {
+    errorMessage.textContent = result.error || 'Error saving image template';
+  }
+}
+
+let imageTemplateToDelete = null;
+
+function deleteImageTemplate(row) {
+  if (!requireAdmin('Deleting image templates')) return;
+
+  imageTemplateToDelete = row;
+  document.getElementById('delete-image-template-description').textContent = row.description || `Template ${row.id}`;
+  document.getElementById('delete-image-template-modal').style.display = 'flex';
+}
+
+async function confirmDeleteImageTemplate() {
+  if (!imageTemplateToDelete) return;
+
+  const result = await del(`/api/ui-flows-beta/image-templates/${imageTemplateToDelete.id}`);
+  if (result.success) {
+    closeModal();
+    loadImageTemplates();
+    imageTemplateToDelete = null;
+  }
+}
+
 function createDataGrid(container, data, onEdit, onDelete, visibleColumns, pageState, loadFunction) {
   container.innerHTML = '';
   if (data.length === 0) return;
@@ -4737,13 +6320,31 @@ function createDataGrid(container, data, onEdit, onDelete, visibleColumns, pageS
       } else if (['last_task_name'].includes(key.toLowerCase()) && (!value || value === '')) {
         value = '...';
       }
+      if (key.toLowerCase() === 'preview') {
+        td.textContent = '';
+        if (value) {
+          const thumb = document.createElement('img');
+          thumb.src = value;
+          thumb.alt = row.description ? `${row.description} preview` : `Template ${row.id} preview`;
+          thumb.className = 'grid-thumbnail';
+          td.appendChild(thumb);
+        } else {
+          td.textContent = '...';
+        }
+        td.style.padding = index === 0 ? '4px 4px 4px 9px' : '4px';
+        td.style.lineHeight = '1.2';
+        td.style.textAlign = 'center';
+        td.classList.add('col-priority-1');
+        tr.appendChild(td);
+        return;
+      }
       td.textContent = value;
       td.style.padding = index === 0 ? '4px 4px 4px 9px' : '4px';
       td.style.lineHeight = '1.2';
       td.style.textAlign = 'left';
 
       // Add priority classes for responsive collapse
-      if (['id', 'username', 'key', 'value', 'name', 'modified_date', 'job_name'].includes(key)) {
+      if (['id', 'preview', 'username', 'key', 'value', 'name', 'modified_date', 'job_name'].includes(key)) {
         td.classList.add('col-priority-1'); // Always visible
       } else if (['admin', 'approved', 'status', 'created_by'].includes(key)) {
         td.classList.add('col-priority-2'); // Hide on medium screens

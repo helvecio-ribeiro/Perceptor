@@ -192,6 +192,14 @@
           </svg>
           <span>UI Flows</span>
         </a></li>
+        <li id="image-templates-menu-item" style="display: none;"><a href="#" onclick="showImageTemplates()">
+          <svg class="menu-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="4" y="4" width="16" height="16" rx="2" stroke="white" stroke-width="2"/>
+            <path d="M8 15l3-3 2 2 3-4 2 3" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="9" cy="9" r="1.5" fill="white"/>
+          </svg>
+          <span>Templates</span>
+        </a></li>
         <li id="settings-menu-item" style="display: none;"><a href="#" onclick="showSettings()">
           <svg class="menu-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
             <path d="M12 15a3 3 0 100-6 3 3 0 000 6z" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -205,6 +213,14 @@
             <path d="M7 8h.01M7 12h.01M7 16h.01M10 8h7M10 12h7M10 16h7" stroke="white" stroke-width="2" stroke-linecap="round"/>
           </svg>
           <span>Server Logs</span>
+        </a></li>
+        <li><a href="#" onclick="showHelp()">
+          <svg class="menu-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="12" cy="12" r="9" stroke="white" stroke-width="2"/>
+            <path d="M9.75 9a2.25 2.25 0 114.2 1.15c-.34.62-.92 1-1.41 1.39-.64.5-1.04.86-1.04 1.71v.25" stroke="white" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="12" cy="17" r="1" fill="white"/>
+          </svg>
+          <span>Help</span>
         </a></li>
       </ul>
     </div>
@@ -355,7 +371,9 @@
       <div id="engines-page" class="page" style="display: none;" data-component="engines"></div>
       <div id="prompts-page" class="page" style="display: none;" data-component="prompts"></div>
       <div id="ui-flows-page" class="page" style="display: none;" data-component="ui-flows"></div>
+      <div id="help-page" class="page" style="display: none;" data-component="help"></div>
       <div id="ui-flows-beta-page" class="page" style="display: none;" data-component="ui-flows-beta"></div>
+      <div id="image-templates-page" class="page" style="display: none;" data-component="image-templates"></div>
       <div id="settings-page" class="page" style="display: none;" data-component="settings"></div>
       <div id="layouts-page" class="page" style="display: none;" data-component="layouts"></div>
       <div id="dynamic-table-page" class="page" style="display: none;" data-component="dynamic-table"></div>

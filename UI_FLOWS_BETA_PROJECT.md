@@ -22,6 +22,9 @@ UI Flows Beta now acts as the recorder-backed creation experience for `UI Flows`
 
 - saved flows continue to use the existing `ui_flows/` folder
 - file persistence still goes through the normal file APIs
+- reusable image templates are stored in SQLite metadata plus `ui_flow_templates/` assets
+- temporary template captures are stored under `logs/tmp/ui-flow-templates/`
+- debug image-match overlays are stored under `logs/ui-flow-match-debug/`
 
 ## Current Capabilities
 
@@ -34,12 +37,23 @@ UI Flows Beta now acts as the recorder-backed creation experience for `UI Flows`
 - perform direct actions such as:
   - click directly on the preview
   - type
-  - clear and type
+  - clear + type
   - validate by text, id, or class
   - wait for by text, id, or class
   - scroll to an element by text, id, or class
   - scroll the page up or down by a pixel amount
   - click on an element by text, id, or class
+- support settings-backed macros in typed values with `{SETTING_KEY}` tokens
+- show a settings-key picker when the operator types `{` in the action input
+- show a special-key picker when the operator types `{{` in the action input
+- resolve those macros during live typing and preview execution while preserving the token in the saved flow definition
+- compile special-key tokens such as `{{TAB}}`, `{{ENTER}}`, arrows, delete, backspace, and escape into `pressKey` steps
+- expose an admin-only `Templates` page for browsing saved templates, editing descriptions, and deleting templates from the reusable library
+- support a dedicated `Click Image` action that:
+  - lets the operator capture a new template directly from the preview canvas
+  - requires a description before saving the captured template into the reusable library
+  - lets the operator search and reuse existing templates from the library
+  - records `clickImage` steps and executes them during live preview and runtime playback
 - save generated flow JSON into the existing UI flow storage model
 
 ## Current UX Shape
@@ -57,11 +71,26 @@ UI Flows Beta now acts as the recorder-backed creation experience for `UI Flows`
 The recorder can currently generate these non-standard step types for replay:
 
 - `clickElement`
+- `clickImage`
+- `pressKey`
 - `waitForElement`
 - `scrollToElement`
 - `scrollPage`
 
 Those are supported by the current `scripts/puppeteer-runner.js` implementation.
+
+## Preview and Playback Parity
+
+- shared DOM action helpers now live in `lib/ui-flow-dom-actions.cjs`
+- both preview (`routes/ui-flows-beta.js`) and playback (`scripts/puppeteer-runner.js`) use that shared layer for:
+  - recorded selector waits
+  - recorded selector changes
+  - `clickElement`
+  - `waitForElement`
+  - `assertElement`
+  - `scrollToElement`
+  - `pressKey`
+- that shared layer exists specifically to prevent recorder preview and runtime playback from drifting
 
 ## Position in Product
 

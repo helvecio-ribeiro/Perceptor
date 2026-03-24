@@ -1,0 +1,54 @@
+<div class="centered-content">
+  <div class="page-header">
+    <div class="page-title-actions">
+      <h3>Templates</h3>
+    </div>
+  </div>
+  <div id="image-templates-list"></div>
+  <div id="image-templates-no-data" class="no-data-message" style="display: none;">No image templates found.</div>
+</div>
+
+<div id="edit-image-template-modal" class="modal">
+  <div class="modal-content modal-md">
+    <div class="modal-header">
+      <h3>Edit Image Template</h3>
+      <div id="image-template-error-message" class="error-message"></div>
+    </div>
+    <div class="modal-body">
+      <label>ID <input id="edit-image-template-id" readonly></label>
+      <label>Description <input id="edit-image-template-description"></label>
+      <label>Preview</label>
+      <div class="image-template-preview-card">
+        <img id="edit-image-template-preview" class="image-template-preview" alt="Template preview">
+      </div>
+      <div class="image-template-meta-grid">
+        <label>Source URL <input id="edit-image-template-source-url" readonly></label>
+        <label>Size <input id="edit-image-template-size" readonly></label>
+        <label>Created Date <input id="edit-image-template-created-date" readonly></label>
+        <label>Modified Date <input id="edit-image-template-modified-date" readonly></label>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button onclick="saveImageTemplate()" id="image-template-save-btn">Save</button>
+      <button onclick="closeModal()" id="image-template-cancel-btn" class="cancel-btn">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<div id="delete-image-template-modal" class="modal">
+  <div class="modal-content modal-delete modal-sm">
+    <div class="modal-header">
+      <h3>Delete Image Template</h3>
+    </div>
+    <div class="modal-body" style="text-align: center;">
+      <p style="margin: 15px 0; line-height: 1.6;">
+        <strong>Attention!</strong> You are about to delete the following image template:<br/><br/><strong id="delete-image-template-description"></strong>.<br><br/>
+        Continue?
+      </p>
+    </div>
+    <div class="modal-footer">
+      <button onclick="confirmDeleteImageTemplate()" id="delete-image-template-ok-btn">Ok</button>
+      <button onclick="closeModal()" id="delete-image-template-cancel-btn" class="cancel-btn">Cancel</button>
+    </div>
+  </div>
+</div>

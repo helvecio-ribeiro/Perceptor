@@ -88,11 +88,31 @@ logs/tmp
 `scripts/puppeteer-runner.js` currently supports these Versa-added step types:
 
 - `clickElement`
+- `clickImage`
+- `pressKey`
 - `waitForElement` with `match` and `value`
 - `scrollToElement`
 - `scrollPage`
 
 That support exists so flows created in UI Flows Beta can replay without needing Chrome Recorder parity for every step.
+
+## Shared DOM Action Layer
+
+Recorder preview and runtime playback now share DOM-targeting behavior through:
+
+- `lib/ui-flow-dom-actions.cjs`
+
+That module is used for:
+
+- recorded selector waits
+- recorded selector changes
+- `clickElement`
+- `waitForElement`
+- `assertElement`
+- `scrollToElement`
+- `pressKey`
+
+When changing recorder target resolution or playback click behavior, update the shared module first rather than duplicating logic in both callers.
 
 ## Python Wrapper
 

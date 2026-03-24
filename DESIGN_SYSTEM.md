@@ -217,6 +217,69 @@ Rule:
 - prefer `.text-link-subtle` for page-level refresh actions
 - do not reintroduce standalone refresh SVG buttons in list page headers unless there is a specific reason
 
+### Content Primitives
+
+Use these when rendering readable long-form content such as Help articles or future rich-text documentation areas. Do not restyle headings, paragraphs, lists, and code blocks ad hoc per page if the content fits this pattern.
+
+#### `.content-body`
+
+This is the shared rich-text/documentation wrapper.
+
+It defines:
+
+- heading scale
+- body copy size and color
+- list reset and spacing
+- inline code styling
+- code block styling
+
+Current behavior:
+
+- `h2` is the primary content title
+- `h3` is the main section heading and includes a divider/top spacing
+- `h4` is the subsection heading
+- paragraphs and lists use the same base text size and muted content tone
+- bold text stays on the stronger text color
+- `.content-lead` gives the opening paragraph more prominence
+- `.content-callout` is used for note-style blocks
+- `.content-table-wrap` and `.content-table` handle structured reference tables
+- `.content-code-block` and `.content-code-label` style fenced code examples
+
+Usage example:
+
+```html
+<section class="help-article">
+  <div class="help-article-shell">
+    <div class="help-breadcrumb">Help / Core Workflows</div>
+    <div class="help-article-body content-body">
+      <h2>Jobs and Tasks</h2>
+      <h3>What a Job Is</h3>
+      <p>A job is a workflow made of ordered tasks.</p>
+    </div>
+  </div>
+</section>
+```
+
+Rules:
+
+- use `.content-body` whenever rendering documentation-like Markdown or rich text
+- page-specific containers may handle width, panels, and breadcrumbs
+- typography, list rendering, and code styling should come from `.content-body`
+- if a content area needs a variant, extend the system deliberately instead of overriding `.content-body` locally on a page
+
+Useful variants inside `.content-body`:
+
+- `.content-title`
+- `.content-section-title`
+- `.content-subsection-title`
+- `.content-lead`
+- `.content-rule`
+- `.content-callout`
+- `.content-code-block`
+- `.content-code-label`
+- `.content-table-wrap`
+- `.content-table`
+
 ### Panel and Surface Primitives
 
 #### `.chart-card`

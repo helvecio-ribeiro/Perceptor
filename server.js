@@ -85,6 +85,41 @@ app.use(session({
 }));
 app.use(express.static('public'));
 app.use('/static', express.static('static'));
+app.use('/docs', express.static('docs'));
+
+const helpDocsIndex = [
+  { id: 'overview', title: 'Overview', group: 'Start Here', path: 'user/01-overview.md' },
+  { id: 'getting-started', title: 'Getting Started', group: 'Start Here', path: 'user/02-getting-started.md' },
+  { id: 'jobs-and-tasks', title: 'Jobs and Tasks', group: 'Core Workflows', path: 'user/03-jobs-and-tasks.md' },
+  { id: 'runs-and-monitoring', title: 'Runs and Monitoring', group: 'Core Workflows', path: 'user/04-runs-and-monitoring.md' },
+  { id: 'engines-settings-prompts', title: 'Engines, Settings, and Prompts', group: 'Core Workflows', path: 'user/05-engines-settings-prompts.md' },
+  { id: 'ui-flows-and-templates', title: 'UI Flows and Templates', group: 'Core Workflows', path: 'user/06-ui-flows-and-templates.md' },
+  { id: 'layouts-and-dynamic-tables', title: 'Layouts and Dynamic Tables', group: 'Core Workflows', path: 'user/07-layouts-and-dynamic-tables.md' },
+  { id: 'troubleshooting-and-faq', title: 'Troubleshooting and FAQ', group: 'Troubleshooting', path: 'user/08-troubleshooting-and-faq.md' },
+];
+
+function extractHelpH3Sections(markdown) {
+  const text = String(markdown || '');
+  const matches = text.match(/^#{2,4}\s+(.+)$/gm) || [];
+  return matches
+    .map((line) => line.replace(/^#{2,4}\s+/, '').trim())
+    .filter(Boolean);
+}
+
+function buildHelpDocsMetadata() {
+  const docsRoot = path.join(__dirname, 'docs');
+  return helpDocsIndex.map((doc) => {
+    const absolutePath = path.join(docsRoot, doc.path);
+    const markdown = fs.readFileSync(absolutePath, 'utf8');
+    return {
+      ...doc,
+      url: `/docs/${doc.path}`,
+      sections: extractHelpH3Sections(markdown),
+    };
+  });
+}
+
+const helpDocsMetadata = buildHelpDocsMetadata();
 
 // API request logging middleware
 app.use('/api', (req, res, next) => {
@@ -122,6 +157,19 @@ app.use('/api', (req, res, next) => {
 app.use('/api', (req, res, next) => {
   res.set('Cache-Control', 'no-cache');
   next();
+});
+
+app.get('/api/help/index', (req, res) => {
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not logged in' });
+  }
+
+  try {
+    res.json({ docs: helpDocsMetadata });
+  } catch (error) {
+    console.error('Failed to build help index:', error);
+    res.status(500).json({ error: 'Failed to load help index' });
+  }
 });
 
 app.use('/api/auth', require('./routes/auth'));
