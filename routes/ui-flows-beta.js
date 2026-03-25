@@ -5,19 +5,13 @@ const fs = require('fs');
 const sqlite3 = require('better-sqlite3');
 const puppeteer = require('../scripts/node_modules/puppeteer');
 const { requireAuth, requireAdmin } = require('./access-control');
-const db = require('../db');
 const {
-  TEMPLATE_DIR,
   ensureTemplateStorage,
-  buildTempTemplatePath,
-  createImageTemplate,
   getImageTemplateById,
-  searchImageTemplates,
-  buildPermanentTemplateRelativePath,
-  updateImageTemplateDescription,
-  deactivateImageTemplate,
 } = require('../lib/ui-image-template-store');
 const { DEFAULT_THRESHOLD, runMatcher, writeDebugOverlay } = require('../lib/ui-image-matcher');
+const { createImageTemplatesRouter } = require('./ui-flows-beta-image-templates');
+const { delay, settlePage } = require('../lib/ui-flow-runtime-utils.cjs');
 const {
   applyRecordedChange,
   clickPageElement,
@@ -173,10 +167,6 @@ function parseTypedActionSegments(rawText) {
   return segments;
 }
 
-function delay(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 function serializeError(error) {
   if (!error) {
     return { message: 'Unknown error' };
@@ -224,18 +214,6 @@ async function setGeolocationForUrl(browserContext, page, url) {
   }
 }
 
-async function settlePage(page) {
-  try {
-    await Promise.race([
-      page.waitForNavigation({ waitUntil: 'load', timeout: 1800 }),
-      page.waitForNetworkIdle({ idleTime: 350, timeout: 1800 }),
-    ]);
-  } catch (_) {
-    // Best effort only.
-  }
-  await delay(250);
-}
-
 async function closeRecorderSession(userId) {
   const session = recorderSessions.get(userId);
   if (!session) return;
@@ -254,29 +232,6 @@ async function closeRecorderSession(userId) {
   } catch (_) {
     // Ignore close errors.
   }
-}
-
-function getTemplatePublicUrl(id) {
-  return `/api/ui-flows-beta/image-templates/${id}/image`;
-}
-
-function getTempTemplatePublicUrl(tempId) {
-  return `/api/ui-flows-beta/image-templates/temp/${encodeURIComponent(tempId)}/image`;
-}
-
-function sanitizeCaptureBox(payload) {
-  const x = Math.max(0, Math.round(Number(payload?.x) || 0));
-  const y = Math.max(0, Math.round(Number(payload?.y) || 0));
-  const width = Math.max(1, Math.round(Number(payload?.width) || 0));
-  const height = Math.max(1, Math.round(Number(payload?.height) || 0));
-  return { x, y, width, height };
-}
-
-function getSessionTempTemplate(session, tempId) {
-  if (!session || !session.tempTemplates || !tempId) {
-    return null;
-  }
-  return session.tempTemplates.get(String(tempId)) || null;
 }
 
 async function clickImageTemplate(page, step, debugLabel) {
@@ -314,48 +269,6 @@ async function clickImageTemplate(page, step, debugLabel) {
   } finally {
     fs.rmSync(screenshotPath, { force: true });
   }
-}
-
-function buildSelectorsForElement(element) {
-  if (!element) return [];
-
-  const selectors = [];
-  const add = (selector) => {
-    if (!selector || selectors.includes(selector)) return;
-    selectors.push(selector);
-  };
-
-  const tag = (element.tagName || '').toLowerCase();
-  const ariaLabel = (element.getAttribute('aria-label') || '').trim();
-  const id = element.id || '';
-  const name = (element.getAttribute('name') || '').trim();
-  const placeholder = (element.getAttribute('placeholder') || '').trim();
-  const role = (element.getAttribute('role') || '').trim();
-  const text = (element.innerText || element.textContent || '').replace(/\s+/g, ' ').trim();
-
-  let labelText = '';
-  if (id) {
-    const label = element.ownerDocument.querySelector(`label[for="${id.replace(/"/g, '\\"')}"]`);
-    if (label) {
-      labelText = (label.innerText || label.textContent || '').replace(/\s+/g, ' ').trim();
-    }
-  }
-  if (!labelText) {
-    const parentLabel = element.closest('label');
-    if (parentLabel) {
-      labelText = (parentLabel.innerText || parentLabel.textContent || '').replace(/\s+/g, ' ').trim();
-    }
-  }
-
-  if (ariaLabel) add(`aria/${ariaLabel}`);
-  if (labelText) add(`aria/${labelText}`);
-  if (id) add(`#${id}`);
-  if (name) add(`${tag || '*'}[name="${name.replace(/"/g, '\\"')}"]`);
-  if (placeholder) add(`${tag || '*'}[placeholder="${placeholder.replace(/"/g, '\\"')}"]`);
-  if ((tag === 'button' || tag === 'a' || role === 'button') && text) add(`text/${text}`);
-  if (tag) add(tag);
-
-  return selectors.slice(0, 5).map((selector) => [selector]);
 }
 
 async function getElementInfoAtPoint(page, x, y) {
@@ -744,208 +657,12 @@ function getInteractiveRecorderSession(userId) {
   return { session };
 }
 
-router.get('/image-templates', (req, res) => {
-  const search = String(req.query?.search || '').trim();
-  const limit = Math.max(1, Math.min(Number(req.query?.limit) || 100, 500));
-  try {
-    const templates = searchImageTemplates(search, limit).map((template) => ({
-      ...template,
-      imageUrl: getTemplatePublicUrl(template.id),
-    }));
-    res.json({ success: true, data: templates });
-  } catch (error) {
-    console.error('UI Flows Beta: failed to list image templates', serializeError(error));
-    res.status(500).json({ error: 'Unable to list image templates.' });
-  }
-});
-
-router.get('/image-templates/:id', (req, res) => {
-  try {
-    const template = getImageTemplateById(Number(req.params.id));
-    if (!template) {
-      return res.status(404).json({ error: 'Image template not found.' });
-    }
-    res.json({ success: true, data: { ...template, imageUrl: getTemplatePublicUrl(template.id) } });
-  } catch (error) {
-    console.error('UI Flows Beta: failed to load image template', serializeError(error));
-    res.status(500).json({ error: 'Unable to load image template.' });
-  }
-});
-
-router.get('/image-templates/:id/image', (req, res) => {
-  try {
-    const template = getImageTemplateById(Number(req.params.id));
-    if (!template) {
-      return res.status(404).json({ error: 'Image template not found.' });
-    }
-    res.sendFile(path.resolve(template.imagePath));
-  } catch (error) {
-    console.error('UI Flows Beta: failed to serve image template asset', serializeError(error));
-    res.status(500).json({ error: 'Unable to serve image template asset.' });
-  }
-});
-
-router.get('/image-templates/temp/:tempId/image', (req, res) => {
-  const session = recorderSessions.get(req.session.userId);
-  const tempTemplate = getSessionTempTemplate(session, req.params.tempId);
-  if (!tempTemplate) {
-    return res.status(404).json({ error: 'Temporary image template not found.' });
-  }
-  res.sendFile(path.resolve(tempTemplate.filePath));
-});
-
-router.post('/image-templates/capture', async (req, res) => {
-  const lookup = getInteractiveRecorderSession(req.session.userId);
-  if (lookup.error) {
-    return res.status(lookup.status).json({ error: lookup.error });
-  }
-  const { session } = lookup;
-
-  const box = sanitizeCaptureBox(req.body);
-  if (!box.width || !box.height) {
-    return res.status(400).json({ error: 'Capture width and height are required.' });
-  }
-
-  try {
-    const viewport = session.viewport || DEFAULT_VIEWPORT;
-    const maxWidth = Math.max(1, Number(viewport.width) || DEFAULT_VIEWPORT.width);
-    const maxHeight = Math.max(1, Number(viewport.height) || DEFAULT_VIEWPORT.height);
-    const clipX = Math.min(box.x, maxWidth - 1);
-    const clipY = Math.min(box.y, maxHeight - 1);
-    const clip = {
-      x: clipX,
-      y: clipY,
-      width: Math.max(1, Math.min(box.width, maxWidth - clipX)),
-      height: Math.max(1, Math.min(box.height, maxHeight - clipY)),
-    };
-    const tempId = crypto.randomUUID();
-    const filePath = buildTempTemplatePath(req.session.userId, tempId);
-    await session.page.screenshot({ path: filePath, type: 'png', clip });
-    const tempTemplate = {
-      id: tempId,
-      filePath,
-      width: clip.width,
-      height: clip.height,
-      clickOffsetX: Math.max(0, Math.min(Math.round(Number(req.body?.clickOffsetX) || Math.round(clip.width / 2)), clip.width)),
-      clickOffsetY: Math.max(0, Math.min(Math.round(Number(req.body?.clickOffsetY) || Math.round(clip.height / 2)), clip.height)),
-      sourceUrl: session.page.url(),
-      createdDate: Date.now(),
-    };
-    if (!session.tempTemplates) {
-      session.tempTemplates = new Map();
-    }
-    session.tempTemplates.set(tempId, tempTemplate);
-    res.json({
-      success: true,
-      data: {
-        id: tempTemplate.id,
-        width: tempTemplate.width,
-        height: tempTemplate.height,
-        clickOffsetX: tempTemplate.clickOffsetX,
-        clickOffsetY: tempTemplate.clickOffsetY,
-        sourceUrl: tempTemplate.sourceUrl,
-        imageUrl: getTempTemplatePublicUrl(tempTemplate.id),
-      },
-    });
-  } catch (error) {
-    console.error('UI Flows Beta: failed to capture image template', serializeError(error));
-    res.status(500).json({ error: `Unable to capture image template: ${error.message}` });
-  }
-});
-
-router.post('/image-templates', async (req, res) => {
-  const session = recorderSessions.get(req.session.userId);
-  const tempId = String(req.body?.tempId || '').trim();
-  const description = String(req.body?.description || '').trim();
-  const tempTemplate = getSessionTempTemplate(session, tempId);
-  if (!tempTemplate) {
-    return res.status(404).json({ error: 'Temporary image template not found.' });
-  }
-  if (!description) {
-    return res.status(400).json({ error: 'Description is required.' });
-  }
-
-  try {
-    const placeholderPath = buildPermanentTemplateRelativePath(`pending-${tempTemplate.id}`);
-    const created = createImageTemplate({
-      description,
-      imagePath: placeholderPath,
-      width: tempTemplate.width,
-      height: tempTemplate.height,
-      clickOffsetX: Math.max(0, Math.min(Math.round(Number(req.body?.clickOffsetX) || tempTemplate.clickOffsetX), tempTemplate.width)),
-      clickOffsetY: Math.max(0, Math.min(Math.round(Number(req.body?.clickOffsetY) || tempTemplate.clickOffsetY), tempTemplate.height)),
-      sourceUrl: tempTemplate.sourceUrl,
-      userId: req.session.userId,
-    });
-    const finalRelativePath = buildPermanentTemplateRelativePath(created.id);
-    const finalAbsolutePath = path.join(TEMPLATE_DIR, `${created.id}.png`);
-    fs.copyFileSync(tempTemplate.filePath, finalAbsolutePath);
-    db.prepare(`
-      UPDATE ui_image_templates
-      SET image_path = ?, modified_date = ?, modified_by = ?
-      WHERE id = ?
-    `).run(finalRelativePath, Math.floor(Date.now() / 1000), req.session.userId, created.id);
-    session.tempTemplates.delete(tempId);
-    res.json({
-      success: true,
-      data: {
-        ...getImageTemplateById(created.id),
-        imageUrl: getTemplatePublicUrl(created.id),
-      },
-    });
-  } catch (error) {
-    console.error('UI Flows Beta: failed to save image template', serializeError(error));
-    res.status(500).json({ error: `Unable to save image template: ${error.message}` });
-  }
-});
-
-router.put('/image-templates/:id', (req, res) => {
-  const templateId = Number(req.params.id);
-  const description = String(req.body?.description || '').trim();
-  if (!templateId) {
-    return res.status(400).json({ error: 'A valid image template id is required.' });
-  }
-  if (!description) {
-    return res.status(400).json({ error: 'Description is required.' });
-  }
-
-  try {
-    const existing = getImageTemplateById(templateId);
-    if (!existing) {
-      return res.status(404).json({ error: 'Image template not found.' });
-    }
-    const updated = updateImageTemplateDescription(templateId, description, req.session.userId);
-    res.json({
-      success: true,
-      data: {
-        ...updated,
-        imageUrl: getTemplatePublicUrl(updated.id),
-      },
-    });
-  } catch (error) {
-    console.error('UI Flows Beta: failed to update image template', serializeError(error));
-    res.status(500).json({ error: 'Unable to update image template.' });
-  }
-});
-
-router.delete('/image-templates/:id', (req, res) => {
-  const templateId = Number(req.params.id);
-  if (!templateId) {
-    return res.status(400).json({ error: 'A valid image template id is required.' });
-  }
-
-  try {
-    const existing = getImageTemplateById(templateId);
-    if (!existing) {
-      return res.status(404).json({ error: 'Image template not found.' });
-    }
-    deactivateImageTemplate(templateId, req.session.userId);
-    res.json({ success: true });
-  } catch (error) {
-    console.error('UI Flows Beta: failed to delete image template', serializeError(error));
-    res.status(500).json({ error: 'Unable to delete image template.' });
-  }
-});
+router.use('/image-templates', createImageTemplatesRouter({
+  recorderSessions,
+  DEFAULT_VIEWPORT,
+  serializeError,
+  getInteractiveRecorderSession,
+}));
 
 router.get('/session', async (req, res) => {
   const session = recorderSessions.get(req.session.userId);

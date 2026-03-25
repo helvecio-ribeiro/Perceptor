@@ -65,12 +65,22 @@ These are especially helpful for website automation and debugging task failures.
 
 ## Outcome Chart
 
-The Runs page can display a pass/fail outcome chart for the selected job.
+The Runs page shows a simple outcome timeline.
 
+- each dot is one completed run
 - green dots indicate passing runs
-- red dots indicate failed runs
+- red dots indicate failed or aborted runs
+- dots are ordered left to right by run history
 
-Click a point to open details for that run.
+By default, Versa shows the last 20 completed runs across all jobs.
+
+If you select a job, Versa shows up to 20 completed runs for that job.
+
+If you also enter `From run #`, Versa shows up to 20 runs starting from that run id.
+
+Hover a dot to see the run id, status, and timestamp.
+
+Click a dot to open details for that run.
 
 ## When A Run Fails
 

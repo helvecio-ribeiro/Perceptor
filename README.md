@@ -26,6 +26,7 @@ Notes:
 - `db.js` creates tables and applies ALTER-based migrations
 - `emailer.js` sends completion emails
 - `routes/ui-flows-beta.js` provides the Beta recorder backend using Puppeteer
+- `routes/ui-flows-beta-image-templates.js` provides the reusable template-library routes mounted under `/api/ui-flows-beta/image-templates`
 
 ### Frontend
 - `public/index.html` is the SPA shell
@@ -55,6 +56,9 @@ Notes:
 
 ### Runs and Scheduling
 - Runs can start immediately or be scheduled for later
+- The Runs page outcome chart now defaults to the last 20 completed runs across all jobs
+- When a job is selected, the outcome chart shows up to 20 completed runs for that job
+- When `From run #` is provided for a selected job, the outcome chart shows up to 20 runs starting at that run id
 - Scheduler polling:
   - scheduled-run scan every 10 seconds
   - task queue processing every 5 seconds
@@ -93,6 +97,8 @@ Notes:
 - Row CRUD is available through `/api/dynamic-tables/:tableName` endpoints
 
 ### Database Query Engine
+- Full documentation:
+  - [`DATABASE_QUERY_ENGINE_GUIDE.md`](/Users/helvecioribeiro/VisualStudio/Perceptor%20VS/DATABASE_QUERY_ENGINE_GUIDE.md)
 - Engine tasks can call the unified endpoint:
   - `POST /api/dynamic-tables/api/query`
 - Supported operations:
@@ -134,6 +140,7 @@ Notes:
   - `assertElement`
   - `scrollToElement`
   - `pressKey`
+- Preview and runtime also share the same post-step settle behavior through `lib/ui-flow-runtime-utils.cjs`
 - Job-triggered outputs are written to `logs/`:
   - `run_<id>.log`
   - `run_<id>_replay*.mp4`
@@ -167,6 +174,7 @@ Notes:
   - saving it into the reusable template library with a required description
   - selecting an existing template by description from the library
 - `Click Image` templates are stored as SQLite metadata plus image assets under `ui_flow_templates/`
+- Promotion of temporary captures into the reusable library is centralized in `lib/ui-image-template-store.js`
 - Stopping a recording opens a save modal that shows the recorded steps
 - That save modal also has a `Preview` action that starts a live Puppeteer-backed preview session, shows execution screenshots and step progress in a preview modal, and returns to the save modal when the preview is closed
 - Saving or overwriting a flow schedules a UI reset after a short delay
@@ -181,7 +189,7 @@ Notes:
   - run logs
   - replay videos
   - failure screenshots
-  - an outcomes chart for the selected job
+  - a single-rail outcomes timeline with green/red status dots and click-through run access
 
 ## Project Structure
 

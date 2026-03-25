@@ -3,11 +3,11 @@ import path from 'path';
 import sqlite3 from 'better-sqlite3';
 import crypto from 'crypto';
 import puppeteer from 'puppeteer';
-import { PuppeteerRunnerExtension } from '@puppeteer/replay';
 import { PuppeteerScreenRecorder } from 'puppeteer-screen-recorder';
 import uiImageTemplateStore from '../lib/ui-image-template-store.js';
 import uiImageMatcher from '../lib/ui-image-matcher.js';
 import domActions from '../lib/ui-flow-dom-actions.cjs';
+import runtimeUtils from '../lib/ui-flow-runtime-utils.cjs';
 
 const {
   applyRecordedChange: applyRecordedChangeShared,
@@ -18,6 +18,7 @@ const {
   waitForPageElement: waitForPageElementShared,
   waitForRecordedSelector: waitForRecordedSelectorShared,
 } = domActions;
+const { delay, settlePage } = runtimeUtils;
 
 /**
  * Puppeteer Engine Runner for Versa
@@ -25,23 +26,6 @@ const {
  * Replays Chrome DevTools Recorder JSON files with video capture
  * Usage: node puppeteer-runner.js <path_to_flow.json>
  */
-
-// Simple delay helper for pacing
-function delay(ms) {
-  return new Promise(resolve => setTimeout(resolve, ms));
-}
-
-async function settlePage(page) {
-  try {
-    await Promise.race([
-      page.waitForNavigation({ waitUntil: 'load', timeout: 1800 }),
-      page.waitForNetworkIdle({ idleTime: 350, timeout: 1800 }),
-    ]);
-  } catch (_) {
-    // Best effort only.
-  }
-  await delay(250);
-}
 
 function decryptSetting(encrypted) {
   const parts = String(encrypted).split(':');
@@ -283,11 +267,6 @@ async function run() {
     console.log('   Continuing without video…');
   }
 
-  // Create extension to execute recorder steps with increased timeout
-  const extension = new PuppeteerRunnerExtension(browser, page, {
-    timeout: 30000, // 30 seconds timeout for each step
-  });
-
   console.log('');
   console.log('▶️  Replaying steps…');
   console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
@@ -467,8 +446,19 @@ async function run() {
       if (step.type === 'navigate' && step.url) {
         await setGeolocationForUrl(step.url);
       }
-      // Execute step using PuppeteerRunnerExtension
-      if (step.type === 'assertElement') {
+      if (step.type === 'setViewport') {
+        if (!step.width || !step.height) {
+          throw new Error('setViewport requires width and height');
+        }
+        await page.setViewport({ width: step.width, height: step.height });
+        successCount++;
+      } else if (step.type === 'navigate') {
+        if (!step.url) {
+          throw new Error('navigate requires url');
+        }
+        await page.goto(step.url, { waitUntil: 'load' });
+        successCount++;
+      } else if (step.type === 'assertElement') {
         await validateElement(step.match, step.value);
         successCount++;
       } else if (step.type === 'click') {
@@ -501,72 +491,8 @@ async function run() {
           console.log(`    ✅ waitForElement matched ${(step.match || 'text')} "${String(step.value ?? '').trim()}"`);
         }
         successCount++;
-      } else if (typeof extension.runStep === 'function') {
-        await extension.runStep(step);
-        successCount++;
       } else {
-        // Fallback for basic step types if runStep doesn't exist
-        switch (step.type) {
-          case 'setViewport':
-            if (step.width && step.height) {
-              await page.setViewport({ width: step.width, height: step.height });
-              successCount++;
-            }
-            break;
-          case 'navigate':
-            if (step.url) {
-              await page.goto(step.url, { waitUntil: 'load' });
-              successCount++;
-            }
-            break;
-          case 'assertElement':
-            await validateElement(step.match, step.value);
-            successCount++;
-            break;
-          case 'click':
-            await clickRecordedStep(step);
-            successCount++;
-            break;
-          case 'change':
-            await applyRecordedChange(step);
-            successCount++;
-            break;
-          case 'clickElement':
-            await clickElement(step.match, step.value);
-            successCount++;
-            break;
-          case 'clickImage':
-            await clickImage(step, stepNum);
-            successCount++;
-            break;
-          case 'pressKey':
-            await pressStepKey(step.key, step.modifiers);
-            successCount++;
-            break;
-          case 'waitForElement':
-            if (Array.isArray(step.selectors) && step.selectors.length > 0) {
-              const selector = await waitForRecordedSelectorShared(page, step.selectors, step.timeoutMs || defaultTimeoutMs);
-              console.log(`    ✅ waitForElement matched selector="${selector}"`);
-            } else {
-              await waitForPageElementShared(page, step.match, step.value, step.timeoutMs || defaultTimeoutMs);
-              console.log(`    ✅ waitForElement matched ${(step.match || 'text')} "${String(step.value ?? '').trim()}"`);
-            }
-            successCount++;
-            break;
-          case 'scrollToElement':
-            await scrollToElement(step.match, step.value, step.block);
-            successCount++;
-            break;
-          case 'scrollPage':
-            await scrollPage(step.deltaY);
-            successCount++;
-            break;
-          default:
-            console.warn(
-              `    ⚠️  Unsupported step type "${step.type}" (PuppeteerRunnerExtension unavailable)`
-            );
-            failCount++;
-        }
+        throw new Error(`Unsupported step type "${step.type}"`);
       }
     } catch (err) {
       failCount++;

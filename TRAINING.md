@@ -173,6 +173,7 @@ Important limitation:
   - `scrollPage`
 - The Beta recorder uses those step types when generating flows
 - Preview and runtime DOM behavior is shared through `lib/ui-flow-dom-actions.cjs`
+- Preview and runtime settle/timing behavior is shared through `lib/ui-flow-runtime-utils.cjs`
 
 ## Practical Editing Guidance
 
@@ -200,8 +201,10 @@ Important limitation:
 
 - standard file CRUD lives in `routes/files.js`
 - Beta recorder logic lives in `routes/ui-flows-beta.js`
+- Beta template-library routes live in `routes/ui-flows-beta-image-templates.js`
 - Beta step replay support lives in `scripts/puppeteer-runner.js`
 - shared DOM replay logic lives in `lib/ui-flow-dom-actions.cjs`
+- template promotion from temporary captures into the reusable library lives in `lib/ui-image-template-store.js`
 - update the shared module first when changing target resolution or click semantics
 
 ## Useful Paths

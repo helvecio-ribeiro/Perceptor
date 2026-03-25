@@ -29,8 +29,14 @@ server.js
         +--> routes/ui-flows-beta.js
         |     - admin-only Puppeteer recorder backend
         |
+        +--> routes/ui-flows-beta-image-templates.js
+        |     - reusable image-template library routes
+        |
         +--> lib/ui-flow-dom-actions.cjs
         |     - shared DOM target resolution and interaction helpers
+        |
+        +--> lib/ui-flow-runtime-utils.cjs
+        |     - shared preview/runtime settle and timing helpers
         |
         v
 SQLite (perceptor.db)
@@ -75,7 +81,8 @@ SQLite (perceptor.db)
 3. SPA polls session state and displays screenshots/steps
 4. Actions like click, type, wait, validate, scroll, and click-image are sent through API calls
 5. Preview execution and job playback both use the shared DOM action layer for target resolution
-6. Final JSON is saved into `ui_flows/` through the file APIs
+6. Reusable image-template capture, save, and library management are served by the dedicated template router
+7. Final JSON is saved into `ui_flows/` through the file APIs
 
 ## Key Files
 
@@ -89,7 +96,9 @@ SQLite (perceptor.db)
 - Layout metadata: `routes/layouts.js`
 - File CRUD for prompts and flows: `routes/files.js`
 - UI Flows Beta backend: `routes/ui-flows-beta.js`
+- UI Flows Beta image-template routes: `routes/ui-flows-beta-image-templates.js`
 - Shared UI Flows DOM actions: `lib/ui-flow-dom-actions.cjs`
+- Shared UI Flows runtime helpers: `lib/ui-flow-runtime-utils.cjs`
 - SPA shell: `public/index.html`
 - SPA logic: `public/app.js`
 - Global styles: `public/styles.css`

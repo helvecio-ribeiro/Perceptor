@@ -72,6 +72,7 @@ router.get('/outcomes', (req, res) => {
   const hasJobFilter = Number.isInteger(jobId) && jobId > 0;
   const runIdMin = req.query.run_id_min ? parseInt(req.query.run_id_min, 10) : null;
   const hasRunIdMin = hasJobFilter && Number.isInteger(runIdMin) && runIdMin > 0;
+  const limit = 20;
   const whereClauses = ["runs.status IN ('finished', 'error', 'aborted')"];
   const params = [];
   const accessFilter = getAccessibleJobFilter(req.session.userId, 'jobs');
@@ -91,18 +92,33 @@ router.get('/outcomes', (req, res) => {
   }
   const whereSql = whereClauses.length ? `WHERE ${whereClauses.join(' AND ')}` : '';
 
-  const rows = db.prepare(`
-    SELECT runs.id, runs.status, jobs.name as job_name
-    FROM runs
-    JOIN jobs ON runs.job_id = jobs.id
-    ${whereSql}
-    ORDER BY runs.id ASC
-  `).all(params);
+  const rows = hasRunIdMin
+    ? db.prepare(`
+      SELECT runs.id, runs.status, runs.created_date, jobs.name as job_name
+      FROM runs
+      JOIN jobs ON runs.job_id = jobs.id
+      ${whereSql}
+      ORDER BY runs.id ASC
+      LIMIT ?
+    `).all([...params, limit])
+    : db.prepare(`
+      SELECT * FROM (
+        SELECT runs.id, runs.status, runs.created_date, jobs.name as job_name
+        FROM runs
+        JOIN jobs ON runs.job_id = jobs.id
+        ${whereSql}
+        ORDER BY runs.id DESC
+        LIMIT ?
+      )
+      ORDER BY id ASC
+    `).all([...params, limit]);
 
   const data = rows.map(row => ({
     id: row.id,
     value: row.status === 'finished' ? 100 : 0,
-    job_name: row.job_name
+    job_name: row.job_name,
+    status: row.status,
+    created_date: row.created_date
   }));
 
   res.json(data);

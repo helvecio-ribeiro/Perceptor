@@ -9,6 +9,7 @@ UI Flows Beta now acts as the recorder-backed creation experience for `UI Flows`
 ### Backend
 
 - route file: `routes/ui-flows-beta.js`
+- template route file: `routes/ui-flows-beta-image-templates.js`
 - mounted at: `/api/ui-flows-beta`
 - uses Puppeteer from `scripts/node_modules/puppeteer`
 - stores per-user recorder sessions in memory
@@ -82,6 +83,7 @@ Those are supported by the current `scripts/puppeteer-runner.js` implementation.
 ## Preview and Playback Parity
 
 - shared DOM action helpers now live in `lib/ui-flow-dom-actions.cjs`
+- shared preview/runtime settle behavior now lives in `lib/ui-flow-runtime-utils.cjs`
 - both preview (`routes/ui-flows-beta.js`) and playback (`scripts/puppeteer-runner.js`) use that shared layer for:
   - recorded selector waits
   - recorded selector changes
@@ -90,6 +92,9 @@ Those are supported by the current `scripts/puppeteer-runner.js` implementation.
   - `assertElement`
   - `scrollToElement`
   - `pressKey`
+- reusable template capture and promotion are now split cleanly:
+  - `routes/ui-flows-beta-image-templates.js` owns the HTTP route surface
+  - `lib/ui-image-template-store.js` owns template persistence and promotion of temporary captures into the reusable library
 - that shared layer exists specifically to prevent recorder preview and runtime playback from drifting
 
 ## Position in Product

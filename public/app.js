@@ -191,40 +191,44 @@ function getVersaAboutMarkup(options = {}) {
           </p>
         </section>
 
-        <section class="about-grid">
-          <article class="about-card content-body">
-            <h3>What It Can Do</h3>
+        <section class="about-card about-overview-panel content-body">
+          <section class="about-section-block">
+            <h3 class="about-section-title">What It Can Do</h3>
             <ul class="about-points">
               <li>Set up repeatable jobs for operational tasks that need to happen again and again.</li>
               <li>Run those jobs now or schedule them for later on a recurring cadence.</li>
               <li>Keep logs, outputs, and status history so users can see what happened.</li>
               <li>Notify owners when a run finishes or fails.</li>
             </ul>
-          </article>
+          </section>
 
-          <article class="about-card content-body">
-            <h3>Main Components</h3>
+          <hr class="content-rule">
+
+          <section class="about-section-block">
+            <h3 class="about-section-title">Main Components</h3>
             <ul class="about-points">
               <li><strong>Jobs</strong>: reusable workflows that describe the work to be done.</li>
               <li><strong>Runs</strong>: each execution of a job, with timing, results, and logs.</li>
               <li><strong>Layouts and Tables</strong>: imported spreadsheet-style data managed inside the system.</li>
               <li><strong>Engines</strong>: the different ways Versa can carry out a task behind the scenes.</li>
             </ul>
-          </article>
+          </section>
 
-          <article class="about-card content-body">
-            <h3>How It Helps</h3>
+          <hr class="content-rule">
+
+          <section class="about-section-block">
+            <h3 class="about-section-title">How It Helps</h3>
             <ul class="about-points">
               <li>Reduces repetitive manual work by turning it into a managed routine.</li>
               <li>Improves consistency because the same process can run the same way every time.</li>
               <li>Gives visibility into ownership, timing, and outcomes.</li>
               <li>Makes recurring work easier to maintain as teams grow or responsibilities change.</li>
             </ul>
-          </article>
+          </section>
         </section>
 
         <section class="about-card about-flow-card content-body">
-          <h3>How Recurring Tasks Work</h3>
+          <h3 class="about-section-title">How Recurring Tasks Work</h3>
           <div class="about-flow">
             <div class="about-step content-body">
               <span class="about-step-number">1</span>
@@ -1707,28 +1711,32 @@ function renderRunsOutcomeChart(data) {
     runsOutcomeChart.destroy();
   }
 
-  const labels = data.map(d => d.id);
-  const values = data.map(d => d.value);
+  const labels = data.map((d) => String(d.id));
   const rootStyles = getComputedStyle(document.documentElement);
   const passColor = (rootStyles.getPropertyValue('--color-success') || '#166534').trim();
   const failColor = (rootStyles.getPropertyValue('--color-danger') || '#b42318').trim();
-  const pointColors = values.map((value) => (value === 100 ? passColor : failColor));
+  const neutralLineColor = (rootStyles.getPropertyValue('--color-border') || '#d0dae7').trim();
+  const axisTextColor = (rootStyles.getPropertyValue('--color-text-muted') || '#5c6b82').trim();
+  const pointColors = data.map((point) => (point.status === 'finished' ? passColor : failColor));
+  const timelinePoints = data.map(() => 1);
 
   runsOutcomeChart = new Chart(ctx, {
     type: 'line',
     data: {
       labels,
       datasets: [{
-        label: 'Run Outcomes',
-        data: values,
-        borderColor: 'rgba(0, 123, 255, 0)',
+        label: 'Runs Timeline',
+        data: timelinePoints,
+        borderColor: neutralLineColor,
         backgroundColor: pointColors,
         pointBackgroundColor: pointColors,
-        pointBorderColor: pointColors,
-        borderWidth: 0,
-        showLine: false,
-        pointRadius: 3,
-        pointHoverRadius: 5,
+        pointBorderColor: '#ffffff',
+        pointBorderWidth: 2,
+        borderWidth: 2,
+        showLine: true,
+        tension: 0,
+        pointRadius: 6,
+        pointHoverRadius: 8,
         fill: false
       }]
     },
@@ -1737,21 +1745,59 @@ function renderRunsOutcomeChart(data) {
       maintainAspectRatio: false,
       scales: {
         y: {
-          min: 0,
-          max: 100,
+          min: 0.8,
+          max: 1.2,
+          display: false,
+          grid: {
+            display: false,
+            drawBorder: false
+          },
           ticks: {
-            stepSize: 100,
-            callback: (value) => {
-              if (value === 100) return 'Pass';
-              if (value === 0) return 'Fail';
-              return '';
+            display: false
+          }
+        },
+        x: {
+          ticks: {
+            color: axisTextColor,
+            maxRotation: 0,
+            autoSkip: false,
+            callback: (_value, index) => {
+              const count = labels.length;
+              if (count <= 12) return labels[index];
+              const step = Math.ceil(count / 10);
+              return index % step === 0 || index === count - 1 ? labels[index] : '';
             }
+          },
+          grid: {
+            drawBorder: false,
+            color: 'rgba(0,0,0,0)'
           }
         }
       },
       plugins: {
         legend: {
           display: false
+        },
+        tooltip: {
+          callbacks: {
+            title: (items) => {
+              const item = items?.[0];
+              if (!item) return '';
+              const point = data[item.dataIndex];
+              return point ? `Run #${point.id}` : '';
+            },
+            label: (context) => {
+              const point = data[context.dataIndex];
+              if (!point) return '';
+              const label = point.status === 'finished' ? 'Pass' : point.status === 'aborted' ? 'Aborted' : 'Fail';
+              return `Status: ${label}`;
+            },
+            afterLabel: (context) => {
+              const point = data[context.dataIndex];
+              if (!point?.created_date) return '';
+              return `Created: ${formatEpochDate(point.created_date)}`;
+            }
+          }
         }
       },
       onClick: (evt, elements) => {
