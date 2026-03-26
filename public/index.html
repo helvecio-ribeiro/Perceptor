@@ -55,20 +55,61 @@
 </head>
 <body>
   <header>
-    <button class="logo-button" onclick="showAboutVersa()" title="About Versa" aria-label="About Versa">
+    <button class="logo-button" onclick="showPublicHome()" title="Versa Home" aria-label="Versa Home">
       <img src="/static/logo-versa.png" alt="Versa Logo" class="logo">
     </button>
   </header>
   <div id="auth">
-    <div id="login-tile" class="auth-tile">
+    <div id="public-landing" class="public-landing">
+      <section class="public-hero">
+        <div class="public-hero-copy">
+          <div class="public-kicker">Open Source Workflow Automation</div>
+          <h1>Versa helps teams run recurring operational work with less manual follow-up.</h1>
+          <p class="public-lead">
+            Build jobs, schedule runs, automate browser tasks, query data, and keep a clear history of what happened.
+          </p>
+          <div class="public-hero-actions">
+            <button type="button" onclick="showLogin()">Login</button>
+            <button type="button" class="secondary-btn" onclick="showSignup()">Create Account</button>
+            <a class="text-link-subtle public-docs-link" href="#" onclick="window.open(window.location.origin + '/docs/user/README.md', '_blank', 'noopener'); return false;">Read Docs</a>
+          </div>
+        </div>
+        <div class="public-hero-panel">
+          <div class="public-hero-stat">
+            <span class="public-hero-stat-label">What Versa Covers</span>
+            <strong>Jobs, runs, UI flows, templates, dynamic tables, and engine-driven tasks</strong>
+          </div>
+          <div class="public-hero-stat">
+            <span class="public-hero-stat-label">Best Fit</span>
+            <strong>Internal automation, recurring operations, and browser-based workflows</strong>
+          </div>
+        </div>
+      </section>
+
+      <section class="public-feature-grid">
+        <article class="public-feature-card">
+          <h2>Build Repeatable Jobs</h2>
+          <p>Create ordered tasks with retries, notifications, and engine-specific parameters.</p>
+        </article>
+        <article class="public-feature-card">
+          <h2>Automate The Browser</h2>
+          <p>Record UI flows, replay them with Puppeteer, and use image templates when DOM selectors are unreliable.</p>
+        </article>
+        <article class="public-feature-card">
+          <h2>Work With Data</h2>
+          <p>Import spreadsheet-style data, query dynamic tables, and pass results from one task to the next.</p>
+        </article>
+      </section>
+    </div>
+    <div id="login-tile" class="auth-tile" style="display: none;">
       <h2>Login</h2>
       <input type="text" id="login-username" placeholder="Username" onkeypress="if(event.key==='Enter') login()" oninput="toggleChangePasswordLink()">
       <div class="password-wrapper">
         <input type="password" id="login-password" placeholder="Password" onkeypress="if(event.key==='Enter') login()">
         <button type="button" class="password-toggle" onclick="togglePasswordVisibility('login-password', this)">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" stroke="#666" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-            <circle cx="12" cy="12" r="3" stroke="#666" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
         </button>
       </div>
@@ -86,8 +127,8 @@
         <input type="password" id="signup-password" placeholder="Password" onkeypress="if(event.key==='Enter') signup()">
         <button type="button" class="password-toggle" onclick="togglePasswordVisibility('signup-password', this)">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" stroke="#666" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-            <circle cx="12" cy="12" r="3" stroke="#666" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
         </button>
       </div>
@@ -102,8 +143,8 @@
         <input type="password" id="change-password-current" placeholder="Current password" onkeypress="if(event.key==='Enter') changePassword()">
         <button type="button" class="password-toggle" onclick="togglePasswordVisibility('change-password-current', this)">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" stroke="#666" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-            <circle cx="12" cy="12" r="3" stroke="#666" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
         </button>
       </div>
@@ -111,8 +152,8 @@
         <input type="password" id="change-password-new" placeholder="New password" onkeypress="if(event.key==='Enter') changePassword()">
         <button type="button" class="password-toggle" onclick="togglePasswordVisibility('change-password-new', this)">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" stroke="#666" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-            <circle cx="12" cy="12" r="3" stroke="#666" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
         </button>
       </div>
@@ -120,8 +161,8 @@
         <input type="password" id="change-password-confirm" placeholder="Confirm new password" onkeypress="if(event.key==='Enter') changePassword()">
         <button type="button" class="password-toggle" onclick="togglePasswordVisibility('change-password-confirm', this)">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" stroke="#666" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-            <circle cx="12" cy="12" r="3" stroke="#666" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
         </button>
       </div>
@@ -320,9 +361,14 @@
           <div class="page-header job-editor-header">
             <div class="page-title-actions">
               <h3>Job Editor</h3>
-            </div>
-            <div class="page-actions">
-              <button id="job-editor-export-btn" onclick="exportJobPdf()" class="secondary-btn job-editor-export-btn" type="button" style="display: none;">Export PDF</button>
+              <button id="job-editor-export-btn" onclick="exportJobPdf()" class="add-btn job-editor-export-btn" type="button" aria-label="Export PDF" title="Export PDF" style="display: none;">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M14 3v5h5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M9 12h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                  <path d="M9 16h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                </svg>
+              </button>
             </div>
           </div>
           

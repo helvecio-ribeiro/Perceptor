@@ -51,6 +51,9 @@ Notes:
   - `Puppeteer`
   - `Database Query`
 - Supported helpers open automatically when the matching engine is selected and still allow a raw fallback for advanced values
+- The `Parameters` row exposes:
+  - a `variables` link for reusable settings and previous-task tokens
+  - a single `wiz` / `raw` mode button for supported helpers
 - Each task stores:
   - `name`
   - `description`
@@ -167,13 +170,14 @@ Notes:
 - Available direct actions currently include:
   - click on preview
   - type
-  - clear + type
+  - clear+type
   - validate by text, id, or class
   - wait for by text, id, or class
   - scroll to element
   - scroll page by direction and pixel delta
   - click on element by text, id, or class
   - click on image using a reusable template from the template library
+- The action strip now renders as a responsive icon-and-label toolbar instead of plain text buttons
 - When typing into the recorder input, entering `{` opens a settings-key picker sourced from the Settings table
 - When typing `{{`, the recorder opens a special-key picker for tokens such as `{{TAB}}`, `{{ENTER}}`, arrow keys, delete, and escape
 - Selecting a key inserts `{SETTING_KEY}` into the input and keeps the macro token in the saved flow JSON
@@ -209,7 +213,7 @@ Notes:
   - `{TASK_OUTPUT}` for the previous successful task stdout in the same run
   - `{TASK_FILE}` for the previous successful task `output_to` path in the same run
 - The editor blocks `{TASK_OUTPUT}` and `{TASK_FILE}` in the first task because no earlier task exists in that run
-- The job editor header uses the shared page-header pattern, and `Export PDF` is only shown when editing an existing job
+- The job editor header uses the shared page-header pattern, and the `Export PDF` action is an icon-only header control shown only when editing an existing job
 
 ## Project Structure
 

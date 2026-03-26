@@ -234,6 +234,71 @@ Rule:
 - prefer `.text-link-subtle` for page-level refresh actions
 - do not reintroduce standalone refresh SVG buttons in list page headers unless there is a specific reason
 
+### Compact Action Primitive
+
+#### `.action-icon-btn`
+
+Use this for compact inline actions inside dense surfaces such as:
+
+- grid row actions
+- reorder controls
+- quick-start/play actions
+- other low-chrome icon-only controls that should not look like bordered header icons
+
+Current behavior:
+
+- transparent background
+- no border
+- `currentColor` SVGs
+- subtle hover via opacity
+- disabled state through `.is-disabled`
+
+Rule:
+
+- use `.action-icon-btn` for dense inline actions
+- use `.icon-btn` for bordered/icon-chip controls
+- do not rebuild compact action styling inline in JS
+
+### Disclosure Primitive
+
+#### `.ui-flow-beta-modal-toggle`
+
+This is currently the project’s disclosure/toggle-button pattern:
+
+- text label
+- optional secondary status/count
+- chevron on the far right
+- click toggles visibility of a related content panel
+
+Current use:
+
+- `Recorded Steps` in the UI Flows Beta save modal
+
+Rule:
+
+- disclosure buttons are valid controls and should remain buttons, not links
+- when a new disclosure control matches this pattern, promote it deliberately instead of inventing a separate local toggle style
+
+### Toolbar Action Primitive
+
+#### `.toolbar-action-btn`
+
+Use this for dense toolbars where actions need to scan quickly but still remain self-explanatory.
+
+Current behavior:
+
+- inherits the secondary-button surface treatment
+- stacks `.toolbar-action-icon` above `.toolbar-action-label`
+- keeps a visible `.toolbar-action-label`
+- uses equal-width cells inside a responsive toolbar grid
+- reflows progressively with container width instead of relying on one abrupt breakpoint
+
+Rule:
+
+- prefer icon + label for recorder and tool-action strips
+- do not replace meaningful labels like `Validate` or `Click Image` with icon-only controls
+- keep icons on `currentColor` so selected and hover states remain centralized in CSS
+
 ### Content Primitives
 
 Use these when rendering readable long-form content such as Help articles or future rich-text documentation areas. Do not restyle headings, paragraphs, lists, and code blocks ad hoc per page if the content fits this pattern.

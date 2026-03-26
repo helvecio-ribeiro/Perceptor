@@ -11,7 +11,7 @@ It is rendered from:
 The page now follows the shared header pattern:
 
 - `Job Editor` is rendered as an `h3`
-- `Export PDF` appears in the header only when editing an existing job
+- `Export PDF` appears as an icon-only header action only when editing an existing job
 - `Tasks` has its own inline `+` action beside the section title
 
 ## Job Fields
@@ -48,7 +48,7 @@ Each task currently uses:
 - supported engines now expose parameter helpers directly inside the task card
 - the parameters row includes:
   - a `variables` reference link
-  - a `raw` / `wiz` mode toggle for supported engines
+  - a single `wiz` / `raw` mode button for supported engines
 - parameters are still stored in `tasks.parameters` as either:
   - a string
   - a JSON object that is stringified on save
@@ -121,6 +121,7 @@ POST /api/jobs/pdf
 Implementation:
 - generated in `routes/jobs.js`
 - uses `pdfkit`
+- triggered from the icon-only export action in the editor header when an existing job is open
 
 ## Output Files
 

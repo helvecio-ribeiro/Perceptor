@@ -28,13 +28,15 @@ If needed, use the inline `legacy editor` link to switch back to the legacy JSON
 The recorder currently supports actions such as:
 
 - `Type`
-- `Clear + Type`
+- `Clear+Type`
 - `Validate`
 - `Wait For`
 - `Scroll To`
 - `Scroll`
 - `Click On`
 - `Click Image`
+
+These actions appear in a responsive toolbar with an icon above each label, so the recorder remains readable as the page width changes.
 
 ## Typing With Settings
 

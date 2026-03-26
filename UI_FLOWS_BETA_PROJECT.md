@@ -38,7 +38,7 @@ UI Flows Beta now acts as the recorder-backed creation experience for `UI Flows`
 - perform direct actions such as:
   - click directly on the preview
   - type
-  - clear + type
+  - clear+type
   - validate by text, id, or class
   - wait for by text, id, or class
   - scroll to an element by text, id, or class
@@ -62,6 +62,7 @@ UI Flows Beta now acts as the recorder-backed creation experience for `UI Flows`
 - the page now uses a simple `UI Flows Beta` heading instead of the earlier collapsible intro card
 - when opened from `UI Flows` via the `+` action, the page switches into a `New UI Flow` creation mode
 - that creation mode exposes an inline `legacy editor` link
+- the action strip is now a responsive icon-and-label toolbar instead of plain text-only buttons
 - recorded-step review happens inside a save modal
 - that save modal also supports a `Preview` action that launches a live preview session, shows current execution screenshots with step highlighting, and then reopens the save modal when the preview is closed
 - the save modal can collapse or expand the recorded-step details

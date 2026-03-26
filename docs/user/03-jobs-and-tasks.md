@@ -44,7 +44,10 @@ When you choose a supported engine, the `Parameters` area can switch into a help
 - `Puppeteer`: choose a saved UI flow and add optional extra parameters
 - `Database Query`: build a common query through a guided form
 
-Use `wiz` for the guided helper and `raw` when you want to edit the underlying parameter text directly.
+Use the small mode button in the `Parameters` row:
+
+- `wiz` for the guided helper
+- `raw` when you want to edit the underlying parameter text directly
 
 The `variables` link beside `Parameters` opens a small reference panel for:
 
@@ -52,6 +55,8 @@ The `variables` link beside `Parameters` opens a small reference panel for:
 - previous-task variables like `{TASK_OUTPUT}` and `{TASK_FILE}`
 
 When the task is in raw mode, the same panel can insert those tokens into the parameter field for you.
+
+When you are editing an existing job, the `Job Editor` header also shows an export icon so you can generate a PDF summary of that job.
 
 ## Reusing The Previous Task Result
 

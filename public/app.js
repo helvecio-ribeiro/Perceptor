@@ -296,10 +296,21 @@ function showAboutVersa() {
 
   const loginTile = document.getElementById('login-tile');
   const signupTile = document.getElementById('signup-tile');
+  const publicLanding = document.getElementById('public-landing');
   const aboutTile = document.getElementById('about-auth');
+  if (publicLanding) publicLanding.style.display = 'none';
   if (loginTile) loginTile.style.display = 'none';
   if (signupTile) signupTile.style.display = 'none';
   if (aboutTile) aboutTile.style.display = 'block';
+}
+
+function showPublicHome() {
+  const appVisible = document.getElementById('app').style.display !== 'none';
+  if (appVisible) {
+    showAboutVersa();
+    return;
+  }
+  showPublicLanding();
 }
 
 function emitComponentEvent(target, eventName, detail) {
@@ -1171,6 +1182,8 @@ function formatEpochDate(epoch) {
 }
 
 function showSignup() {
+  const publicLanding = document.getElementById('public-landing');
+  if (publicLanding) publicLanding.style.display = 'none';
   document.getElementById('login-tile').style.display = 'none';
   document.getElementById('signup-tile').style.display = 'block';
   document.getElementById('change-password-tile').style.display = 'none';
@@ -1180,12 +1193,27 @@ function showSignup() {
 }
 
 function showLogin() {
+  const publicLanding = document.getElementById('public-landing');
+  if (publicLanding) publicLanding.style.display = 'none';
   document.getElementById('signup-tile').style.display = 'none';
   document.getElementById('login-tile').style.display = 'block';
   document.getElementById('change-password-tile').style.display = 'none';
   document.getElementById('about-auth').style.display = 'none';
   document.getElementById('signup-error-message').textContent = '';
   toggleChangePasswordLink();
+}
+
+function showPublicLanding() {
+  const publicLanding = document.getElementById('public-landing');
+  if (publicLanding) publicLanding.style.display = 'flex';
+  document.getElementById('login-tile').style.display = 'none';
+  document.getElementById('signup-tile').style.display = 'none';
+  document.getElementById('change-password-tile').style.display = 'none';
+  document.getElementById('about-auth').style.display = 'none';
+  document.getElementById('login-error-message').textContent = '';
+  document.getElementById('login-success-message').textContent = '';
+  document.getElementById('signup-error-message').textContent = '';
+  document.getElementById('change-password-error-message').textContent = '';
 }
 
 function toggleChangePasswordLink() {
@@ -1198,6 +1226,8 @@ function toggleChangePasswordLink() {
 function showChangePassword() {
   const loginUsername = document.getElementById('login-username').value.trim();
   if (!loginUsername) return;
+  const publicLanding = document.getElementById('public-landing');
+  if (publicLanding) publicLanding.style.display = 'none';
   document.getElementById('login-tile').style.display = 'none';
   document.getElementById('signup-tile').style.display = 'none';
   document.getElementById('about-auth').style.display = 'none';
@@ -1216,17 +1246,24 @@ function showAuth() {
   }
   document.getElementById('auth').style.display = 'flex';
   document.getElementById('app').style.display = 'none';
-  showLogin();
+  showPublicLanding();
+}
+
+function getPasswordToggleSvg(isVisible) {
+  if (isVisible) {
+    return '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="1" y1="1" x2="23" y2="23" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  }
+  return '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 }
 
 function togglePasswordVisibility(inputId, button) {
   const input = document.getElementById(inputId);
   if (input.type === 'password') {
     input.type = 'text';
-    button.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" stroke="#666" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="1" y1="1" x2="23" y2="23" stroke="#666" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    button.innerHTML = getPasswordToggleSvg(true);
   } else {
     input.type = 'password';
-    button.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" stroke="#666" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" stroke="#666" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    button.innerHTML = getPasswordToggleSvg(false);
   }
 }
 
@@ -2267,6 +2304,7 @@ async function logout() {
     ws.close();
   }
   ws = null;
+  showPublicLanding();
 }
 
 async function loadJobs() {
@@ -2810,6 +2848,28 @@ function createWizardRowControls(task, collectionKey) {
   });
   row.appendChild(addBtn);
   return row;
+}
+
+function createActionIconButton(svgMarkup, options = {}) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'action-icon-btn';
+  if (options.className) {
+    button.classList.add(options.className);
+  }
+  if (options.title) {
+    button.title = options.title;
+    button.setAttribute('aria-label', options.title);
+  }
+  button.innerHTML = svgMarkup;
+  if (options.disabled) {
+    button.disabled = true;
+    button.classList.add('is-disabled');
+  }
+  if (typeof options.onClick === 'function' && !options.disabled) {
+    button.addEventListener('click', options.onClick);
+  }
+  return button;
 }
 
 function createDeleteIconButton(onClick, ariaLabel = 'Delete') {
@@ -3664,31 +3724,18 @@ function renderEditorTasks() {
     // Actions
     const actions = document.createElement("div");
     actions.className = "editor-task-actions";
-
-    const styleEditorActionButton = (button, isDisabled) => {
-      button.style.background = '#fff';
-      button.style.border = 'none';
-      button.style.padding = '2px';
-      button.style.cursor = isDisabled ? 'default' : 'pointer';
-      button.style.color = isDisabled ? '#999' : '#333';
-    };
-
-    const upBtn = document.createElement("button");
-    upBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M6 15l6-6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    upBtn.disabled = (index === 0);
-    styleEditorActionButton(upBtn, upBtn.disabled);
-    upBtn.addEventListener("click", () => moveEditorTask(index, index - 1));
-
-    const downBtn = document.createElement("button");
-    downBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    downBtn.disabled = (index === currentJob.tasks.length - 1);
-    styleEditorActionButton(downBtn, downBtn.disabled);
-    downBtn.addEventListener("click", () => moveEditorTask(index, index + 1));
-
-    const removeBtn = document.createElement("button");
-    removeBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M3 6h18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 11v6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 11v6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    styleEditorActionButton(removeBtn, false);
-    removeBtn.addEventListener("click", () => removeEditorTask(index));
+    const upBtn = createActionIconButton(
+      '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M6 15l6-6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+      { title: 'Move task up', onClick: () => moveEditorTask(index, index - 1), disabled: index === 0 }
+    );
+    const downBtn = createActionIconButton(
+      '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+      { title: 'Move task down', onClick: () => moveEditorTask(index, index + 1), disabled: index === currentJob.tasks.length - 1 }
+    );
+    const removeBtn = createActionIconButton(
+      '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M3 6h18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 11v6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 11v6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+      { title: 'Delete task', onClick: () => removeEditorTask(index) }
+    );
 
     actions.appendChild(upBtn);
     actions.appendChild(downBtn);
@@ -7530,49 +7577,43 @@ function createDataGrid(container, data, onEdit, onDelete, visibleColumns, pageS
     // Collect all action buttons in an array
     const actionButtons = [];
     // Edit button
-    const editBtn = document.createElement('button');
-    editBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-    editBtn.onclick = () => onEdit(row);
-    editBtn.style.background = 'none';
-    editBtn.style.border = 'none';
-    editBtn.style.padding = '0';
-    editBtn.style.cursor = 'pointer';
+    const editBtn = createActionIconButton(
+      '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+      { title: 'Edit', onClick: () => onEdit(row) }
+    );
     actionButtons.push(editBtn);
 
     // Delete button
     if (onDelete) {
-      const deleteBtn = document.createElement('button');
-      deleteBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M3 6h18" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 11v6" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 11v6" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-      deleteBtn.style.background = 'none';
-      deleteBtn.style.border = 'none';
-      deleteBtn.style.padding = '0';
       // For runs, only enable delete for non-terminal statuses
       const inactiveStatuses = ['finished', 'error', 'aborted'];
       if (row.status && inactiveStatuses.includes(row.status)) {
-        deleteBtn.style.opacity = '0.3';
-        deleteBtn.style.cursor = 'not-allowed';
-        deleteBtn.onclick = null;
-        deleteBtn.title = 'Cannot delete completed runs';
+        const deleteBtn = createActionIconButton(
+          '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M3 6h18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 11v6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 11v6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+          { title: 'Cannot delete completed runs', disabled: true }
+        );
+        actionButtons.push(deleteBtn);
       } else {
-        deleteBtn.style.cursor = 'pointer';
-        deleteBtn.onclick = () => onDelete(row);
+        const deleteBtn = createActionIconButton(
+          '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M3 6h18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 11v6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 11v6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+          { title: 'Delete', onClick: () => onDelete(row) }
+        );
+        actionButtons.push(deleteBtn);
       }
-      actionButtons.push(deleteBtn);
     }
 
     // Quick Start button (Jobs UI only)
     if (typeof row === 'object' && row.hasOwnProperty('tasks')) {
-      const quickStartBtn = document.createElement('button');
-      quickStartBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="10" cy="10" r="9" stroke="#333" stroke-width="1"/><path d="M8 7l5 3-5 3V7z" fill="#333"/></svg>';
-      quickStartBtn.title = 'Quick Start';
-      quickStartBtn.style.background = 'none';
-      quickStartBtn.style.border = 'none';
-      quickStartBtn.style.padding = '0';
-      quickStartBtn.style.cursor = 'pointer';
-      quickStartBtn.addEventListener('click', async () => {
-        await post('/api/runs', { job_id: row.id, scheduled_time: Math.floor(Date.now() / 1000), status: 'scheduled' });
-        showRuns();
-      });
+      const quickStartBtn = createActionIconButton(
+        '<svg width="16" height="16" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="10" cy="10" r="9" stroke="currentColor" stroke-width="1"/><path d="M8 7l5 3-5 3V7z" fill="currentColor"/></svg>',
+        {
+          title: 'Quick Start',
+          onClick: async () => {
+            await post('/api/runs', { job_id: row.id, scheduled_time: Math.floor(Date.now() / 1000), status: 'scheduled' });
+            showRuns();
+          }
+        }
+      );
       actionButtons.push(quickStartBtn);
     }
 
@@ -8242,6 +8283,7 @@ function openAddDynamicRowModal() {
   fieldsContainer.innerHTML = '';
   modalTitle.textContent = 'Add Row';
   modalTitle.style.color = '#2d5016'; // Dark green
+  document.getElementById('dynamic-row-ok-btn').textContent = 'Create';
 
   // Get columns from the first row in the table to know structure
   // For now, create empty fields - we'll fetch table structure
@@ -8298,6 +8340,7 @@ function openEditDynamicRowModal(row) {
   fieldsContainer.innerHTML = '';
   modalTitle.textContent = 'Edit Row';
   modalTitle.style.color = '#1e3a5f'; // Dark blue
+  document.getElementById('dynamic-row-ok-btn').textContent = 'Save';
 
   const auditFields = ['id', 'created_date', 'modified_date', 'modified_by'];
   const sortedKeys = [
