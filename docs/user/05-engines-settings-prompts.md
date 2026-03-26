@@ -26,11 +26,23 @@ Examples:
 - data transformation
 - service integrations
 
+In the job editor, the Python parameter helper lets you:
+
+- pick a script from the current `python/` folder
+- add extra parameters after the script name
+- switch to raw mode if needed
+
 ### Puppeteer
 
 Use Puppeteer when the task should replay a saved UI flow file.
 
 This is the engine used for browser automation workflows.
+
+In the job editor, the Puppeteer parameter helper lets you:
+
+- pick a flow from the saved `ui_flows/` list
+- add optional extra runner parameters
+- switch to raw mode when needed
 
 ### Database Query And Table Work
 
@@ -52,6 +64,16 @@ Examples:
 - insert new accounts discovered by a browser automation task
 - use a table as a lookup source for IDs, emails, or account metadata
 - store operational results that later jobs should read
+
+In the job editor, the Database Query helper supports the common operations directly:
+
+- `select`
+- `insert`
+- `update`
+- `delete`
+- `upload`
+
+If an existing query uses advanced JSON fields that the helper does not support, Versa keeps that task in raw mode so the query can still be edited safely.
 
 ## Settings
 
@@ -83,3 +105,4 @@ Prompts are reusable text files stored in the Prompts area. They are useful when
 - Reuse prompt files instead of copying prompt text everywhere.
 - Review which engine a task uses before saving a job.
 - Use dynamic tables when the workflow needs data that should stay inside Versa and be updated over time.
+- Use `{TASK_OUTPUT}` or `{TASK_FILE}` only when a task truly depends on the immediately previous successful task in the same run.

@@ -182,6 +182,7 @@ app.use('/api/analytics', require('./routes/analytics'));
 app.use('/api/layouts', require('./routes/layouts'));
 app.use('/api/dynamic-tables', require('./routes/dynamic-tables'));
 app.use('/api/files', require('./routes/files'));
+app.use('/api/task-helpers', require('./routes/task-helpers'));
 app.use('/api/ui-flows-beta', uiFlowsBetaRouter);
 
 // Client-side error logging

@@ -92,6 +92,15 @@ Versa is an HTTPS Express application with a vanilla JavaScript SPA frontend and
   - `parameters`
   - `output_to`
   - `max_retries`
+- Task parameters are now engine-aware for:
+  - `Python`
+  - `Puppeteer`
+  - `Database Query`
+- Helper option data comes from `routes/task-helpers.js`
+- Helpers must round-trip existing saved values; unsupported advanced values stay in raw mode
+- Task parameters now also support run-scoped execution macros:
+  - `{TASK_OUTPUT}` for the previous successful task's stdout
+  - `{TASK_FILE}` for the previous successful task's resolved `output_to` path
 
 ### Runs
 

@@ -11,6 +11,9 @@ server.cert
 .env
 logs/
 python/.venv/
+python/__pycache__/
+**/__pycache__/
+*.pyc
 .vscode/
 ui_flows/*
 prompts/*

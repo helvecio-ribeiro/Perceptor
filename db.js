@@ -98,6 +98,17 @@ CREATE TABLE IF NOT EXISTS ui_image_templates (
   created_by INTEGER,
   modified_by INTEGER
 );
+
+CREATE TABLE IF NOT EXISTS run_task_outputs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  run_id INTEGER NOT NULL,
+  task_id INTEGER NOT NULL,
+  task_name TEXT,
+  output_text TEXT,
+  output_file TEXT,
+  created_date INTEGER,
+  UNIQUE(run_id, task_id)
+);
 `);
 
 try {
