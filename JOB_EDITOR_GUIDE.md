@@ -8,6 +8,12 @@ It is rendered from:
 - `public/index.html`
 - `public/app.js`
 
+The page now follows the shared header pattern:
+
+- `Job Editor` is rendered as an `h3`
+- `Export PDF` appears in the header only when editing an existing job
+- `Tasks` has its own inline `+` action beside the section title
+
 ## Job Fields
 
 The editor currently saves:
@@ -39,9 +45,61 @@ Each task currently uses:
 
 - tasks can be added, removed, and reordered
 - engines are loaded from `/api/engines?all=true`
-- parameters are stored as raw text unless they parse as JSON later
+- supported engines now expose parameter helpers directly inside the task card
+- the parameters row includes:
+  - a `variables` reference link
+  - a `raw` / `wiz` mode toggle for supported engines
+- parameters are still stored in `tasks.parameters` as either:
+  - a string
+  - a JSON object that is stringified on save
 - `output_to` is optional
 - `max_retries` defaults to `0`
+
+## Engine-aware Parameter Helpers
+
+### Python
+
+- data source: `GET /api/task-helpers/python-scripts`
+- lets the operator choose a `.py` file from `python/`
+- allows additional parameters after the script selection
+- serializes back into the existing string parameter format
+
+### Puppeteer
+
+- data source: `GET /api/task-helpers/ui-flows`
+- lets the operator choose a saved flow from `ui_flows/`
+- allows optional extra runner parameters
+- serializes back into the existing string parameter format
+
+### Database Query
+
+- data source: `GET /api/task-helpers/dynamic-tables`
+- provides a structured builder for:
+  - `select`
+  - `insert`
+  - `update`
+  - `delete`
+  - `upload`
+- serializes back into the same JSON query object expected by the runtime
+- uses raw mode automatically when the stored query contains advanced fields outside the supported helper subset
+
+## Edit / Rehydrate Rules
+
+- reopening a saved job hydrates helper state from the current `task.parameters` value
+- if a valid parameter set is too advanced for a helper, the editor keeps that task in raw mode
+- helper-only UI state is not saved with the job payload
+
+## Variables Reference
+
+The parameters row now includes a `variables` link.
+
+It opens a compact modal that documents and, in raw mode, can insert:
+
+- `{SETTING_KEY}` values sourced from the Settings table
+- `{TASK_OUTPUT}` for the previous successful task's stdout text
+- `{TASK_FILE}` for the previous successful task's resolved `output_to` path
+
+Insertion is only enabled when the current task is in raw mode, so guided helpers cannot drift out of sync.
 
 ## Save Behavior
 
@@ -89,6 +147,10 @@ This resolution does not happen in the job save API itself.
 
 - There is no standalone tasks page
 - The old `agent` terminology is stale; the implementation uses engines
+- During execution, task parameters can use:
+  - `{TASK_OUTPUT}` for the previous successful task's stdout
+  - `{TASK_FILE}` for the previous successful task's resolved `output_to` path
+- The first task in a job cannot use `{TASK_OUTPUT}` or `{TASK_FILE}` because there is no earlier task in that run
 - Validation requires:
   - job name
   - job description

@@ -90,6 +90,15 @@ const helpState = {
   index: [],
   indexLoaded: false,
 };
+const taskVariablesState = {
+  settingsKeys: [],
+  settingsKeysLoaded: false,
+  settingsKeysLoading: false,
+  activeTaskIndex: -1,
+  activeTextarea: null,
+  activeEngineName: '',
+  search: '',
+};
 const uiFlowsBetaState = {
   sessionActive: false,
   isRecording: false,
@@ -2341,6 +2350,1124 @@ let currentJob = {
 };
 
 let additionalRecipientsTokens = [];
+let jobEditorEnginesCache = [];
+let jobEditorEnginesPromise = null;
+const taskWizardOptionsCache = {
+  pythonScripts: null,
+  uiFlows: null,
+  dynamicTables: null,
+};
+const taskWizardOptionsPromises = {};
+
+function ensureTaskUiState(task) {
+  if (!task.__ui) {
+    task.__ui = {
+      rawMode: false,
+      advancedNotice: '',
+      loadError: '',
+    };
+  }
+  if (!task.__wizard) {
+    task.__wizard = null;
+  }
+  return task.__ui;
+}
+
+async function ensureJobEditorEnginesLoaded(force = false) {
+  if (jobEditorEnginesCache.length > 0 && !force) {
+    return jobEditorEnginesCache;
+  }
+  if (jobEditorEnginesPromise && !force) {
+    return jobEditorEnginesPromise;
+  }
+  jobEditorEnginesPromise = get('/api/engines?all=true')
+    .then((engines) => {
+      jobEditorEnginesCache = Array.isArray(engines) ? engines : [];
+      return jobEditorEnginesCache;
+    })
+    .finally(() => {
+      jobEditorEnginesPromise = null;
+    });
+  return jobEditorEnginesPromise;
+}
+
+function getJobEditorEngineById(engineId) {
+  if (!engineId) return null;
+  return jobEditorEnginesCache.find((engine) => Number(engine.id) === Number(engineId)) || null;
+}
+
+function normalizeEngineName(name) {
+  return String(name || '').trim().toLowerCase();
+}
+
+function getTaskWizardType(engine) {
+  const normalizedName = normalizeEngineName(engine?.name);
+  if (normalizedName === 'python' || normalizedName.includes(' python')) return 'python';
+  if (normalizedName.includes('puppeteer')) return 'puppeteer';
+  if (normalizedName.includes('database query')) return 'databaseQuery';
+  return null;
+}
+
+async function ensureTaskWizardOptions(kind) {
+  if (taskWizardOptionsCache[kind]) {
+    return taskWizardOptionsCache[kind];
+  }
+  if (taskWizardOptionsPromises[kind]) {
+    return taskWizardOptionsPromises[kind];
+  }
+
+  const endpointMap = {
+    pythonScripts: '/api/task-helpers/python-scripts',
+    uiFlows: '/api/task-helpers/ui-flows',
+    dynamicTables: '/api/task-helpers/dynamic-tables',
+  };
+  const endpoint = endpointMap[kind];
+  if (!endpoint) {
+    return [];
+  }
+
+  taskWizardOptionsPromises[kind] = get(endpoint)
+    .then((response) => {
+      const data = Array.isArray(response?.data) ? response.data : [];
+      taskWizardOptionsCache[kind] = data;
+      return data;
+    })
+    .finally(() => {
+      taskWizardOptionsPromises[kind] = null;
+    });
+  return taskWizardOptionsPromises[kind];
+}
+
+function basename(value) {
+  return String(value || '').split('/').pop();
+}
+
+function parseSimpleWizardValue(rawValue) {
+  const value = String(rawValue ?? '').trim();
+  if (value === '') return '';
+  if (value === 'true') return true;
+  if (value === 'false') return false;
+  if (value === 'null') return null;
+  if (/^-?\d+(\.\d+)?$/.test(value)) return Number(value);
+  if ((value.startsWith('{') && value.endsWith('}')) || (value.startsWith('[') && value.endsWith(']')) || (value.startsWith('"') && value.endsWith('"'))) {
+    try {
+      return JSON.parse(value);
+    } catch (_) {
+      return value;
+    }
+  }
+  return value;
+}
+
+function stringifyWizardValue(value) {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'string') return value;
+  if (typeof value === 'object') {
+    try {
+      return JSON.stringify(value);
+    } catch (_) {
+      return String(value);
+    }
+  }
+  return String(value);
+}
+
+function buildSimpleTokenParameters(firstToken, args) {
+  const normalizedFirst = String(firstToken || '').trim();
+  const normalizedArgs = String(args || '').trim();
+  if (!normalizedFirst) return '';
+  return normalizedArgs ? `${normalizedFirst} ${normalizedArgs}` : normalizedFirst;
+}
+
+function hydratePythonWizardState(parameters) {
+  if (parameters == null || parameters === '') {
+    return {
+      guided: true,
+      state: { script: '', args: '' },
+      advancedNotice: '',
+      error: '',
+    };
+  }
+  if (typeof parameters !== 'string') {
+    return {
+      guided: false,
+      state: null,
+      advancedNotice: 'This task uses non-string Python parameters. Raw mode is active.',
+      error: '',
+    };
+  }
+  const trimmed = parameters.trim();
+  if (!trimmed) {
+    return {
+      guided: true,
+      state: { script: '', args: '' },
+      advancedNotice: '',
+      error: '',
+    };
+  }
+  const match = trimmed.match(/^(\S+)(?:\s+([\s\S]*))?$/);
+  if (!match) {
+    return {
+      guided: false,
+      state: null,
+      advancedNotice: 'This Python command could not be mapped back into the helper. Raw mode is active.',
+      error: '',
+    };
+  }
+  return {
+    guided: true,
+    state: {
+      script: basename(match[1]),
+      args: match[2] || '',
+    },
+    advancedNotice: '',
+    error: '',
+  };
+}
+
+function serializePythonWizardState(state) {
+  return buildSimpleTokenParameters(state?.script, state?.args);
+}
+
+function hydratePuppeteerWizardState(parameters) {
+  if (parameters == null || parameters === '') {
+    return {
+      guided: true,
+      state: { flow: '', args: '' },
+      advancedNotice: '',
+      error: '',
+    };
+  }
+  if (typeof parameters !== 'string') {
+    return {
+      guided: false,
+      state: null,
+      advancedNotice: 'This task uses non-string Puppeteer parameters. Raw mode is active.',
+      error: '',
+    };
+  }
+  const trimmed = parameters.trim();
+  if (!trimmed) {
+    return {
+      guided: true,
+      state: { flow: '', args: '' },
+      advancedNotice: '',
+      error: '',
+    };
+  }
+  const match = trimmed.match(/^(\S+)(?:\s+([\s\S]*))?$/);
+  if (!match) {
+    return {
+      guided: false,
+      state: null,
+      advancedNotice: 'This Puppeteer command could not be mapped back into the helper. Raw mode is active.',
+      error: '',
+    };
+  }
+  return {
+    guided: true,
+    state: {
+      flow: basename(match[1]),
+      args: match[2] || '',
+    },
+    advancedNotice: '',
+    error: '',
+  };
+}
+
+function serializePuppeteerWizardState(state) {
+  return buildSimpleTokenParameters(state?.flow, state?.args);
+}
+
+function hydrateDatabaseQueryWizardState(parameters) {
+  const source = typeof parameters === 'string' ? parameters.trim() : parameters;
+  if (!source) {
+    return {
+      guided: true,
+      state: {
+        operation: 'select',
+        table: '',
+        columnsText: '',
+        conjunction: 'AND',
+        conditions: [{ column: '', operator: '=', value: '' }],
+        values: [{ column: '', value: '' }],
+        orderByColumn: '',
+        orderByDirection: 'ASC',
+        limit: '',
+        source: '',
+      },
+      advancedNotice: '',
+      error: '',
+    };
+  }
+
+  let parsed;
+  try {
+    parsed = typeof source === 'string' ? JSON.parse(source) : source;
+  } catch (error) {
+    return {
+      guided: false,
+      state: null,
+      advancedNotice: '',
+      error: `Invalid JSON: ${error.message}`,
+    };
+  }
+
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return {
+      guided: false,
+      state: null,
+      advancedNotice: 'The Database Query helper only supports JSON object parameters.',
+      error: '',
+    };
+  }
+
+  if (parsed.joins || parsed.groupBy || parsed.offset || (Array.isArray(parsed.orderBy) && parsed.orderBy.length > 1)) {
+    return {
+      guided: false,
+      state: null,
+      advancedNotice: 'This query uses advanced fields not supported by the helper. Raw mode is active.',
+      error: '',
+    };
+  }
+
+  const conditions = Array.isArray(parsed.where?.conditions) && parsed.where.conditions.length > 0
+    ? parsed.where.conditions.map((condition) => ({
+        column: condition.column || '',
+        operator: condition.operator || '=',
+        value: stringifyWizardValue(condition.value),
+      }))
+    : [{ column: '', operator: '=', value: '' }];
+
+  const valuesObject = parsed.values && typeof parsed.values === 'object' && !Array.isArray(parsed.values) ? parsed.values : {};
+  const values = Object.keys(valuesObject).length > 0
+    ? Object.entries(valuesObject).map(([column, value]) => ({
+        column,
+        value: stringifyWizardValue(value),
+      }))
+    : [{ column: '', value: '' }];
+
+  return {
+    guided: true,
+    state: {
+      operation: parsed.operation || 'select',
+      table: parsed.table || '',
+      columnsText: Array.isArray(parsed.columns) ? parsed.columns.join(', ') : '',
+      conjunction: parsed.where?.conjunction || 'AND',
+      conditions,
+      values,
+      orderByColumn: Array.isArray(parsed.orderBy) && parsed.orderBy[0] ? parsed.orderBy[0].column || '' : '',
+      orderByDirection: Array.isArray(parsed.orderBy) && parsed.orderBy[0] ? parsed.orderBy[0].direction || 'ASC' : 'ASC',
+      limit: parsed.limit != null ? String(parsed.limit) : '',
+      source: parsed.source || '',
+    },
+    advancedNotice: '',
+    error: '',
+  };
+}
+
+function serializeDatabaseQueryWizardState(state) {
+  const operation = state?.operation || 'select';
+  const query = {
+    operation,
+    table: String(state?.table || '').trim(),
+  };
+
+  const conditions = Array.isArray(state?.conditions)
+    ? state.conditions
+        .filter((condition) => String(condition.column || '').trim())
+        .map((condition) => ({
+          column: String(condition.column || '').trim(),
+          operator: String(condition.operator || '=').trim() || '=',
+          value: parseSimpleWizardValue(condition.value),
+        }))
+    : [];
+
+  const values = Array.isArray(state?.values)
+    ? state.values.reduce((acc, entry) => {
+        const column = String(entry.column || '').trim();
+        if (column) {
+          acc[column] = parseSimpleWizardValue(entry.value);
+        }
+        return acc;
+      }, {})
+    : {};
+
+  if (operation === 'select') {
+    const columns = String(state?.columnsText || '')
+      .split(',')
+      .map((value) => value.trim())
+      .filter(Boolean);
+    if (columns.length > 0) {
+      query.columns = columns;
+    }
+    if (conditions.length > 0) {
+      query.where = {
+        conjunction: state?.conjunction === 'OR' ? 'OR' : 'AND',
+        conditions,
+      };
+    }
+    if (state?.orderByColumn) {
+      query.orderBy = [{
+        column: String(state.orderByColumn).trim(),
+        direction: state?.orderByDirection === 'DESC' ? 'DESC' : 'ASC',
+      }];
+    }
+    if (state?.limit && !Number.isNaN(Number(state.limit))) {
+      query.limit = Number(state.limit);
+    }
+  } else if (operation === 'insert') {
+    query.values = values;
+  } else if (operation === 'update') {
+    query.values = values;
+    if (conditions.length > 0) {
+      query.where = {
+        conjunction: state?.conjunction === 'OR' ? 'OR' : 'AND',
+        conditions,
+      };
+    }
+  } else if (operation === 'delete') {
+    if (conditions.length > 0) {
+      query.where = {
+        conjunction: state?.conjunction === 'OR' ? 'OR' : 'AND',
+        conditions,
+      };
+    }
+  } else if (operation === 'upload') {
+    query.source = String(state?.source || '').trim();
+  }
+
+  return query;
+}
+
+function getWizardHydrator(type) {
+  if (type === 'python') return hydratePythonWizardState;
+  if (type === 'puppeteer') return hydratePuppeteerWizardState;
+  if (type === 'databaseQuery') return hydrateDatabaseQueryWizardState;
+  return null;
+}
+
+function getWizardSerializer(type) {
+  if (type === 'python') return serializePythonWizardState;
+  if (type === 'puppeteer') return serializePuppeteerWizardState;
+  if (type === 'databaseQuery') return serializeDatabaseQueryWizardState;
+  return null;
+}
+
+function hydrateTaskWizardState(task, wizardType) {
+  const ui = ensureTaskUiState(task);
+  const hydrator = getWizardHydrator(wizardType);
+  if (!hydrator) {
+    task.__wizard = null;
+    return;
+  }
+  const result = hydrator(task.parameters);
+  task.__wizard = result.state;
+  ui.advancedNotice = result.advancedNotice || '';
+  ui.loadError = result.error || '';
+  ui.rawMode = !result.guided;
+}
+
+function syncTaskParametersFromWizard(task, wizardType) {
+  if (!task || !task.__wizard) return;
+  const serializer = getWizardSerializer(wizardType);
+  if (!serializer) return;
+  task.parameters = serializer(task.__wizard);
+}
+
+function ensureTaskWizardHydrated(task, wizardType) {
+  const ui = ensureTaskUiState(task);
+  if (ui.wizardType !== wizardType || task.__wizard == null) {
+    ui.wizardType = wizardType;
+    hydrateTaskWizardState(task, wizardType);
+  }
+}
+
+function createTaskFieldWrapper(labelText) {
+  const wrapper = document.createElement('div');
+  const label = document.createElement('label');
+  label.textContent = labelText;
+  wrapper.appendChild(label);
+  return wrapper;
+}
+
+function createWizardRowControls(task, collectionKey) {
+  const row = document.createElement('div');
+  row.className = 'editor-task-helper-actions';
+
+  const addBtn = document.createElement('button');
+  addBtn.type = 'button';
+  addBtn.className = 'secondary-btn';
+  addBtn.textContent = collectionKey === 'conditions' ? 'Add Condition' : 'Add Value';
+  addBtn.addEventListener('click', () => {
+    if (collectionKey === 'conditions') {
+      task.__wizard.conditions.push({ column: '', operator: '=', value: '' });
+    } else {
+      task.__wizard.values.push({ column: '', value: '' });
+    }
+    syncTaskParametersFromWizard(task, 'databaseQuery');
+    renderEditorTasks();
+  });
+  row.appendChild(addBtn);
+  return row;
+}
+
+function createDeleteIconButton(onClick, ariaLabel = 'Delete') {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'icon-btn editor-task-helper-remove';
+  button.setAttribute('aria-label', ariaLabel);
+  button.innerHTML = '<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M3 6h18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 11v6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 11v6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  button.addEventListener('click', onClick);
+  return button;
+}
+
+function taskSupportsRawVariableInsert(task) {
+  if (!task) return false;
+  const ui = ensureTaskUiState(task);
+  const wizardType = ui.wizardType || getTaskWizardType(getJobEditorEngineById(task.engine_id));
+  return !wizardType || ui.rawMode;
+}
+
+function setActiveTaskVariablesTarget(index, textarea, engine) {
+  taskVariablesState.activeTaskIndex = Number.isInteger(index) ? index : -1;
+  taskVariablesState.activeTextarea = textarea || null;
+  taskVariablesState.activeEngineName = engine?.name || '';
+}
+
+async function ensureTaskVariablesSettingsLoaded() {
+  if (taskVariablesState.settingsKeysLoaded || taskVariablesState.settingsKeysLoading) {
+    return;
+  }
+  taskVariablesState.settingsKeysLoading = true;
+  try {
+    const response = await get('/api/task-helpers/settings-keys');
+    const rows = Array.isArray(response?.data) ? response.data : [];
+    taskVariablesState.settingsKeys = rows
+      .map((row) => String(row.key || '').trim())
+      .filter(Boolean);
+    taskVariablesState.settingsKeysLoaded = true;
+  } catch (error) {
+    console.error('Unable to load settings keys for task variables:', error);
+  } finally {
+    taskVariablesState.settingsKeysLoading = false;
+  }
+}
+
+function getTaskVariablesModalElements() {
+  return {
+    modal: document.getElementById('task-variables-modal'),
+    copy: document.getElementById('task-variables-modal-copy'),
+    search: document.getElementById('task-variables-search'),
+    insertHint: document.getElementById('task-variables-insert-hint'),
+    list: document.getElementById('task-variables-list'),
+    empty: document.getElementById('task-variables-empty'),
+  };
+}
+
+function getTaskVariablesCatalog() {
+  const settingsItems = (taskVariablesState.settingsKeys || []).map((key) => ({
+    token: `{${key}}`,
+    label: key,
+    type: 'Setting',
+    description: 'Reusable value from Settings.',
+  }));
+  return [
+    {
+      token: '{TASK_OUTPUT}',
+      label: 'TASK_OUTPUT',
+      type: 'Run',
+      description: 'Stdout text from the previous successful task in this run.',
+    },
+    {
+      token: '{TASK_FILE}',
+      label: 'TASK_FILE',
+      type: 'Run',
+      description: 'Resolved output file path from the previous successful task.',
+    },
+    ...settingsItems,
+  ];
+}
+
+function getFilteredTaskVariables() {
+  const query = String(taskVariablesState.search || '').trim().toUpperCase();
+  const items = getTaskVariablesCatalog();
+  if (!query) {
+    return items;
+  }
+  return items.filter((item) => (
+    item.label.toUpperCase().includes(query)
+    || item.token.toUpperCase().includes(query)
+    || item.type.toUpperCase().includes(query)
+    || item.description.toUpperCase().includes(query)
+  ));
+}
+
+function insertTaskVariableToken(token) {
+  const textarea = taskVariablesState.activeTextarea;
+  const taskIndex = taskVariablesState.activeTaskIndex;
+  if (!textarea || !Number.isInteger(taskIndex) || taskIndex < 0 || !currentJob?.tasks?.[taskIndex]) {
+    return;
+  }
+  const start = textarea.selectionStart ?? textarea.value.length;
+  const end = textarea.selectionEnd ?? textarea.value.length;
+  const nextValue = `${textarea.value.slice(0, start)}${token}${textarea.value.slice(end)}`;
+  textarea.value = nextValue;
+  textarea.focus();
+  textarea.setSelectionRange(start + token.length, start + token.length);
+  textarea.dispatchEvent(new Event('input', { bubbles: true }));
+  closeTaskVariablesModal();
+}
+
+function renderTaskVariablesModal() {
+  const { copy, insertHint, list, empty } = getTaskVariablesModalElements();
+  if (!copy || !insertHint || !list || !empty) {
+    return;
+  }
+
+  const task = currentJob?.tasks?.[taskVariablesState.activeTaskIndex] || null;
+  const canInsert = Boolean(taskVariablesState.activeTextarea && task && taskSupportsRawVariableInsert(task));
+  const engineName = taskVariablesState.activeEngineName || 'this engine';
+  copy.textContent = canInsert
+    ? `Insert reusable settings or previous-task variables into raw parameters for ${engineName}.`
+    : `Review reusable settings and previous-task variables for ${engineName}. Switch to raw mode to insert them directly.`;
+  insertHint.textContent = canInsert
+    ? 'Select a variable to insert it at the current cursor position.'
+    : 'Insertion is available when the task is in raw mode.';
+
+  list.innerHTML = '';
+  const items = getFilteredTaskVariables();
+  empty.style.display = items.length === 0 ? 'block' : 'none';
+
+  items.forEach((item) => {
+    const row = document.createElement('div');
+    row.className = 'task-variables-item';
+
+    const meta = document.createElement('div');
+    meta.className = 'task-variables-item-meta';
+
+    const type = document.createElement('div');
+    type.className = 'task-variables-item-type';
+    type.textContent = item.type;
+    meta.appendChild(type);
+
+    const token = document.createElement('div');
+    token.className = 'task-variables-item-token';
+    token.textContent = item.token;
+    meta.appendChild(token);
+
+    const description = document.createElement('div');
+    description.className = 'task-variables-item-description';
+    description.textContent = item.description;
+    meta.appendChild(description);
+
+    row.appendChild(meta);
+
+    if (canInsert) {
+      const insertBtn = document.createElement('button');
+      insertBtn.type = 'button';
+      insertBtn.className = 'text-link-subtle task-variables-insert-btn';
+      insertBtn.textContent = 'insert';
+      insertBtn.addEventListener('click', () => insertTaskVariableToken(item.token));
+      row.appendChild(insertBtn);
+    }
+
+    list.appendChild(row);
+  });
+}
+
+async function openTaskVariablesModal(index, textarea, engine) {
+  setActiveTaskVariablesTarget(index, textarea, engine);
+  taskVariablesState.search = '';
+  const { modal, search } = getTaskVariablesModalElements();
+  if (!modal) {
+    return;
+  }
+  modal.style.display = 'flex';
+  if (search) {
+    search.value = '';
+  }
+  renderTaskVariablesModal();
+  await ensureTaskVariablesSettingsLoaded();
+  renderTaskVariablesModal();
+  if (search) {
+    search.focus();
+  }
+}
+
+function closeTaskVariablesModal() {
+  const { modal, search } = getTaskVariablesModalElements();
+  if (modal) {
+    modal.style.display = 'none';
+  }
+  if (search) {
+    search.value = '';
+  }
+  taskVariablesState.search = '';
+}
+
+function bindTaskVariablesSearch() {
+  const { search } = getTaskVariablesModalElements();
+  if (!search || search.dataset.bound === 'true') {
+    return;
+  }
+  search.dataset.bound = 'true';
+  search.addEventListener('input', () => {
+    taskVariablesState.search = search.value || '';
+    renderTaskVariablesModal();
+  });
+}
+
+function renderPythonTaskWizard(task, container) {
+  const state = task.__wizard || { script: '', args: '' };
+  const options = taskWizardOptionsCache.pythonScripts || [];
+  if (!taskWizardOptionsCache.pythonScripts && !taskWizardOptionsPromises.pythonScripts) {
+    ensureTaskWizardOptions('pythonScripts').then(() => renderEditorTasks()).catch(() => renderEditorTasks());
+  }
+
+  const scriptWrapper = createTaskFieldWrapper('Script');
+  const select = document.createElement('select');
+  select.innerHTML = '<option value="">-- Select Python script --</option>';
+  options.forEach((entry) => {
+    const option = document.createElement('option');
+    option.value = entry.name;
+    option.textContent = entry.name;
+    if (entry.name === state.script) option.selected = true;
+    select.appendChild(option);
+  });
+  if (state.script && !options.some((entry) => entry.name === state.script)) {
+    const custom = document.createElement('option');
+    custom.value = state.script;
+    custom.textContent = `${state.script} (custom)`;
+    custom.selected = true;
+    select.appendChild(custom);
+  }
+  select.addEventListener('change', () => {
+    task.__wizard.script = select.value;
+    syncTaskParametersFromWizard(task, 'python');
+  });
+  scriptWrapper.appendChild(select);
+  container.appendChild(scriptWrapper);
+
+  const argsWrapper = createTaskFieldWrapper('Additional parameters');
+  const argsInput = document.createElement('input');
+  argsInput.type = 'text';
+  argsInput.placeholder = '--model lite --debug';
+  argsInput.value = state.args || '';
+  argsInput.addEventListener('input', () => {
+    task.__wizard.args = argsInput.value;
+    syncTaskParametersFromWizard(task, 'python');
+  });
+  argsWrapper.appendChild(argsInput);
+  container.appendChild(argsWrapper);
+}
+
+function renderPuppeteerTaskWizard(task, container) {
+  const state = task.__wizard || { flow: '', args: '' };
+  const options = taskWizardOptionsCache.uiFlows || [];
+  if (!taskWizardOptionsCache.uiFlows && !taskWizardOptionsPromises.uiFlows) {
+    ensureTaskWizardOptions('uiFlows').then(() => renderEditorTasks()).catch(() => renderEditorTasks());
+  }
+
+  const flowWrapper = createTaskFieldWrapper('UI Flow');
+  const select = document.createElement('select');
+  select.innerHTML = '<option value="">-- Select UI flow --</option>';
+  options.forEach((entry) => {
+    const option = document.createElement('option');
+    option.value = entry.name;
+    option.textContent = entry.name;
+    if (entry.name === state.flow) option.selected = true;
+    select.appendChild(option);
+  });
+  if (state.flow && !options.some((entry) => entry.name === state.flow)) {
+    const custom = document.createElement('option');
+    custom.value = state.flow;
+    custom.textContent = `${state.flow} (custom)`;
+    custom.selected = true;
+    select.appendChild(custom);
+  }
+  select.addEventListener('change', () => {
+    task.__wizard.flow = select.value;
+    syncTaskParametersFromWizard(task, 'puppeteer');
+  });
+  flowWrapper.appendChild(select);
+  container.appendChild(flowWrapper);
+
+  const argsWrapper = createTaskFieldWrapper('Additional parameters');
+  const argsInput = document.createElement('input');
+  argsInput.type = 'text';
+  argsInput.placeholder = '--headful';
+  argsInput.value = state.args || '';
+  argsInput.addEventListener('input', () => {
+    task.__wizard.args = argsInput.value;
+    syncTaskParametersFromWizard(task, 'puppeteer');
+  });
+  argsWrapper.appendChild(argsInput);
+  container.appendChild(argsWrapper);
+}
+
+function renderDatabaseQueryTaskWizard(task, container) {
+  const state = task.__wizard || hydrateDatabaseQueryWizardState('').state;
+  const options = taskWizardOptionsCache.dynamicTables || [];
+  if (!taskWizardOptionsCache.dynamicTables && !taskWizardOptionsPromises.dynamicTables) {
+    ensureTaskWizardOptions('dynamicTables').then(() => renderEditorTasks()).catch(() => renderEditorTasks());
+  }
+
+  const opWrapper = createTaskFieldWrapper('Operation');
+  const opSelect = document.createElement('select');
+  ['select', 'insert', 'update', 'delete', 'upload'].forEach((operation) => {
+    const option = document.createElement('option');
+    option.value = operation;
+    option.textContent = operation;
+    if (operation === state.operation) option.selected = true;
+    opSelect.appendChild(option);
+  });
+  opSelect.addEventListener('change', () => {
+    task.__wizard.operation = opSelect.value;
+    syncTaskParametersFromWizard(task, 'databaseQuery');
+    renderEditorTasks();
+  });
+  opWrapper.appendChild(opSelect);
+  container.appendChild(opWrapper);
+
+  const tableWrapper = createTaskFieldWrapper('Table');
+  const tableSelect = document.createElement('select');
+  tableSelect.innerHTML = '<option value="">-- Select table --</option>';
+  options.forEach((entry) => {
+    const option = document.createElement('option');
+    option.value = entry.table_name;
+    option.textContent = entry.name ? `${entry.name} (${entry.table_name})` : entry.table_name;
+    if (entry.table_name === state.table) option.selected = true;
+    tableSelect.appendChild(option);
+  });
+  if (state.table && !options.some((entry) => entry.table_name === state.table)) {
+    const custom = document.createElement('option');
+    custom.value = state.table;
+    custom.textContent = `${state.table} (custom)`;
+    custom.selected = true;
+    tableSelect.appendChild(custom);
+  }
+  tableSelect.addEventListener('change', () => {
+    task.__wizard.table = tableSelect.value;
+    syncTaskParametersFromWizard(task, 'databaseQuery');
+  });
+  tableWrapper.appendChild(tableSelect);
+  container.appendChild(tableWrapper);
+
+  const shouldShowConditions = ['select', 'update', 'delete'].includes(state.operation);
+  const shouldShowValues = ['insert', 'update'].includes(state.operation);
+
+  if (state.operation === 'select') {
+    const columnsWrapper = createTaskFieldWrapper('Columns');
+    const columnsInput = document.createElement('input');
+    columnsInput.type = 'text';
+    columnsInput.placeholder = 'status, created_date';
+    columnsInput.value = state.columnsText || '';
+    columnsInput.addEventListener('input', () => {
+      task.__wizard.columnsText = columnsInput.value;
+      syncTaskParametersFromWizard(task, 'databaseQuery');
+    });
+    columnsWrapper.appendChild(columnsInput);
+    container.appendChild(columnsWrapper);
+
+    const orderWrapper = createTaskFieldWrapper('Order by');
+    const orderRow = document.createElement('div');
+    orderRow.className = 'editor-task-helper-inline';
+    const orderColumn = document.createElement('input');
+    orderColumn.type = 'text';
+    orderColumn.placeholder = 'created_date';
+    orderColumn.value = state.orderByColumn || '';
+    orderColumn.addEventListener('input', () => {
+      task.__wizard.orderByColumn = orderColumn.value;
+      syncTaskParametersFromWizard(task, 'databaseQuery');
+    });
+    const orderDirection = document.createElement('select');
+    ['ASC', 'DESC'].forEach((direction) => {
+      const option = document.createElement('option');
+      option.value = direction;
+      option.textContent = direction;
+      if (direction === (state.orderByDirection || 'ASC')) option.selected = true;
+      orderDirection.appendChild(option);
+    });
+    orderDirection.addEventListener('change', () => {
+      task.__wizard.orderByDirection = orderDirection.value;
+      syncTaskParametersFromWizard(task, 'databaseQuery');
+    });
+    orderRow.appendChild(orderColumn);
+    orderRow.appendChild(orderDirection);
+    orderWrapper.appendChild(orderRow);
+    container.appendChild(orderWrapper);
+
+    const limitWrapper = createTaskFieldWrapper('Limit');
+    const limitInput = document.createElement('input');
+    limitInput.type = 'number';
+    limitInput.min = '1';
+    limitInput.placeholder = '100';
+    limitInput.value = state.limit || '';
+    limitInput.addEventListener('input', () => {
+      task.__wizard.limit = limitInput.value;
+      syncTaskParametersFromWizard(task, 'databaseQuery');
+    });
+    limitWrapper.appendChild(limitInput);
+    container.appendChild(limitWrapper);
+  }
+
+  if (shouldShowValues) {
+    const valuesSection = document.createElement('div');
+    valuesSection.className = 'editor-task-helper-group';
+    const valuesLabel = document.createElement('div');
+    valuesLabel.className = 'editor-task-helper-group-title';
+    valuesLabel.textContent = 'Values';
+    valuesSection.appendChild(valuesLabel);
+
+    (state.values || []).forEach((entry, valueIndex) => {
+      const row = document.createElement('div');
+      row.className = 'editor-task-helper-row';
+      const columnInput = document.createElement('input');
+      columnInput.type = 'text';
+      columnInput.placeholder = 'column';
+      columnInput.value = entry.column || '';
+      columnInput.addEventListener('input', () => {
+        task.__wizard.values[valueIndex].column = columnInput.value;
+        syncTaskParametersFromWizard(task, 'databaseQuery');
+      });
+      const valueInput = document.createElement('input');
+      valueInput.type = 'text';
+      valueInput.placeholder = 'value';
+      valueInput.value = entry.value || '';
+      valueInput.addEventListener('input', () => {
+        task.__wizard.values[valueIndex].value = valueInput.value;
+        syncTaskParametersFromWizard(task, 'databaseQuery');
+      });
+      const removeBtn = createDeleteIconButton(() => {
+        task.__wizard.values.splice(valueIndex, 1);
+        if (task.__wizard.values.length === 0) {
+          task.__wizard.values.push({ column: '', value: '' });
+        }
+        syncTaskParametersFromWizard(task, 'databaseQuery');
+        renderEditorTasks();
+      }, 'Delete value');
+      row.appendChild(columnInput);
+      row.appendChild(valueInput);
+      row.appendChild(removeBtn);
+      valuesSection.appendChild(row);
+    });
+
+    valuesSection.appendChild(createWizardRowControls(task, 'values'));
+    container.appendChild(valuesSection);
+  }
+
+  if (state.operation === 'upload') {
+    const sourceWrapper = createTaskFieldWrapper('Source CSV');
+    const sourceInput = document.createElement('input');
+    sourceInput.type = 'text';
+    sourceInput.placeholder = 'logs/tmp/data.csv';
+    sourceInput.value = state.source || '';
+    sourceInput.addEventListener('input', () => {
+      task.__wizard.source = sourceInput.value;
+      syncTaskParametersFromWizard(task, 'databaseQuery');
+    });
+    sourceWrapper.appendChild(sourceInput);
+    container.appendChild(sourceWrapper);
+  }
+
+  if (shouldShowConditions) {
+    const conjunctionWrapper = createTaskFieldWrapper('Condition logic');
+    const conjunctionSelect = document.createElement('select');
+    ['AND', 'OR'].forEach((value) => {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = value;
+      if (value === (state.conjunction || 'AND')) option.selected = true;
+      conjunctionSelect.appendChild(option);
+    });
+    conjunctionSelect.addEventListener('change', () => {
+      task.__wizard.conjunction = conjunctionSelect.value;
+      syncTaskParametersFromWizard(task, 'databaseQuery');
+    });
+    conjunctionWrapper.appendChild(conjunctionSelect);
+    container.appendChild(conjunctionWrapper);
+
+    const conditionsSection = document.createElement('div');
+    conditionsSection.className = 'editor-task-helper-group';
+    const conditionsLabel = document.createElement('div');
+    conditionsLabel.className = 'editor-task-helper-group-title';
+    conditionsLabel.textContent = 'Conditions';
+    conditionsSection.appendChild(conditionsLabel);
+
+    (state.conditions || []).forEach((condition, conditionIndex) => {
+      const row = document.createElement('div');
+      row.className = 'editor-task-helper-row editor-task-helper-row-wide';
+      const columnInput = document.createElement('input');
+      columnInput.type = 'text';
+      columnInput.placeholder = 'column';
+      columnInput.value = condition.column || '';
+      columnInput.addEventListener('input', () => {
+        task.__wizard.conditions[conditionIndex].column = columnInput.value;
+        syncTaskParametersFromWizard(task, 'databaseQuery');
+      });
+      const operatorSelect = document.createElement('select');
+      ['=', '!=', '>', '>=', '<', '<=', 'LIKE', 'IN', 'IS NULL', 'IS NOT NULL'].forEach((operator) => {
+        const option = document.createElement('option');
+        option.value = operator;
+        option.textContent = operator;
+        if (operator === (condition.operator || '=')) option.selected = true;
+        operatorSelect.appendChild(option);
+      });
+      operatorSelect.addEventListener('change', () => {
+        task.__wizard.conditions[conditionIndex].operator = operatorSelect.value;
+        syncTaskParametersFromWizard(task, 'databaseQuery');
+        renderEditorTasks();
+      });
+      const valueInput = document.createElement('input');
+      valueInput.type = 'text';
+      valueInput.placeholder = 'value';
+      valueInput.value = condition.value || '';
+      valueInput.disabled = ['IS NULL', 'IS NOT NULL'].includes(condition.operator || '=');
+      valueInput.addEventListener('input', () => {
+        task.__wizard.conditions[conditionIndex].value = valueInput.value;
+        syncTaskParametersFromWizard(task, 'databaseQuery');
+      });
+      const removeBtn = createDeleteIconButton(() => {
+        task.__wizard.conditions.splice(conditionIndex, 1);
+        if (task.__wizard.conditions.length === 0) {
+          task.__wizard.conditions.push({ column: '', operator: '=', value: '' });
+        }
+        syncTaskParametersFromWizard(task, 'databaseQuery');
+        renderEditorTasks();
+      }, 'Delete condition');
+      row.appendChild(columnInput);
+      row.appendChild(operatorSelect);
+      row.appendChild(valueInput);
+      row.appendChild(removeBtn);
+      conditionsSection.appendChild(row);
+    });
+
+    conditionsSection.appendChild(createWizardRowControls(task, 'conditions'));
+    container.appendChild(conditionsSection);
+  }
+}
+
+function renderTaskParametersEditor(task, index, body, engine) {
+  const wizardType = getTaskWizardType(engine);
+  const paramsWrapper = document.createElement('div');
+  const ui = ensureTaskUiState(task);
+
+  if (wizardType) {
+    ensureTaskWizardHydrated(task, wizardType);
+  }
+
+  const paramsHeader = document.createElement('div');
+  paramsHeader.className = 'editor-task-field-header';
+
+  const paramsLabel = document.createElement('label');
+  paramsLabel.textContent = 'Parameters';
+  paramsHeader.appendChild(paramsLabel);
+
+  const paramsTools = document.createElement('div');
+  paramsTools.className = 'editor-task-field-tools';
+
+  const variablesBtn = document.createElement('button');
+  variablesBtn.type = 'button';
+  variablesBtn.className = 'text-link-subtle editor-task-vars-link';
+  variablesBtn.textContent = 'variables';
+  variablesBtn.addEventListener('click', () => {
+    bindTaskVariablesSearch();
+    openTaskVariablesModal(index, paramsTextarea, engine);
+  });
+  paramsTools.appendChild(variablesBtn);
+
+  if (wizardType) {
+    const wizardBtn = document.createElement('button');
+    wizardBtn.type = 'button';
+    wizardBtn.className = 'editor-task-tool-btn';
+    wizardBtn.title = ui.rawMode ? 'Switch to guided mode' : 'Switch to raw mode';
+    wizardBtn.setAttribute('aria-label', ui.rawMode ? 'Switch to guided mode' : 'Switch to raw mode');
+    wizardBtn.setAttribute('aria-pressed', ui.rawMode ? 'false' : 'true');
+    if (!ui.rawMode) {
+      wizardBtn.classList.add('is-active');
+    }
+    wizardBtn.textContent = ui.rawMode ? 'raw' : 'wiz';
+    wizardBtn.addEventListener('click', () => {
+      ui.rawMode = !ui.rawMode;
+      if (!ui.rawMode) {
+        hydrateTaskWizardState(task, wizardType);
+      }
+      renderEditorTasks();
+    });
+    paramsTools.appendChild(wizardBtn);
+  }
+
+  paramsHeader.appendChild(paramsTools);
+  paramsWrapper.appendChild(paramsHeader);
+
+  const helperNotice = document.createElement('div');
+  helperNotice.className = ui.loadError ? 'editor-task-helper-error' : 'editor-task-helper-note';
+
+  if (wizardType) {
+    if (ui.loadError) {
+      helperNotice.className = 'editor-task-helper-error';
+      helperNotice.textContent = ui.loadError;
+      paramsWrapper.appendChild(helperNotice);
+    } else if (ui.advancedNotice) {
+      helperNotice.className = 'editor-task-helper-note';
+      helperNotice.textContent = ui.advancedNotice;
+      paramsWrapper.appendChild(helperNotice);
+    }
+
+    if (!ui.rawMode) {
+      const helperPanel = document.createElement('div');
+      helperPanel.className = 'editor-task-helper-panel';
+      if (wizardType === 'python') {
+        renderPythonTaskWizard(task, helperPanel);
+      } else if (wizardType === 'puppeteer') {
+        renderPuppeteerTaskWizard(task, helperPanel);
+      } else if (wizardType === 'databaseQuery') {
+        renderDatabaseQueryTaskWizard(task, helperPanel);
+      }
+      paramsWrapper.appendChild(helperPanel);
+    }
+  }
+
+  const paramsTextarea = document.createElement('textarea');
+  paramsTextarea.rows = wizardType === 'databaseQuery' ? 8 : 3;
+  paramsTextarea.placeholder = wizardType === 'databaseQuery'
+    ? 'Enter query JSON'
+    : 'Enter command parameters or arguments';
+  paramsTextarea.value = typeof task.parameters === 'object' && task.parameters !== null
+    ? JSON.stringify(task.parameters, null, 2)
+    : (task.parameters || '');
+  paramsTextarea.style.display = !wizardType || ui.rawMode ? 'block' : 'none';
+  paramsTextarea.addEventListener('focus', () => {
+    setActiveTaskVariablesTarget(index, paramsTextarea, engine);
+  });
+  paramsTextarea.addEventListener('click', () => {
+    setActiveTaskVariablesTarget(index, paramsTextarea, engine);
+  });
+  paramsTextarea.addEventListener('input', () => {
+    currentJob.tasks[index].parameters = paramsTextarea.value;
+    if (wizardType && ui.rawMode) {
+      ui.loadError = '';
+      ui.advancedNotice = '';
+    }
+  });
+  paramsWrapper.appendChild(paramsTextarea);
+
+  body.appendChild(paramsWrapper);
+}
+
+function sanitizeTaskForPersistence(task) {
+  return {
+    id: task.id || null,
+    name: task.name || '',
+    description: task.description || '',
+    engine_id: task.engine_id || null,
+    parameters: task.parameters,
+    output_to: task.output_to || '',
+    max_retries: task.max_retries != null ? task.max_retries : 0,
+    task_order: task.task_order != null ? task.task_order : null,
+  };
+}
 
 function addJob() {
   if (!requireAdmin('Creating jobs')) return;
@@ -2367,8 +3494,13 @@ function newJob() {
 }
 
 async function renderJobEditor() {
+  await ensureJobEditorEnginesLoaded();
   document.getElementById('jobDescription').value = currentJob.description || "";
   document.getElementById('jobName').value = currentJob.name || "";
+  const exportBtn = document.getElementById('job-editor-export-btn');
+  if (exportBtn) {
+    exportBtn.style.display = currentJob.id ? 'inline-flex' : 'none';
+  }
   const recipients = currentJob.additional_notification_recipients || "";
   additionalRecipientsTokens = recipients
     .split(/[;,]/)
@@ -2445,7 +3577,7 @@ function renderEditorTasks() {
   taskStatusEl.textContent = "";
 
   if (!currentJob.tasks || currentJob.tasks.length === 0) {
-    taskStatusEl.textContent = "No tasks defined yet. Use 'Add Task' to create one.";
+    taskStatusEl.textContent = "No tasks defined yet. Use '+' to create one.";
     return;
   }
 
@@ -2483,66 +3615,29 @@ function renderEditorTasks() {
     engineWrapper.appendChild(engineLabel);
 
     const engineSelect = document.createElement("select");
-
-    // Load engines from database
-    const loadEngineOptions = async () => {
-      try {
-        const engines = await get('/api/engines?all=true');
-
-        // Add default empty option
-        const emptyOpt = document.createElement("option");
-        emptyOpt.value = "";
-        emptyOpt.textContent = "-- select engine --";
-        engineSelect.appendChild(emptyOpt);
-
-        // Add engine options
-        engines.forEach(engine => {
-          const opt = document.createElement("option");
-          opt.value = engine.id;
-          opt.textContent = engine.name;
-          if (engine.id == (task.engine_id || "")) opt.selected = true;
-          engineSelect.appendChild(opt);
-        });
-      } catch (error) {
-        console.error('Failed to load engines:', error);
-      }
-    };
-
-    loadEngineOptions();
+    const emptyOpt = document.createElement("option");
+    emptyOpt.value = "";
+    emptyOpt.textContent = "-- select engine --";
+    engineSelect.appendChild(emptyOpt);
+    jobEditorEnginesCache.forEach((engine) => {
+      const opt = document.createElement("option");
+      opt.value = engine.id;
+      opt.textContent = engine.name;
+      if (engine.id == (task.engine_id || "")) opt.selected = true;
+      engineSelect.appendChild(opt);
+    });
 
     engineSelect.addEventListener("change", () => {
       currentJob.tasks[index].engine_id = engineSelect.value ? parseInt(engineSelect.value) : null;
-      updateParamsPlaceholder();
+      const ui = ensureTaskUiState(currentJob.tasks[index]);
+      ui.rawMode = false;
+      currentJob.tasks[index].__wizard = null;
+      renderEditorTasks();
     });
     engineWrapper.appendChild(engineSelect);
     body.appendChild(engineWrapper);
 
-    // Parameters
-    const paramsWrapper = document.createElement("div");
-    const paramsLabel = document.createElement("label");
-    paramsLabel.textContent = "Parameters";
-    paramsWrapper.appendChild(paramsLabel);
-
-    const paramsTextarea = document.createElement("textarea");
-    paramsTextarea.rows = 2;
-    if (typeof task.parameters === 'object' && task.parameters !== null) {
-      paramsTextarea.value = JSON.stringify(task.parameters, null, 2);
-    } else {
-      paramsTextarea.value = task.parameters || "";
-    }
-
-    const updateParamsPlaceholder = () => {
-      // Placeholder can be updated based on engine if needed
-      paramsTextarea.placeholder = "Enter command parameters or arguments";
-    };
-    updateParamsPlaceholder();
-
-    paramsTextarea.addEventListener("input", () => {
-      currentJob.tasks[index].parameters = paramsTextarea.value;
-    });
-
-    paramsWrapper.appendChild(paramsTextarea);
-    body.appendChild(paramsWrapper);
+    renderTaskParametersEditor(task, index, body, getJobEditorEngineById(task.engine_id));
 
     // Output to
     body.appendChild(createEditorInput("Output to", task.output_to || "",
@@ -2642,7 +3737,7 @@ function buildJobSummaryData() {
       additionalRecipientsTokens.join(', ')
     ),
     email_failures_only: document.getElementById('jobEmailFailuresOnly').checked ? 1 : 0,
-    tasks: Array.isArray(currentJob.tasks) ? currentJob.tasks : []
+    tasks: Array.isArray(currentJob.tasks) ? currentJob.tasks.map(sanitizeTaskForPersistence) : []
   };
 }
 
@@ -2744,15 +3839,26 @@ function updateJobFieldsFromInputs() {
     additionalRecipientsTokens.join(', ')
   );
   currentJob.email_failures_only = document.getElementById('jobEmailFailuresOnly').checked ? 1 : 0;
-  // Ensure output_to is updated from editor inputs
-  if (currentJob.tasks && Array.isArray(currentJob.tasks)) {
-    currentJob.tasks.forEach((task, idx) => {
-      const outputInput = document.querySelectorAll('.editor-task-body')[idx]?.querySelector('input[type="text"]');
-      if (outputInput) {
-        task.output_to = outputInput.value;
-      }
-    });
+}
+
+function getTaskParametersValidationText(task) {
+  if (!task) return '';
+  if (typeof task.parameters === 'string') {
+    return task.parameters;
   }
+  if (task.parameters && typeof task.parameters === 'object') {
+    try {
+      return JSON.stringify(task.parameters);
+    } catch (error) {
+      return '';
+    }
+  }
+  return '';
+}
+
+function hasPreviousTaskMacroReference(task) {
+  const text = getTaskParametersValidationText(task);
+  return /\{TASK_(OUTPUT|FILE)\}/.test(text);
 }
 
 function validateJobEditor() {
@@ -2790,6 +3896,9 @@ function validateJobEditor() {
       if (!task.parameters || (typeof task.parameters === 'string' ? task.parameters.trim() === "" : false)) {
         errors.push(`Task ${idx + 1}: parameters are required`);
       }
+      if (idx === 0 && hasPreviousTaskMacroReference(task)) {
+        errors.push('Task 1: TASK_OUTPUT and TASK_FILE require a previous successful task');
+      }
     });
   }
 
@@ -2813,7 +3922,7 @@ async function saveJobFromEditor() {
     status: currentJob.status || 'enabled',
     additional_notification_recipients: currentJob.additional_notification_recipients || '',
     email_failures_only: currentJob.email_failures_only || 0,
-    tasks: currentJob.tasks
+    tasks: Array.isArray(currentJob.tasks) ? currentJob.tasks.map(sanitizeTaskForPersistence) : []
   };
 
   let result;

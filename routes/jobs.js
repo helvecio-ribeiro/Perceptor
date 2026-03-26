@@ -237,33 +237,6 @@ router.post('/pdf', requireAdmin, (req, res) => {
   const doc = new PDFDocument({ margin: 48, size: 'A4' });
   doc.pipe(res);
 
-  const ensureSpace = (minHeight) => {
-    if (doc.y + minHeight > doc.page.height - doc.page.margins.bottom) {
-      doc.addPage();
-    }
-  };
-
-  const pageWidth = doc.page.width - doc.page.margins.left - doc.page.margins.right;
-  const sectionFontSize = 13;
-  const bodyFontSize = 10;
-  const indentSize = 12;
-
-  const writeFieldBlock = (label, value) => {
-    const safeValue = value === null || value === undefined ? '' : String(value);
-    doc.font('Helvetica-Bold').fontSize(bodyFontSize).text(label);
-    doc.font('Helvetica').fontSize(bodyFontSize).text(safeValue, { indent: indentSize, width: pageWidth - indentSize });
-    doc.moveDown(0.4);
-  };
-
-  const drawSeparator = () => {
-    const y = doc.y + 4;
-    doc.save();
-    doc.strokeColor('#333333').lineWidth(1);
-    doc.moveTo(doc.page.margins.left, y).lineTo(doc.page.width - doc.page.margins.right, y).stroke();
-    doc.restore();
-    doc.moveDown(0.8);
-  };
-
   const formatParams = (value) => {
     if (value === null || value === undefined) return '';
     if (typeof value === 'object') {
@@ -276,60 +249,213 @@ router.post('/pdf', requireAdmin, (req, res) => {
     return String(value);
   };
 
-  const logoPath = path.join(__dirname, '..', 'static', 'logo.png');
-  const headerTop = doc.page.margins.top;
-  if (fs.existsSync(logoPath)) {
-    doc.image(logoPath, doc.page.margins.left, headerTop, { width: 60 });
+  const pageWidth = doc.page.width - doc.page.margins.left - doc.page.margins.right;
+  const colors = {
+    ink: '#18212f',
+    muted: '#5f6b7c',
+    border: '#d6dde8',
+    surface: '#ffffff',
+    surfaceMuted: '#f7f8fb',
+    surfaceSoft: '#eef2f7',
+    surfaceDark: '#1e1e1e',
+    primary: '#1769e0',
+    primarySoft: '#e8f1ff',
+    white: '#ffffff',
+  };
+  // Export typography is mapped from the web design system in public/styles.css / DESIGN_SYSTEM.md.
+  // PDFKit uses point sizes instead of CSS pixels, so these values are a document-scale translation
+  // of the shared UI tokens rather than a literal 1:1 copy.
+  const typeScale = {
+    title: 15,       // maps to the compact export title, below --font-size-xl
+    section: 8,      // maps to label-sized section headings near --font-size-sm/xs
+    cardLabel: 7,    // maps to low-emphasis metadata labels
+    body: 9,         // maps to the main export body, near --font-size-sm
+    bodyStrong: 10.5,// maps to emphasized card headings, between --font-size-sm and --font-size-md
+    meta: 8,         // maps to muted metadata
+    metaSoft: 7.5,   // maps to low-emphasis secondary metadata
+    code: 7,         // maps to dense monospace output blocks
+  };
+  const logoPath = path.join(__dirname, '..', 'static', 'logo-versa.png');
+
+  const addHeader = () => {
+    const top = doc.page.margins.top;
+    const left = doc.page.margins.left;
+    doc.save();
+    doc.roundedRect(left, top, pageWidth, 68, 12)
+      .fillAndStroke(colors.surfaceDark, colors.surfaceDark);
+    doc.restore();
+
+    if (fs.existsSync(logoPath)) {
+      doc.image(logoPath, left + 16, top + 16, { width: 78 });
+    }
+
+    doc.fillColor(colors.white)
+      .font('Helvetica-Bold')
+      .fontSize(typeScale.title)
+      .text('Job Report', left + 112, top + 17, { width: pageWidth - 128 });
+
+    doc.fillColor('#d6dde8')
+      .font('Helvetica')
+      .fontSize(typeScale.meta)
+      .text(`Generated ${new Date().toLocaleString('en-US')}`, left + 112, top + 37, { width: pageWidth - 128 });
+
+    doc.y = top + 86;
+  };
+
+  const ensureSpace = (minHeight) => {
+    if (doc.y + minHeight > doc.page.height - doc.page.margins.bottom) {
+      doc.addPage();
+      addHeader();
+    }
+  };
+
+  const drawKeyValueGrid = (items) => {
+    const gap = 12;
+    const colWidth = (pageWidth - gap) / 2;
+    let cursorY = doc.y;
+    items.forEach((item, index) => {
+      const col = index % 2;
+      const row = Math.floor(index / 2);
+      const x = doc.page.margins.left + (col * (colWidth + gap));
+      const y = cursorY + (row * 58);
+      doc.save();
+      doc.roundedRect(x, y, colWidth, 46, 10)
+        .fillAndStroke(colors.surface, colors.border);
+      doc.restore();
+      doc.fillColor(colors.muted)
+        .font('Helvetica-Bold')
+        .fontSize(typeScale.cardLabel)
+        .text(item.label.toUpperCase(), x + 12, y + 10, { width: colWidth - 24 });
+      doc.fillColor(colors.ink)
+        .font('Helvetica')
+        .fontSize(typeScale.body)
+        .text(item.value || '—', x + 12, y + 22, { width: colWidth - 24 });
+    });
+    doc.y = cursorY + (Math.ceil(items.length / 2) * 58);
+  };
+
+  const drawTaskCard = (task, index) => {
+    const engineName = engineMap[task.engine_id] || task.engine_name || String(task.engine_id || '');
+    const params = formatParams(task.parameters);
+    const description = String(task.description || 'No description provided.');
+    const cardX = doc.page.margins.left;
+    const cardWidth = pageWidth;
+    const paramsHeight = params
+      ? Math.min(160, Math.max(40, doc.heightOfString(params, { width: cardWidth - 48, align: 'left' }) + 14))
+      : 0;
+    const descriptionHeight = Math.max(16, doc.heightOfString(description, { width: cardWidth - 32 }));
+    const cardHeight = 88 + descriptionHeight + (params ? paramsHeight + 20 : 0) + (task.output_to ? 16 : 0);
+
+    ensureSpace(cardHeight + 18);
+
+    const top = doc.y;
+    doc.save();
+    doc.roundedRect(cardX, top, cardWidth, cardHeight, 12)
+      .fillAndStroke(colors.surface, colors.border);
+    doc.restore();
+
+    doc.save();
+    doc.roundedRect(cardX + 14, top + 14, 22, 22, 11)
+      .fill(colors.primary);
+    doc.restore();
+    doc.fillColor('#ffffff')
+      .font('Helvetica-Bold')
+      .fontSize(typeScale.body)
+      .text(String(index + 1), cardX + 14, top + 19, { width: 22, align: 'center' });
+
+    doc.fillColor(colors.ink)
+      .font('Helvetica-Bold')
+      .fontSize(typeScale.bodyStrong)
+      .text(task.name || `Task ${index + 1}`, cardX + 46, top + 14, { width: cardWidth - 60 });
+
+    const metaParts = [engineName].filter(Boolean);
+    if (task.max_retries && Number(task.max_retries) > 0) {
+      metaParts.push(`Retries: ${task.max_retries}`);
+    }
+    if (task.output_to) {
+      metaParts.push(`Output: ${task.output_to}`);
+    }
+
+    doc.fillColor(colors.muted)
+      .font('Helvetica')
+      .fontSize(typeScale.metaSoft)
+      .text(metaParts.join('  •  '), cardX + 46, top + 30, { width: cardWidth - 60 });
+
+    doc.fillColor(colors.ink)
+      .font('Helvetica')
+      .fontSize(typeScale.meta)
+      .text(description, cardX + 16, top + 49, { width: cardWidth - 32 });
+
+    let cursorY = top + 49 + descriptionHeight + 12;
+
+    if (params) {
+      doc.fillColor(colors.muted)
+        .font('Helvetica-Bold')
+        .fontSize(typeScale.cardLabel)
+        .text('PARAMETERS', cardX + 16, cursorY, { width: cardWidth - 32 });
+      cursorY += 12;
+
+      doc.save();
+      doc.roundedRect(cardX + 16, cursorY, cardWidth - 32, paramsHeight, 10)
+        .fill(colors.surfaceSoft);
+      doc.restore();
+
+      doc.fillColor(colors.ink)
+        .font('Courier')
+        .fontSize(typeScale.code)
+        .text(params, cardX + 24, cursorY + 8, { width: cardWidth - 48, height: paramsHeight - 16 });
+    }
+
+    doc.y = top + cardHeight + 14;
+  };
+
+  addHeader();
+
+  doc.fillColor(colors.muted)
+    .font('Helvetica-Bold')
+    .fontSize(typeScale.section)
+    .text('JOB SUMMARY', doc.page.margins.left, doc.y, { width: pageWidth });
+  doc.moveDown(0.5);
+
+  drawKeyValueGrid([
+    { label: 'Job Name', value: job.name },
+    { label: 'Owner', value: job.owner_name || String(job.owner || '') },
+    { label: 'Status', value: job.status || 'enabled' },
+    { label: 'Notifications', value: job.email_failures_only ? 'Failures only' : 'All run emails' },
+  ]);
+
+  if (job.description) {
+    const descriptionHeight = doc.heightOfString(job.description, { width: pageWidth - 28, align: 'left' });
+    const descriptionBoxHeight = Math.max(52, descriptionHeight + 32);
+    ensureSpace(descriptionBoxHeight + 18);
+    const descriptionTop = doc.y;
+    doc.save();
+    doc.roundedRect(doc.page.margins.left, descriptionTop, pageWidth, descriptionBoxHeight, 12)
+      .fillAndStroke(colors.primarySoft, colors.border);
+    doc.restore();
+    doc.fillColor(colors.muted)
+      .font('Helvetica-Bold')
+      .fontSize(typeScale.cardLabel)
+      .text('DESCRIPTION', doc.page.margins.left + 14, descriptionTop + 12, { width: pageWidth - 28 });
+    doc.fillColor(colors.ink)
+      .font('Helvetica')
+      .fontSize(typeScale.meta)
+      .text(job.description, doc.page.margins.left + 14, descriptionTop + 28, { width: pageWidth - 28 });
+    doc.y = descriptionTop + descriptionBoxHeight + 14;
   }
 
-  doc.y = headerTop;
-  doc.fontSize(18).font('Helvetica-Bold').text('Versa Job Summary', {
-    align: 'right',
-    width: pageWidth
-  });
-  doc.fontSize(9).font('Helvetica').text(`Generated: ${new Date().toISOString()}`, {
-    align: 'right',
-    width: pageWidth
-  });
-
-  doc.y = headerTop + 70;
-  doc.moveDown(0.5);
-  writeFieldBlock('Job Name', job.name);
-  writeFieldBlock('Description', job.description);
-  writeFieldBlock('Owner', job.owner_name || job.owner || '');
-  writeFieldBlock('Status', job.status);
-
-  drawSeparator();
-  doc.moveDown(0.6);
+  doc.fillColor(colors.muted)
+    .font('Helvetica-Bold')
+    .fontSize(typeScale.section)
+    .text('TASKS', doc.page.margins.left, doc.y, { width: pageWidth });
+  doc.moveDown(0.8);
 
   const tasks = Array.isArray(job.tasks) ? job.tasks : [];
   if (tasks.length === 0) {
-    doc.font('Helvetica').fontSize(11).text('No tasks defined.');
+    doc.font('Helvetica').fontSize(typeScale.body).fillColor(colors.ink).text('No tasks defined.');
   } else {
     tasks.forEach((task, index) => {
-      ensureSpace(140);
-      const taskName = task.name || '';
-      doc.font('Helvetica-Bold').fontSize(12).text(`Task ${index + 1}: ${taskName}`);
-      doc.moveDown(0.3);
-
-      const engineName = engineMap[task.engine_id] || task.engine_name || '';
-      writeFieldBlock('Description', task.description || '');
-      writeFieldBlock('Engine', engineName || task.engine_id || '');
-      if (task.output_to) {
-        writeFieldBlock('Output To', task.output_to);
-      }
-      if (task.max_retries && Number(task.max_retries) > 0) {
-        writeFieldBlock('Max Retries', task.max_retries);
-      }
-
-      const params = formatParams(task.parameters);
-      if (params) {
-        doc.font('Helvetica-Bold').fontSize(bodyFontSize).text('Parameters');
-        doc.font('Courier').fontSize(9).text(params, { indent: indentSize, width: pageWidth - indentSize });
-        doc.font('Helvetica');
-      }
-
-      drawSeparator();
+      drawTaskCard(task, index);
     });
   }
 

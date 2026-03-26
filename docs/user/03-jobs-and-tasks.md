@@ -23,6 +23,8 @@ Each task can include:
 - an output target
 - retry settings
 
+For common engines, Versa can help build the parameter value for you instead of requiring raw text every time.
+
 ## Task Order
 
 Task order matters. Versa runs tasks in sequence, so downstream tasks can depend on work performed by earlier tasks.
@@ -35,6 +37,32 @@ Use the engine that matches the kind of work you want:
 - `Python`: Python scripts
 - `Puppeteer`: replay a UI flow file
 - query or table-related engines when you want to work with dynamic table data
+
+When you choose a supported engine, the `Parameters` area can switch into a helper:
+
+- `Python`: choose a script and add extra arguments
+- `Puppeteer`: choose a saved UI flow and add optional extra parameters
+- `Database Query`: build a common query through a guided form
+
+Use `wiz` for the guided helper and `raw` when you want to edit the underlying parameter text directly.
+
+The `variables` link beside `Parameters` opens a small reference panel for:
+
+- reusable settings like `{CURP_TEST}`
+- previous-task variables like `{TASK_OUTPUT}` and `{TASK_FILE}`
+
+When the task is in raw mode, the same panel can insert those tokens into the parameter field for you.
+
+## Reusing The Previous Task Result
+
+During execution, a task can reference the previous successful task in the same run:
+
+- `{TASK_OUTPUT}` inserts the previous task's captured stdout text
+- `{TASK_FILE}` inserts the previous task's resolved output file path when the previous task used `output_to`
+
+Use these when one task should pass a simple result or generated file path to the next task.
+
+These variables only work after another task has already completed in the same run, so they should not be used in the first task of a job.
 
 See [Engines, Settings, and Prompts](05-engines-settings-prompts.md) for more guidance.
 

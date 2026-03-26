@@ -27,6 +27,7 @@ Notes:
 - `emailer.js` sends completion emails
 - `routes/ui-flows-beta.js` provides the Beta recorder backend using Puppeteer
 - `routes/ui-flows-beta-image-templates.js` provides the reusable template-library routes mounted under `/api/ui-flows-beta/image-templates`
+- `routes/task-helpers.js` provides job-editor helper data for Python scripts, UI flows, and dynamic tables
 
 ### Frontend
 - `public/index.html` is the SPA shell
@@ -45,6 +46,11 @@ Notes:
 ### Jobs and Tasks
 - Jobs contain ordered tasks stored in `tasks.task_order`
 - The job editor is a dedicated page, not a modal
+- The task editor now provides engine-aware parameter helpers for:
+  - `Python`
+  - `Puppeteer`
+  - `Database Query`
+- Supported helpers open automatically when the matching engine is selected and still allow a raw fallback for advanced values
 - Each task stores:
   - `name`
   - `description`
@@ -52,6 +58,9 @@ Notes:
   - `parameters`
   - `output_to`
   - `max_retries`
+- During run execution, task parameters can also reference the previous successful task in the same run with:
+  - `{TASK_OUTPUT}` for captured stdout text
+  - `{TASK_FILE}` for the previous task's resolved `output_to` file path
 - Job PDF export is available at `POST /api/jobs/pdf` and is generated with `pdfkit`
 
 ### Runs and Scheduling
@@ -78,6 +87,7 @@ Notes:
 - `max_retries` means retries after the first attempt
 - Retry delay is fixed at 5 seconds
 - Retry state is in memory only; it is not persisted across restarts
+- Run-scoped task outputs for `{TASK_OUTPUT}` and `{TASK_FILE}` are persisted per run so later tasks in the same run can still resolve them correctly
 
 ### Dynamic Tables
 - Admins can upload `.xlsx`, `.xls`, and `.csv` files
@@ -98,7 +108,7 @@ Notes:
 
 ### Database Query Engine
 - Full documentation:
-  - [`DATABASE_QUERY_ENGINE_GUIDE.md`](/Users/helvecioribeiro/VisualStudio/Perceptor%20VS/DATABASE_QUERY_ENGINE_GUIDE.md)
+  - [`DATABASE_QUERY_ENGINE_GUIDE.md`](./DATABASE_QUERY_ENGINE_GUIDE.md)
 - Engine tasks can call the unified endpoint:
   - `POST /api/dynamic-tables/api/query`
 - Supported operations:
@@ -190,6 +200,16 @@ Notes:
   - replay videos
   - failure screenshots
   - a single-rail outcomes timeline with green/red status dots and click-through run access
+
+### Job Editor Variables
+- Supported task engines expose a `wiz` helper mode and a `raw` mode in the job editor
+- The `Parameters` row also includes a `variables` link
+- That variables panel documents and can insert:
+  - `{SETTING_KEY}` values from Settings
+  - `{TASK_OUTPUT}` for the previous successful task stdout in the same run
+  - `{TASK_FILE}` for the previous successful task `output_to` path in the same run
+- The editor blocks `{TASK_OUTPUT}` and `{TASK_FILE}` in the first task because no earlier task exists in that run
+- The job editor header uses the shared page-header pattern, and `Export PDF` is only shown when editing an existing job
 
 ## Project Structure
 

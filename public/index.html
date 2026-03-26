@@ -222,10 +222,17 @@
           </svg>
           <span>Help</span>
         </a></li>
+        <li><a href="#" onclick="logout()">
+          <svg class="menu-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M10 17l5-5-5-5" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M15 12H3" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>Logout</span>
+        </a></li>
       </ul>
     </div>
     <div class="main-content">
-      <button onclick="logout()" class="logout-btn">Logout</button>
       <div id="dashboard" class="page">
         <div id="dashboard-banner-container"></div>
         <div class="dashboard-grid">
@@ -310,8 +317,13 @@
       <div id="jobs-page" class="page" style="display: none;" data-component="jobs"></div>
       <div id="jobs-editor-page" class="page" style="display: none;">
         <div class="job-editor-container">
-          <div class="job-editor-header">
-            <h2>Job Editor</h2>
+          <div class="page-header job-editor-header">
+            <div class="page-title-actions">
+              <h3>Job Editor</h3>
+            </div>
+            <div class="page-actions">
+              <button id="job-editor-export-btn" onclick="exportJobPdf()" class="secondary-btn job-editor-export-btn" type="button" style="display: none;">Export PDF</button>
+            </div>
           </div>
           
           <div class="editor-section">
@@ -352,15 +364,16 @@
               </div>
             </div>
             <div class="editor-actions">
-              <button onclick="addTaskToEditor()">Add Task</button>
-              <button onclick="saveJobFromEditor()">Save Job</button>
-              <button onclick="exportJobPdf()">Export PDF</button>
+              <button onclick="saveJobFromEditor()">Save</button>
               <button onclick="closeJobEditor()" class="cancel-btn">Cancel</button>
             </div>
           </div>
           
           <div class="editor-section">
-            <div class="section-title">Tasks</div>
+            <div class="page-title-actions section-title-row">
+              <div class="section-title">Tasks</div>
+              <button onclick="addTaskToEditor()" class="add-btn" type="button" aria-label="Add task"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            </div>
             <div id="editorTaskList" class="editor-task-list"></div>
             <div class="status" id="editorTaskStatus"></div>
           </div>

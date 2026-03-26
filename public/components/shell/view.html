@@ -17,3 +17,25 @@
     </div>
   </div>
 </div>
+
+<div id="task-variables-modal" class="modal">
+  <div class="modal-content modal-md">
+    <div class="modal-header">
+      <h3>Variables</h3>
+    </div>
+    <div class="modal-body modal-body-column">
+      <p id="task-variables-modal-copy" class="modal-copy">
+        Insert reusable settings or previous-task variables into raw parameters.
+      </p>
+      <input type="text" id="task-variables-search" placeholder="Search variables...">
+      <div id="task-variables-insert-hint" class="editor-task-helper-note"></div>
+      <div id="task-variables-list" class="task-variables-list"></div>
+      <div id="task-variables-empty" class="task-variables-empty" style="display: none;">
+        No variables match the current search.
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button onclick="closeTaskVariablesModal()" class="cancel-btn">Close</button>
+    </div>
+  </div>
+</div>

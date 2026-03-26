@@ -19,16 +19,16 @@ The same query model is used in two places:
 
 ## How It Runs
 
-At runtime, the scheduler checks the task engine name in [`scheduler.js`](/Users/helvecioribeiro/VisualStudio/Perceptor%20VS/scheduler.js).
+At runtime, the scheduler checks the task engine name in [`scheduler.js`](./scheduler.js).
 
 If the engine name is exactly `Database Query`, Versa does not call `spawn()` like it does for shell, Python, or Puppeteer engines.
 
-Instead it routes the task into `executeDatabaseQueryTask()` in [`scheduler.js`](/Users/helvecioribeiro/VisualStudio/Perceptor%20VS/scheduler.js), which:
+Instead it routes the task into `executeDatabaseQueryTask()` in [`scheduler.js`](./scheduler.js), which:
 
 1. reads the task `parameters`
 2. substitutes `{SETTING_KEY}` macros from the Settings table
 3. parses the resulting JSON
-4. calls `executeDatabaseQuery()` in [`database-query-executor.js`](/Users/helvecioribeiro/VisualStudio/Perceptor%20VS/database-query-executor.js)
+4. calls `executeDatabaseQuery()` in [`database-query-executor.js`](./database-query-executor.js)
 5. writes results and errors to the run log
 
 That means this engine runs in-process inside the server scheduler.
@@ -43,13 +43,13 @@ In practice, the engine record used by the task must have the name:
 Database Query
 ```
 
-The default database seed in [`db.js`](/Users/helvecioribeiro/VisualStudio/Perceptor%20VS/db.js) does not create this engine automatically, so it must exist in the Engines table if you want to use it in jobs.
+The default database seed in [`db.js`](./db.js) does not create this engine automatically, so it must exist in the Engines table if you want to use it in jobs.
 
 ## What Tables It Can Access
 
 The executor only allows access to tables that exist in the `layouts` registry.
 
-Before executing, [`database-query-executor.js`](/Users/helvecioribeiro/VisualStudio/Perceptor%20VS/database-query-executor.js) looks up the requested table in `layouts`.
+Before executing, [`database-query-executor.js`](./database-query-executor.js) looks up the requested table in `layouts`.
 
 If the table is not registered there, the task fails.
 
@@ -136,8 +136,8 @@ Notes:
 
 Table names and column names are sanitized aggressively in both:
 
-- [`database-query-executor.js`](/Users/helvecioribeiro/VisualStudio/Perceptor%20VS/database-query-executor.js)
-- [`routes/dynamic-tables.js`](/Users/helvecioribeiro/VisualStudio/Perceptor%20VS/routes/dynamic-tables.js)
+- [`database-query-executor.js`](./database-query-executor.js)
+- [`routes/dynamic-tables.js`](./routes/dynamic-tables.js)
 
 Sanitization behavior:
 
@@ -401,7 +401,7 @@ If it is set for a `select` operation:
 
 The written file is CSV, not JSON.
 
-This behavior is implemented in [`scheduler.js`](/Users/helvecioribeiro/VisualStudio/Perceptor%20VS/scheduler.js).
+This behavior is implemented in [`scheduler.js`](./scheduler.js).
 
 ## Logging and Failure Behavior
 
@@ -433,7 +433,7 @@ That means values like:
 
 can be expanded from the Settings table before execution.
 
-This happens in [`scheduler.js`](/Users/helvecioribeiro/VisualStudio/Perceptor%20VS/scheduler.js).
+This happens in [`scheduler.js`](./scheduler.js).
 
 ## Example Task Payloads
 
@@ -522,8 +522,8 @@ This happens in [`scheduler.js`](/Users/helvecioribeiro/VisualStudio/Perceptor%2
 
 There are two closely related pieces:
 
-- the admin API route in [`routes/dynamic-tables.js`](/Users/helvecioribeiro/VisualStudio/Perceptor%20VS/routes/dynamic-tables.js)
-- the in-process task executor in [`database-query-executor.js`](/Users/helvecioribeiro/VisualStudio/Perceptor%20VS/database-query-executor.js)
+- the admin API route in [`routes/dynamic-tables.js`](./routes/dynamic-tables.js)
+- the in-process task executor in [`database-query-executor.js`](./database-query-executor.js)
 
 They intentionally share the same overall query model, but they are not a single shared implementation yet.
 

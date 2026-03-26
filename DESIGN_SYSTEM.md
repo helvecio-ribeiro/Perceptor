@@ -7,7 +7,7 @@ This document explains the UI design system used in this project. It is written 
 - avoid reintroducing page-specific styling drift
 - update existing pages without breaking consistency
 
-The design system currently lives in [`public/styles.css`](/Users/helvecioribeiro/VisualStudio/Perceptor%20VS/public/styles.css). The page fragments that consume it live under [`public/components`](/Users/helvecioribeiro/VisualStudio/Perceptor%20VS/public/components).
+The design system currently lives in [`public/styles.css`](./public/styles.css). The page fragments that consume it live under [`public/components`](./public/components).
 
 ## Why This Exists
 
@@ -29,20 +29,20 @@ The goal is not to make every page identical. The goal is to make similar UI ele
 
 When you work on the UI, use these files in this order:
 
-1. [`public/styles.css`](/Users/helvecioribeiro/VisualStudio/Perceptor%20VS/public/styles.css)
+1. [`public/styles.css`](./public/styles.css)
 This is the source of truth for tokens and reusable CSS primitives.
 
-2. [`public/components/.../view.html`](/Users/helvecioribeiro/VisualStudio/Perceptor%20VS/public/components)
+2. [`public/components/.../view.html`](./public/components)
 These fragments should compose the shared classes defined in `public/styles.css`.
 
-3. [`public/app.js`](/Users/helvecioribeiro/VisualStudio/Perceptor%20VS/public/app.js)
+3. [`public/app.js`](./public/app.js)
 Only use JS to toggle state, content, and visibility. Do not use JS to recreate visual styling unless there is no alternative.
 
 Rule: if you are about to add an inline `style=""` value for spacing, colors, borders, font size, or layout, stop and check whether that belongs in `public/styles.css` instead.
 
 ## Foundation Tokens
 
-The top of [`public/styles.css`](/Users/helvecioribeiro/VisualStudio/Perceptor%20VS/public/styles.css) defines the foundation tokens in `:root`.
+The top of [`public/styles.css`](./public/styles.css) defines the foundation tokens in `:root`.
 
 ### Typography
 
@@ -56,6 +56,23 @@ The top of [`public/styles.css`](/Users/helvecioribeiro/VisualStudio/Perceptor%2
 - `--font-size-2xl`
 
 Use these instead of hardcoded font sizes whenever you are creating or refactoring a reusable style.
+
+Current semantic intent:
+
+- `--font-size-xs`:
+  captions, low-emphasis metadata, compact labels
+- `--font-size-sm`:
+  secondary UI labels, subtle links, helper notes, compact body copy
+- `--font-size-md`:
+  default body text and form inputs
+- `--font-size-lg`:
+  stronger subsection titles and lead body copy
+- `--font-size-xl`:
+  page titles when a stronger emphasis is needed
+- `--font-size-2xl`:
+  reserved for true display-level headings only
+
+Rule: do not jump to `--font-size-xl` or `--font-size-2xl` for ordinary product surfaces. Most panels, cards, exports, and documentation should live in the `xs` to `lg` range.
 
 ### Color
 
@@ -260,6 +277,42 @@ Usage example:
 </section>
 ```
 
+### Export / PDF Mapping
+
+The PDF export renderer in [`routes/jobs.js`](./routes/jobs.js) cannot consume CSS variables directly, but it should still derive its visual hierarchy from this design system.
+
+Current export typography intent:
+
+- export title:
+  compact, between `--font-size-lg` and `--font-size-xl`
+- export section label:
+  aligned with `--font-size-xs` / `--font-size-sm`
+- export metadata:
+  aligned with `--font-size-xs` / `--font-size-sm`
+- export body:
+  aligned with `--font-size-sm`
+- export emphasized card heading:
+  aligned between `--font-size-sm` and `--font-size-md`
+- export code:
+  slightly smaller than body text to keep dense task parameters readable
+
+Current export color mapping:
+
+- export dark banner:
+  equivalent to `--color-surface-dark`
+- export body text:
+  equivalent to `--color-text`
+- export muted text:
+  equivalent to `--color-text-muted`
+- export borders:
+  equivalent to `--color-border`
+- export task index accent:
+  equivalent to `--color-primary`
+- export soft panels:
+  equivalent to `--color-surface-subtle` and `--color-primary-soft`
+
+Rule: when changing PDF/export presentation, update both the renderer and this document. The export must not evolve as a separate visual system.
+
 Rules:
 
 - use `.content-body` whenever rendering documentation-like Markdown or rich text
@@ -303,7 +356,7 @@ Use for drag-and-drop or upload zones that need a dashed border treatment.
 
 ### Modal Primitives
 
-Use the modal system already defined in [`public/styles.css`](/Users/helvecioribeiro/VisualStudio/Perceptor%20VS/public/styles.css). The main pieces are:
+Use the modal system already defined in [`public/styles.css`](./public/styles.css). The main pieces are:
 
 - `.modal`
 - `.modal-content`
@@ -436,14 +489,14 @@ For list/index pages:
 
 This pattern is now used on:
 
-- [`public/components/jobs/view.html`](/Users/helvecioribeiro/VisualStudio/Perceptor%20VS/public/components/jobs/view.html)
-- [`public/components/users/view.html`](/Users/helvecioribeiro/VisualStudio/Perceptor%20VS/public/components/users/view.html)
-- [`public/components/engines/view.html`](/Users/helvecioribeiro/VisualStudio/Perceptor%20VS/public/components/engines/view.html)
-- [`public/components/prompts/view.html`](/Users/helvecioribeiro/VisualStudio/Perceptor%20VS/public/components/prompts/view.html)
-- [`public/components/ui-flows/view.html`](/Users/helvecioribeiro/VisualStudio/Perceptor%20VS/public/components/ui-flows/view.html)
-- [`public/components/settings/view.html`](/Users/helvecioribeiro/VisualStudio/Perceptor%20VS/public/components/settings/view.html)
-- [`public/components/layouts/view.html`](/Users/helvecioribeiro/VisualStudio/Perceptor%20VS/public/components/layouts/view.html)
-- [`public/components/runs/view.html`](/Users/helvecioribeiro/VisualStudio/Perceptor%20VS/public/components/runs/view.html)
+- [`public/components/jobs/view.html`](./public/components/jobs/view.html)
+- [`public/components/users/view.html`](./public/components/users/view.html)
+- [`public/components/engines/view.html`](./public/components/engines/view.html)
+- [`public/components/prompts/view.html`](./public/components/prompts/view.html)
+- [`public/components/ui-flows/view.html`](./public/components/ui-flows/view.html)
+- [`public/components/settings/view.html`](./public/components/settings/view.html)
+- [`public/components/layouts/view.html`](./public/components/layouts/view.html)
+- [`public/components/runs/view.html`](./public/components/runs/view.html)
 
 If you change one of these pages, preserve that structure unless the product direction changes.
 
@@ -537,9 +590,9 @@ Do not do these:
 
 If you need to modernize a page, use this process:
 
-1. Inspect the page fragment under [`public/components`](/Users/helvecioribeiro/VisualStudio/Perceptor%20VS/public/components).
+1. Inspect the page fragment under [`public/components`](./public/components).
 2. Identify any inline styling or page-specific duplication.
-3. Check whether an equivalent primitive already exists in [`public/styles.css`](/Users/helvecioribeiro/VisualStudio/Perceptor%20VS/public/styles.css).
+3. Check whether an equivalent primitive already exists in [`public/styles.css`](./public/styles.css).
 4. Reuse the primitive if it exists.
 5. If it does not exist and the pattern is reusable, add a new shared class.
 6. Only then update the fragment markup.
@@ -577,16 +630,16 @@ That is the reference implementation for new list pages unless a different inter
 
 The first design-system migration wave standardized the following pages:
 
-- [`public/components/runs/view.html`](/Users/helvecioribeiro/VisualStudio/Perceptor%20VS/public/components/runs/view.html)
-- [`public/components/layouts/view.html`](/Users/helvecioribeiro/VisualStudio/Perceptor%20VS/public/components/layouts/view.html)
-- [`public/components/dynamic-table/view.html`](/Users/helvecioribeiro/VisualStudio/Perceptor%20VS/public/components/dynamic-table/view.html)
-- [`public/components/ui-flows-beta/view.html`](/Users/helvecioribeiro/VisualStudio/Perceptor%20VS/public/components/ui-flows-beta/view.html)
-- [`public/components/jobs/view.html`](/Users/helvecioribeiro/VisualStudio/Perceptor%20VS/public/components/jobs/view.html)
-- [`public/components/users/view.html`](/Users/helvecioribeiro/VisualStudio/Perceptor%20VS/public/components/users/view.html)
-- [`public/components/engines/view.html`](/Users/helvecioribeiro/VisualStudio/Perceptor%20VS/public/components/engines/view.html)
-- [`public/components/prompts/view.html`](/Users/helvecioribeiro/VisualStudio/Perceptor%20VS/public/components/prompts/view.html)
-- [`public/components/ui-flows/view.html`](/Users/helvecioribeiro/VisualStudio/Perceptor%20VS/public/components/ui-flows/view.html)
-- [`public/components/settings/view.html`](/Users/helvecioribeiro/VisualStudio/Perceptor%20VS/public/components/settings/view.html)
+- [`public/components/runs/view.html`](./public/components/runs/view.html)
+- [`public/components/layouts/view.html`](./public/components/layouts/view.html)
+- [`public/components/dynamic-table/view.html`](./public/components/dynamic-table/view.html)
+- [`public/components/ui-flows-beta/view.html`](./public/components/ui-flows-beta/view.html)
+- [`public/components/jobs/view.html`](./public/components/jobs/view.html)
+- [`public/components/users/view.html`](./public/components/users/view.html)
+- [`public/components/engines/view.html`](./public/components/engines/view.html)
+- [`public/components/prompts/view.html`](./public/components/prompts/view.html)
+- [`public/components/ui-flows/view.html`](./public/components/ui-flows/view.html)
+- [`public/components/settings/view.html`](./public/components/settings/view.html)
 
 The work is not “done forever.” The system only stays consistent if future changes continue to reuse it.
 
