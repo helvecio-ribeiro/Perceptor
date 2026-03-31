@@ -1915,6 +1915,29 @@ async function showRuns() {
   }, 60000); // 60000ms = 1 minute
 }
 
+async function quickRunJob(jobId, options = {}) {
+  const numericJobId = Number(jobId);
+  if (!Number.isInteger(numericJobId) || numericJobId <= 0) {
+    throw new Error('Invalid job id');
+  }
+
+  await post('/api/runs', {
+    job_id: numericJobId,
+    scheduled_time: Math.floor(Date.now() / 1000),
+    status: 'scheduled'
+  });
+
+  runsJobFilterId = String(numericJobId);
+  runsMinIdFilter = '';
+  runsPage.current = 1;
+
+  if (options.showRunsPage) {
+    await showRuns();
+  } else {
+    await loadRuns();
+  }
+}
+
 async function ensureRunsJobsLoaded() {
   if (runsJobsCache) return runsJobsCache;
   const jobs = await get('/api/jobs?all=true');
@@ -2027,14 +2050,11 @@ function renderRunsJobFilter(jobs) {
       {
         title: 'Quick Run',
         onClick: async () => {
-          const selectedJobId = Number(runsJobFilterId);
-          if (!Number.isInteger(selectedJobId) || selectedJobId <= 0) return;
-          await post('/api/runs', {
-            job_id: selectedJobId,
-            scheduled_time: Math.floor(Date.now() / 1000),
-            status: 'scheduled'
-          });
-          await loadRuns();
+          try {
+            await quickRunJob(runsJobFilterId);
+          } catch (error) {
+            emitComponentError('runs', 'Error creating quick run', error);
+          }
         }
       }
     );
@@ -8147,8 +8167,11 @@ function createDataGrid(container, data, onEdit, onDelete, visibleColumns, pageS
         {
           title: 'Quick Start',
           onClick: async () => {
-            await post('/api/runs', { job_id: row.id, scheduled_time: Math.floor(Date.now() / 1000), status: 'scheduled' });
-            showRuns();
+            try {
+              await quickRunJob(row.id, { showRunsPage: true });
+            } catch (error) {
+              emitComponentError('jobs', 'Error creating quick run', error);
+            }
           }
         }
       );
