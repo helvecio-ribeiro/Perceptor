@@ -87,6 +87,12 @@ In the job editor, the Run Job helper lets you:
 
 This works especially well with `For Each Item in` on the parent task, because the parent can iterate over a list and pass each `{ITEM}` into the child run.
 
+Versa treats child runs as first-class queued runs:
+
+- the child run enters the same FIFO run queue as any other run
+- the parent waits until the child completes or times out
+- parent waiting is governed by the `JOB_RUNNING_TIMEOUT` setting
+
 ## Settings
 
 Settings store reusable values such as:
@@ -105,6 +111,10 @@ In flows and supported task values, settings can be referenced with tokens like:
 ```text
 {GBM_CREDENTIAL_1}
 ```
+
+Important runtime requirement:
+
+- `ENCRYPTION_KEY` must be present in the environment so Versa can decrypt protected setting values
 
 Versa also provides built-in runtime variables for file-oriented workflows:
 

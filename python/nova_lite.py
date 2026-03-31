@@ -94,7 +94,9 @@ def decrypt_setting(encrypted: str) -> str:
     iv = bytes.fromhex(iv_hex)
     tag = bytes.fromhex(tag_hex)
     ciphertext = bytes.fromhex(cipher_hex)
-    key_seed = os.getenv("ENCRYPTION_KEY", "perceptor-secret-key-32-chars!!")
+    key_seed = os.getenv("ENCRYPTION_KEY")
+    if not key_seed:
+        raise RuntimeError("ENCRYPTION_KEY is required")
     key = hashlib.scrypt(key_seed.encode("utf-8"), salt=b"salt", n=16384, r=8, p=1, dklen=32)
     decryptor = Cipher(algorithms.AES(key), modes.GCM(iv, tag)).decryptor()
     plaintext = decryptor.update(ciphertext) + decryptor.finalize()

@@ -4,6 +4,7 @@ const argon2 = require('argon2');
 const crypto = require('crypto');
 const db = require('../db');
 const { requireAuth } = require('./access-control');
+const { createRateLimitMiddleware } = require('../lib/simple-rate-limit');
 
 const { publicKey: passwordChangePublicKey, privateKey: passwordChangePrivateKey } = crypto.generateKeyPairSync('rsa', {
   modulusLength: 2048,
@@ -34,7 +35,31 @@ router.get('/password-key', (req, res) => {
   res.json({ publicKey: passwordChangePublicKey });
 });
 
-router.post('/signup', async (req, res) => {
+const loginRateLimit = createRateLimitMiddleware({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  keyPrefix: 'auth-login',
+  keyFn: (req) => `${req.ip}:${String(req.body?.username || '').toLowerCase()}`,
+  message: 'Too many login attempts',
+});
+
+const signupRateLimit = createRateLimitMiddleware({
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  keyPrefix: 'auth-signup',
+  keyFn: (req) => `${req.ip}:${String(req.body?.username || '').toLowerCase()}`,
+  message: 'Too many signup attempts',
+});
+
+const changePasswordRateLimit = createRateLimitMiddleware({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  keyPrefix: 'auth-change-password',
+  keyFn: (req) => `${req.ip}:${String(req.body?.username || '').toLowerCase()}`,
+  message: 'Too many password change attempts',
+});
+
+router.post('/signup', signupRateLimit, async (req, res) => {
   const { username, password, email } = req.body;
   try {
     const hash = await argon2.hash(password);
@@ -52,7 +77,7 @@ router.post('/signup', async (req, res) => {
   }
 });
 
-router.post('/login', async (req, res) => {
+router.post('/login', loginRateLimit, async (req, res) => {
   const { username, password } = req.body;
   const user = db.prepare('SELECT * FROM users WHERE LOWER(username) = LOWER(?)').get(username);
   if (user && await argon2.verify(user.password_hash, password)) {
@@ -85,7 +110,7 @@ router.get('/me', requireAuth, (req, res) => {
   res.json(user);
 });
 
-router.post('/change-password', async (req, res) => {
+router.post('/change-password', changePasswordRateLimit, async (req, res) => {
   const { username, current_password, new_password, confirm_password } = req.body || {};
 
   if (!username || !current_password || !new_password || !confirm_password) {

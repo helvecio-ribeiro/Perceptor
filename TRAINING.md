@@ -35,10 +35,12 @@ Versa is an HTTPS Express application with a vanilla JavaScript SPA frontend and
 
 - File: `scheduler.js`
 - `processScheduledRuns()` every 10 seconds
-- `processTaskQueue()` every 5 seconds
+- `processWaitingRuns()` every 5 seconds
+- `processRunQueue()` every 5 seconds
 - Recovers runs left in `started` or `running`
 - Writes one log file per run: `logs/run_<id>.log`
 - Handles retries and repeat scheduling
+- Uses one FIFO run queue for both regular runs and child runs
 
 ## Main Route Areas
 
@@ -109,8 +111,11 @@ Versa is an HTTPS Express application with a vanilla JavaScript SPA frontend and
 - `for_each_item` resolves a source into newline-delimited items and exposes:
   - `{ITEM}`
   - `{ITEM_INDEX}`
-- `Run Job` is now a first-class engine that executes another saved Versa job as a synchronous child run
+- `Run Job` is now a first-class engine that creates child runs in the shared FIFO run queue
 - Child run inputs are persisted in `run_inputs`
+- Parent runs yield while waiting on child runs instead of executing them inline
+- Waiting parents use `JOB_RUNNING_TIMEOUT` from Settings, default `900` seconds
+- Loop-qualified `Run Job` progress is persisted in `run_task_state`
 
 ### Runs
 

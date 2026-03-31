@@ -6,7 +6,13 @@ This document captures the current defensive hardening plan for Versa based on a
 
 - Per-run working directories are now in place, which reduces accidental file exposure during task execution.
 - This does not change the overall assessment below into a sandbox guarantee. Raw `Cmd` and `Bash` tasks are still intentionally powerful and remain part of the hardening scope.
-- The items below are still open unless explicitly completed elsewhere.
+- Recently completed:
+  - session cookies are now explicitly configured and hardcoded session secrets were removed
+  - `ENCRYPTION_KEY` fallback keys were removed from the main runtime paths
+  - `/api/queue/status` is now admin-only
+  - login, signup, and password-change endpoints are now rate-limited
+  - `/api/connected-users` and `/api/client-logs` now require authentication, and client logs are rate-limited
+- Remaining items below are still open unless marked completed.
 
 ## Current Assessment
 
@@ -43,7 +49,7 @@ Planned fixes:
   - bounded `maxAge`
 - move to a real session store
 
-Priority: High
+Priority: Completed, with follow-up still needed for a stronger session store
 
 ### 2. Remove hardcoded encryption-key fallback
 
@@ -63,7 +69,7 @@ Planned fixes:
 - fail fast on boot if it is missing outside local development
 - consider key rotation support later
 
-Priority: High
+Priority: Completed for current runtime paths, with key rotation still deferred
 
 ### 3. Tighten authorization consistency
 
@@ -80,7 +86,7 @@ Planned fixes:
 - make `/api/queue/status` admin-only
 - or filter queue data to only accessible runs/jobs
 
-Priority: High
+Priority: Completed for `/api/queue/status`
 
 ### 4. Add authentication abuse controls
 
@@ -100,7 +106,7 @@ Planned fixes:
 - add backoff or temporary lockout for repeated failures
 - normalize error behavior where helpful
 
-Priority: Medium-High
+Priority: Completed for basic rate limiting
 
 ### 5. Decide intentionally what should be public
 
@@ -137,7 +143,7 @@ Planned fixes:
 - authenticate websocket upgrades if the socket remains in use
 - gate, rate-limit, or remove anonymous client-log ingestion
 
-Priority: Medium
+Priority: Partially completed
 
 ### 7. Do a second focused authorization review
 

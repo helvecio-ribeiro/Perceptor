@@ -44,6 +44,11 @@ Behavior:
   - SMTP `1025`
   - Web UI `1080`
 
+Required environment variables:
+
+- `ENCRYPTION_KEY`
+- `SESSION_SECRET` in production
+
 ### 4. Open the app
 
 ```text
@@ -101,7 +106,7 @@ scripts/python-venv-wrapper.sh
 
 At runtime the app writes to:
 - `logs/`
-- `logs/tmp/`
+- `logs/tmp/run_<RUN_ID>/`
 
 Make sure the deployment user can write there.
 
@@ -134,5 +139,8 @@ pm2 save
 - `python/.venv/bin/python -c "import cv2"` succeeds if `clickImage` is used
 - `server.key` and `server.cert` exist
 - `logs/` is writable
+- `logs/tmp/` is writable so Versa can create per-run working directories
 - `ui_flow_templates/` is writable if image templates are used
 - `.env` contains valid SMTP settings if email delivery is required
+- `.env` or the process environment provides `ENCRYPTION_KEY`
+- `.env` or the process environment provides `SESSION_SECRET` for production deployments

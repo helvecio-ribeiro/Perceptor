@@ -124,6 +124,16 @@ CREATE TABLE IF NOT EXISTS run_inputs (
   created_date INTEGER,
   UNIQUE(run_id, key)
 );
+
+CREATE TABLE IF NOT EXISTS run_task_state (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  run_id INTEGER NOT NULL,
+  task_id INTEGER NOT NULL,
+  state_json TEXT,
+  created_date INTEGER,
+  modified_date INTEGER,
+  UNIQUE(run_id, task_id)
+);
 `);
 
 try {
@@ -287,6 +297,30 @@ try {
   db.exec(`ALTER TABLE runs ADD COLUMN repeat_unit TEXT DEFAULT 'hours';`);
 } catch (e) {}
 
+try {
+  db.exec(`ALTER TABLE runs ADD COLUMN waiting_on_run_id INTEGER;`);
+} catch (e) {}
+
+try {
+  db.exec(`ALTER TABLE runs ADD COLUMN waiting_started_at INTEGER;`);
+} catch (e) {}
+
+try {
+  db.exec(`ALTER TABLE runs ADD COLUMN waiting_task_id INTEGER;`);
+} catch (e) {}
+
+try {
+  db.exec(`ALTER TABLE runs ADD COLUMN waiting_fail_on_child_error INTEGER DEFAULT 1;`);
+} catch (e) {}
+
+try {
+  db.exec(`ALTER TABLE runs ADD COLUMN parent_run_id INTEGER;`);
+} catch (e) {}
+
+try {
+  db.exec(`ALTER TABLE runs ADD COLUMN parent_task_id INTEGER;`);
+} catch (e) {}
+
 db.exec(`UPDATE users SET approved = 1 WHERE username = 'admin';`);
 
 function backfillDynamicTableAuditColumns() {
@@ -333,6 +367,11 @@ backfillDynamicTableAuditColumns();
 // Add default LOG_SYNC_DELAY setting if missing
 try {
   db.exec(`INSERT OR IGNORE INTO settings (key, value) VALUES ('LOG_SYNC_DELAY', '300');`);
+} catch (e) {}
+
+// Add default JOB_RUNNING_TIMEOUT setting if missing (seconds)
+try {
+  db.exec(`INSERT OR IGNORE INTO settings (key, value) VALUES ('JOB_RUNNING_TIMEOUT', '900');`);
 } catch (e) {}
 
 // Initialize default engines if table is empty

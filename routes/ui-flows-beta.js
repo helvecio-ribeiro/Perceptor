@@ -21,6 +21,7 @@ const {
   waitForPageElement,
   waitForRecordedSelector,
 } = require('../lib/ui-flow-dom-actions.cjs');
+const { getRequiredEncryptionKey } = require('../lib/security-config');
 
 const router = express.Router();
 
@@ -66,7 +67,7 @@ function decryptSetting(encrypted) {
   const iv = Buffer.from(ivHex, 'hex');
   const tag = Buffer.from(tagHex, 'hex');
   const ciphertext = Buffer.from(cipherHex, 'hex');
-  const keySeed = process.env.ENCRYPTION_KEY || 'perceptor-secret-key-32-chars!!';
+  const keySeed = getRequiredEncryptionKey('UI Flows Beta recorder');
   const key = crypto.scryptSync(keySeed, 'salt', 32);
   const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
   decipher.setAuthTag(tag);

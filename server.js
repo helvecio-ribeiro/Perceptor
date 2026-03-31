@@ -1,3 +1,5 @@
+require('dotenv').config();
+
 const express = require('express');
 const https = require('https');
 const fs = require('fs');
@@ -11,8 +13,11 @@ const scheduler = require('./scheduler');
 const WebSocket = require('ws');
 const { canAccessRun, isAdmin } = require('./routes/access-control');
 const { router: uiFlowsBetaRouter, closeAllRecorderSessions } = require('./routes/ui-flows-beta');
+const { getSessionSecret } = require('./lib/security-config');
+const { createRateLimitMiddleware } = require('./lib/simple-rate-limit');
 
 const app = express();
+app.set('trust proxy', 1);
 
 
 // Create logs directory if it doesn't exist
@@ -80,9 +85,18 @@ const options = {
 
 app.use(bodyParser.json());
 app.use(session({
-  secret: 'gbm-perceptor-secret-key',
+  secret: getSessionSecret(),
+  name: 'versa.sid',
   resave: false,
-  saveUninitialized: false
+  saveUninitialized: false,
+  rolling: false,
+  proxy: true,
+  cookie: {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: 'auto',
+    maxAge: 12 * 60 * 60 * 1000,
+  },
 }));
 app.use(express.static('public'));
 app.use('/static', express.static('static'));
@@ -189,9 +203,20 @@ app.use('/api/task-helpers', require('./routes/task-helpers'));
 app.use('/api/ui-flows-beta', uiFlowsBetaRouter);
 
 // Client-side error logging
-app.post('/api/client-logs', (req, res) => {
+const clientLogRateLimit = createRateLimitMiddleware({
+  windowMs: 60 * 1000,
+  max: 120,
+  keyPrefix: 'client-logs',
+  keyFn: (req) => req.session?.userId || req.ip,
+  message: 'Too many client log requests',
+});
+
+app.post('/api/client-logs', clientLogRateLimit, (req, res) => {
+  if (!req.session?.userId) {
+    return res.status(401).json({ error: 'Not logged in' });
+  }
   const { level, message, component, context, error } = req.body || {};
-  const userId = req.session && req.session.userId ? req.session.userId : 'anonymous';
+  const userId = req.session.userId;
   const payload = {
     userId,
     component: component || 'unknown',
@@ -210,6 +235,9 @@ app.post('/api/client-logs', (req, res) => {
 
 // REST endpoint for polling
 app.get('/api/connected-users', (req, res) => {
+  if (!req.session?.userId) {
+    return res.status(401).json({ error: 'Not logged in' });
+  }
   res.json({ count: activeConnections });
 });
 
@@ -217,6 +245,9 @@ app.get('/api/connected-users', (req, res) => {
 app.get('/api/queue/status', (req, res) => {
   if (!req.session.userId) {
     return res.status(401).json({ error: 'Not logged in' });
+  }
+  if (!isAdmin(req.session.userId)) {
+    return res.status(403).json({ error: 'Admin access required' });
   }
   res.json(scheduler.getQueueStatus());
 });

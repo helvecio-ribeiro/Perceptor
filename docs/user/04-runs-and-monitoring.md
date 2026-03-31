@@ -51,6 +51,16 @@ Common statuses include:
 - `error`
 - `aborted`
 
+Notes:
+
+- `started` currently means the run has been accepted by Versa and is waiting for its turn in the run queue, or is waiting on a child run to finish
+- `running` means a runner is actively executing the next task for that run
+
+Versa uses one shared FIFO run queue for:
+
+- regular runs
+- child runs triggered by `Run Job`
+
 ## Reviewing A Run
 
 Open a run when you need to inspect what happened.
@@ -100,3 +110,12 @@ Abort a run when:
 - it is clearly stuck
 - it should no longer continue
 - the external system is in a bad state and you want to stop further actions
+
+## Child Runs
+
+When a task uses `Run Job`:
+
+- Versa creates a child run
+- the child run enters the same FIFO run queue as any other run
+- the parent run waits for the child to finish
+- if the child takes too long, the parent can fail after `JOB_RUNNING_TIMEOUT`

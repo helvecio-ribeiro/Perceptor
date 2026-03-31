@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const Database = require('better-sqlite3');
+const { getRequiredEncryptionKey } = require('../lib/security-config');
 
 const rootDir = path.resolve(__dirname, '..');
 const dbPath = process.env.PERCEPTOR_DB || path.join(rootDir, 'perceptor.db');
@@ -24,7 +25,7 @@ const db = new Database(dbPath);
 
 try {
   db.exec(sql);
-  const keySeed = process.env.ENCRYPTION_KEY || 'perceptor-secret-key-32-chars!!';
+  const keySeed = getRequiredEncryptionKey('database bootstrap');
   const key = crypto.scryptSync(keySeed, 'salt', 32);
   const now = Math.floor(Date.now() / 1000);
 

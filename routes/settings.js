@@ -3,8 +3,9 @@ const router = express.Router();
 const db = require('../db');
 const crypto = require('crypto');
 const { requireAdmin, requireAuth } = require('./access-control');
+const { getRequiredEncryptionKey } = require('../lib/security-config');
 
-const ENCRYPTION_KEY = process.env.ENCRYPTION_KEY || 'perceptor-secret-key-32-chars!!';
+const ENCRYPTION_KEY = getRequiredEncryptionKey('settings encryption');
 const ALGORITHM = 'aes-256-gcm';
 
 function encrypt(text) {

@@ -96,6 +96,12 @@ CREATE TABLE IF NOT EXISTS runs (
   repeat_enabled INTEGER DEFAULT 0,
   repeat_value INTEGER DEFAULT 0,
   repeat_unit TEXT DEFAULT 'hours',
+  waiting_on_run_id INTEGER,
+  waiting_started_at INTEGER,
+  waiting_task_id INTEGER,
+  waiting_fail_on_child_error INTEGER DEFAULT 1,
+  parent_run_id INTEGER,
+  parent_task_id INTEGER,
   FOREIGN KEY (job_id) REFERENCES jobs(id),
   FOREIGN KEY (last_task_id) REFERENCES tasks(id)
 );
@@ -134,4 +140,14 @@ CREATE TABLE IF NOT EXISTS run_inputs (
   value TEXT,
   created_date INTEGER,
   UNIQUE(run_id, key)
+);
+
+CREATE TABLE IF NOT EXISTS run_task_state (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  run_id INTEGER NOT NULL,
+  task_id INTEGER NOT NULL,
+  state_json TEXT,
+  created_date INTEGER,
+  modified_date INTEGER,
+  UNIQUE(run_id, task_id)
 );

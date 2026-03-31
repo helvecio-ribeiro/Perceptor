@@ -279,11 +279,13 @@ router.post('/purge', requireAdmin, (req, res) => {
   const purgeTransaction = db.transaction((runIds) => {
     const deleteRunInputs = db.prepare('DELETE FROM run_inputs WHERE run_id = ?');
     const deleteRunOutputs = db.prepare('DELETE FROM run_task_outputs WHERE run_id = ?');
+    const deleteRunState = db.prepare('DELETE FROM run_task_state WHERE run_id = ?');
     const deleteRuns = db.prepare('DELETE FROM runs WHERE id = ?');
 
     runIds.forEach(({ id }) => {
       deleteRunInputs.run(id);
       deleteRunOutputs.run(id);
+      deleteRunState.run(id);
       deleteRuns.run(id);
     });
   });

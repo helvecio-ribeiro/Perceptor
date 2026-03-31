@@ -1483,7 +1483,7 @@ async function updateConnectedUsersCount() {
 async function loadQueueStatus() {
   try {
     const queueData = await get('/api/queue/status');
-    document.getElementById('queue-count').textContent = queueData.totalTasks;
+    document.getElementById('queue-count').textContent = queueData.totalRuns ?? queueData.totalTasks ?? 0;
   } catch (error) {
     console.error('Error loading queue status:', error);
     document.getElementById('queue-count').textContent = '0';

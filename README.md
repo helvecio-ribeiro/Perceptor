@@ -22,7 +22,7 @@ Notes:
 
 ### Backend
 - `server.js` runs an HTTPS Express server on port `3000`
-- `scheduler.js` handles scheduled runs, task queue processing, retries, crash recovery, and run logs
+- `scheduler.js` handles scheduled runs, run-queue processing, retries, crash recovery, child-run waiting, and run logs
 - `db.js` creates tables and applies ALTER-based migrations
 - `emailer.js` sends completion emails
 - `routes/ui-flows-beta.js` provides the Beta recorder backend using Puppeteer
@@ -77,7 +77,9 @@ Notes:
 - Qualifier-driven iterations also expose:
   - `{ITEM}`
   - `{ITEM_INDEX}`
-- `Run Job` is available as an engine for synchronous child-run orchestration and can map parent values into child run inputs
+- `Run Job` is available as an engine for child-run orchestration and can map parent values into child run inputs
+- Child input mapping values are stored in `run_inputs`
+- Loop-qualified `Run Job` tasks persist iteration progress in `run_task_state`
 - Job PDF export is available at `POST /api/jobs/pdf` and is generated with `pdfkit`
 
 ### Runs and Scheduling
@@ -87,9 +89,15 @@ Notes:
 - When `From run #` is provided for a selected job, the outcome chart shows up to 20 runs starting at that run id
 - Scheduler polling:
   - scheduled-run scan every 10 seconds
-  - task queue processing every 5 seconds
+  - waiting-parent scan every 5 seconds
+  - run-queue processing every 5 seconds
+- Versa now uses one FIFO run queue for both:
+  - regular runs
+  - child runs triggered by `Run Job`
 - Run status flow:
   - `scheduled -> started -> running -> finished|error|aborted`
+- Parent runs that trigger child jobs now yield back to the queue while waiting for the child run to finish
+- Child-run waiting uses the `JOB_RUNNING_TIMEOUT` setting, default `900` seconds
 - Repeating runs support:
   - `minutes`
   - `hours`
@@ -97,7 +105,7 @@ Notes:
   - `weeks`
 - Repeat scheduling happens after `finished` and `error` runs; `aborted` runs do not repeat
 - The next repeated run is calculated from the current run's `scheduled_time`, with fallback to `start_datetime` and then `now`
-- Crash recovery rebuilds the queue for runs left in `started` or `running`
+- Crash recovery rebuilds runnable runs for records left in `started` or `running`
 
 ### Retries
 - Each task can set `max_retries`
@@ -227,6 +235,7 @@ Notes:
 - When the Runs page is filtered to a specific job:
   - admins can `Purge` older runs for that job up to a chosen run id
   - users can start a `Quick Run` from the filter row
+- Queue depth shown in the UI reflects queued runs, not queued tasks
 
 ### Job Editor Variables
 - Supported task engines expose a `wiz` helper mode and a `raw` mode in the job editor
@@ -275,6 +284,30 @@ Notes:
 - `/api/connected-users`
 - `/api/queue/status`
 - `/api/logs`
+
+Access notes:
+
+- `/api/queue/status` is admin-only
+- `/api/client-logs` requires login and is rate-limited
+- `/api/connected-users` requires login
+
+## Security Configuration
+
+Required environment variables:
+
+- `ENCRYPTION_KEY`
+  - required for encrypted settings, scheduler macro decryption, the Puppeteer runner, and Python integrations that read credentials from the settings table
+- `SESSION_SECRET`
+  - required in production
+  - if missing in development, Versa generates an ephemeral development-only session secret at boot
+
+Additional security behavior:
+
+- login, signup, and password-change endpoints are rate-limited
+- session cookies are configured with:
+  - `httpOnly`
+  - `sameSite=lax`
+  - bounded lifetime
 
 ## Related Docs
 

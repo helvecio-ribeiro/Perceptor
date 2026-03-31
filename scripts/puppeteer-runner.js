@@ -9,6 +9,7 @@ import uiImageTemplateStore from '../lib/ui-image-template-store.js';
 import uiImageMatcher from '../lib/ui-image-matcher.js';
 import domActions from '../lib/ui-flow-dom-actions.cjs';
 import runtimeUtils from '../lib/ui-flow-runtime-utils.cjs';
+import { createRequire } from 'module';
 
 const {
   applyRecordedChange: applyRecordedChangeShared,
@@ -22,6 +23,8 @@ const {
 const { delay, settlePage } = runtimeUtils;
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(SCRIPT_DIR, '..');
+const require = createRequire(import.meta.url);
+const { getRequiredEncryptionKey } = require('../lib/security-config');
 
 /**
  * Puppeteer Engine Runner for Versa
@@ -39,7 +42,7 @@ function decryptSetting(encrypted) {
   const iv = Buffer.from(ivHex, 'hex');
   const tag = Buffer.from(tagHex, 'hex');
   const ciphertext = Buffer.from(cipherHex, 'hex');
-  const keySeed = process.env.ENCRYPTION_KEY || 'perceptor-secret-key-32-chars!!';
+  const keySeed = getRequiredEncryptionKey('Puppeteer runner');
   const key = crypto.scryptSync(keySeed, 'salt', 32);
   const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
   decipher.setAuthTag(tag);

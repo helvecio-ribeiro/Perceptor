@@ -4,9 +4,10 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { sendRunCompletionEmail } = require('./emailer');
+const { getRequiredEncryptionKey } = require('./lib/security-config');
 
 // Encryption configuration for settings
-const ENCRYPTION_KEY = process.env.ENCRYPTION_KEY || 'perceptor-secret-key-32-chars!!';
+const ENCRYPTION_KEY = getRequiredEncryptionKey('scheduler runtime');
 const ALGORITHM = 'aes-256-gcm';
 
 // Decrypt encrypted setting values
@@ -42,9 +43,9 @@ if (!fs.existsSync(TMP_DIR)) {
   fs.mkdirSync(TMP_DIR, { recursive: true });
 }
 
-// In-memory task queue
-const taskQueue = [];
-let isProcessingTask = false;
+// In-memory run queue
+const runQueue = [];
+let isProcessingRun = false;
 
 // Map to store log streams for active runs
 const runLogStreams = new Map();
@@ -158,6 +159,66 @@ function storeRunInputs(runId, inputs = {}) {
     if (!normalizedKey) return;
     stmt.run(runId, normalizedKey, String(value ?? ''), timestamp);
   });
+}
+
+function loadTaskState(runId, taskId) {
+  if (!runId || !taskId) return null;
+  const row = db.prepare(`
+    SELECT state_json
+    FROM run_task_state
+    WHERE run_id = ? AND task_id = ?
+  `).get(runId, taskId);
+  if (!row || !row.state_json) return null;
+  try {
+    return JSON.parse(row.state_json);
+  } catch (_) {
+    return null;
+  }
+}
+
+function storeTaskState(runId, taskId, state) {
+  if (!runId || !taskId) return;
+  const timestamp = nowEpoch();
+  db.prepare(`
+    INSERT INTO run_task_state (run_id, task_id, state_json, created_date, modified_date)
+    VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(run_id, task_id) DO UPDATE SET
+      state_json = excluded.state_json,
+      modified_date = excluded.modified_date
+  `).run(runId, taskId, JSON.stringify(state || {}), timestamp, timestamp);
+}
+
+function clearTaskState(runId, taskId) {
+  if (!runId || !taskId) return;
+  db.prepare('DELETE FROM run_task_state WHERE run_id = ? AND task_id = ?').run(runId, taskId);
+}
+
+function isRunQueued(runId) {
+  return runQueue.some((item) => item.runId === runId);
+}
+
+function enqueueRun(runId, meta = {}) {
+  const numericRunId = Number(runId);
+  if (!Number.isInteger(numericRunId) || numericRunId <= 0) {
+    return false;
+  }
+  if (isRunQueued(numericRunId)) {
+    return false;
+  }
+  runQueue.push({
+    runId: numericRunId,
+    enqueuedAt: Date.now(),
+    source: meta.source || 'scheduler',
+  });
+  return true;
+}
+
+function clearQueuedRun(runId) {
+  for (let i = runQueue.length - 1; i >= 0; i -= 1) {
+    if (runQueue[i].runId === runId) {
+      runQueue.splice(i, 1);
+    }
+  }
 }
 
 function resolveReadableTextFilePath(value, runId = null) {
@@ -284,13 +345,53 @@ function resolveIterationItems(sourceExpression, runId, runtimeContext = {}) {
     .filter(Boolean);
 }
 
+function getJobRunningTimeoutSeconds() {
+  try {
+    const row = db.prepare("SELECT value FROM settings WHERE key = 'JOB_RUNNING_TIMEOUT'").get();
+    if (!row || row.value == null) return 900;
+    const decrypted = decryptSetting(String(row.value));
+    const parsed = Number.parseInt(decrypted, 10);
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : 900;
+  } catch (_) {
+    return 900;
+  }
+}
+
+function fetchRunRecord(runId) {
+  return db.prepare(`
+    SELECT r.*, j.name AS job_name
+    FROM runs r
+    LEFT JOIN jobs j ON r.job_id = j.id
+    WHERE r.id = ?
+  `).get(runId);
+}
+
+function getNextTaskForRun(runId) {
+  const run = fetchRunRecord(runId);
+  if (!run) return { run: null, task: null, totalTasks: 0 };
+  const allTasks = fetchJobTasks(run.job_id);
+  if (allTasks.length === 0) {
+    return { run, task: null, totalTasks: 0 };
+  }
+  let nextIndex = 0;
+  if (run.last_task_executed_id) {
+    const lastTaskIndex = allTasks.findIndex((task) => task.id === run.last_task_executed_id);
+    nextIndex = lastTaskIndex >= 0 ? lastTaskIndex + 1 : 0;
+  }
+  return {
+    run,
+    task: allTasks[nextIndex] || null,
+    totalTasks: allTasks.length,
+  };
+}
+
 // Recover interrupted runs on server boot
 function recoverInterruptedRuns() {
   console.log('[Recovery] Checking for interrupted runs...');
   
   // Find runs that were started or running when server stopped
   const interruptedRuns = db.prepare(`
-    SELECT id, job_id, status, last_task_executed_id
+    SELECT id, job_id, status, last_task_executed_id, waiting_on_run_id
     FROM runs 
     WHERE status IN ('started', 'running')
     ORDER BY id ASC
@@ -305,112 +406,64 @@ function recoverInterruptedRuns() {
   
   interruptedRuns.forEach(run => {
     try {
-      // Fetch job name
-      const job = db.prepare('SELECT name FROM jobs WHERE id = ?').get(run.job_id);
-      const jobName = job ? job.name : 'Unknown';
-      
-      // Fetch all tasks for this job, ordered by task_order
-      const allTasks = db.prepare(`
-        SELECT t.id, t.name, t.description, t.engine_id, t.parameters, t.output_to, t.max_retries, t.task_order,
-               t.qualifier_type, t.qualifier_source, t.input_mapping,
-               e.name as engine_name, e.spawn as engine_spawn
-        FROM tasks t
-        LEFT JOIN engines e ON t.engine_id = e.id
-        WHERE t.job_id = ?
-        ORDER BY t.task_order ASC
-      `).all(run.job_id);
-      
-      let tasksToEnqueue = [];
-      
-      if (run.status === 'started') {
-        // Run was started but no tasks executed yet - enqueue all tasks
-        tasksToEnqueue = allTasks;
-        console.log(`[Recovery] Run #${run.id} (status: started) - Enqueuing all ${allTasks.length} tasks`);
-      } else if (run.status === 'running' && run.last_task_executed_id) {
-        // Run was executing - enqueue tasks after the last executed one
-        const lastTaskIndex = allTasks.findIndex(t => t.id === run.last_task_executed_id);
-        if (lastTaskIndex >= 0 && lastTaskIndex < allTasks.length - 1) {
-          tasksToEnqueue = allTasks.slice(lastTaskIndex + 1);
-          console.log(`[Recovery] Run #${run.id} (status: running) - Last executed task ID: ${run.last_task_executed_id}, Enqueuing remaining ${tasksToEnqueue.length} tasks`);
-        } else if (lastTaskIndex >= 0 && lastTaskIndex === allTasks.length - 1) {
-          // All tasks were completed before crash - mark run as finished
-          const now = Math.floor(Date.now() / 1000);
-          db.prepare(`
-            UPDATE runs 
-            SET status = 'finished',
-                end_datetime = ?,
-                modified_date = ?
-            WHERE id = ?
-          `).run(now, now, run.id);
-          console.log(`[Recovery] Run #${run.id} - All tasks were completed before crash, marked as finished`);
-          notifyRunCompletion(run.id, 'finished');
-          return; // Skip enqueueing since run is complete
-        } else {
-          console.log(`[Recovery] Run #${run.id} (status: running) - All tasks were completed before crash`);
-        }
-      }
-      
-      // If no tasks to enqueue, the run is already completed
-      if (tasksToEnqueue.length === 0) {
+      const { task } = getNextTaskForRun(run.id);
+      if (!task && !run.waiting_on_run_id) {
         const now = Math.floor(Date.now() / 1000);
         db.prepare(`
-          UPDATE runs 
+          UPDATE runs
           SET status = 'finished',
               end_datetime = ?,
               modified_date = ?
           WHERE id = ?
         `).run(now, now, run.id);
-        console.log(`[Recovery] Run #${run.id} - No remaining tasks, marked as finished`);
+        console.log(`[Recovery] Run #${run.id} had no remaining work, marked as finished`);
         notifyRunCompletion(run.id, 'finished');
         return;
       }
-      
-      // Enqueue the tasks
-      const totalTasks = allTasks.length;
-      tasksToEnqueue.forEach(task => {
-        taskQueue.push({
-          id: task.id,
-          runId: run.id,
-          jobId: run.job_id,
-          jobName: jobName,
-          name: task.name,
-          description: task.description,
-          engine_id: task.engine_id,
-          engine_name: task.engine_name,
-          engine_spawn: task.engine_spawn,
-          parameters: task.parameters,
-          output_to: task.output_to,
-          max_retries: task.max_retries,
-          qualifier_type: task.qualifier_type,
-          qualifier_source: task.qualifier_source,
-          input_mapping: task.input_mapping,
-          current_retry_count: 0,
-          task_order: task.task_order,
-          totalTasks: totalTasks,
-          status: 'queued',
-          enqueuedAt: Date.now()
-        });
-      });
-      
+
+      if (run.waiting_on_run_id) {
+        db.prepare(`
+          UPDATE runs
+          SET status = 'started',
+              modified_date = ?
+          WHERE id = ?
+        `).run(nowEpoch(), run.id);
+        console.log(`[Recovery] Run #${run.id} is waiting on child run #${run.waiting_on_run_id}`);
+        return;
+      }
+
+      db.prepare(`
+        UPDATE runs
+        SET status = 'started',
+            modified_date = ?
+        WHERE id = ?
+      `).run(nowEpoch(), run.id);
+      enqueueRun(run.id, { source: 'recovery' });
+      console.log(`[Recovery] Re-enqueued run #${run.id}`);
     } catch (error) {
       console.error(`[Recovery] Error recovering run #${run.id}:`, error);
     }
   });
   
-  console.log(`[Recovery] Task queue rebuilt with ${taskQueue.length} tasks from interrupted runs.`);
+  console.log(`[Recovery] Run queue rebuilt with ${runQueue.length} run(s) from interrupted work.`);
 }
 
 // Get queue status
 function getQueueStatus() {
   return {
-    totalTasks: taskQueue.length,
-    tasks: taskQueue.map(t => ({
-      id: t.id,
-      runId: t.runId,
-      jobId: t.jobId,
-      taskName: t.name,
-      status: t.status
-    }))
+    totalRuns: runQueue.length,
+    totalTasks: runQueue.length,
+    runs: runQueue.map(item => {
+      const run = fetchRunRecord(item.runId);
+      return {
+        runId: item.runId,
+        jobId: run?.job_id || null,
+        jobName: run?.job_name || null,
+        status: run?.status || 'unknown',
+        enqueuedAt: item.enqueuedAt,
+        source: item.source
+      };
+    })
   };
 }
 
@@ -524,196 +577,276 @@ function processScheduledRuns() {
   
   readyRuns.forEach(run => {
     try {
-      // Fetch job name
-      const job = db.prepare('SELECT name FROM jobs WHERE id = ?').get(run.job_id);
-      const jobName = job ? job.name : 'Unknown';
-      
-      // Fetch all tasks for this job, ordered by task_order
-      const tasks = db.prepare(`
-        SELECT t.id, t.name, t.description, t.engine_id, t.parameters, t.output_to, t.max_retries, t.task_order,
-               t.qualifier_type, t.qualifier_source, t.input_mapping,
-               e.name as engine_name, e.spawn as engine_spawn
-        FROM tasks t
-        LEFT JOIN engines e ON t.engine_id = e.id
-        WHERE t.job_id = ?
-        ORDER BY t.task_order ASC
-      `).all(run.job_id);
-      
-      if (tasks.length > 0) {
-        const totalTasks = tasks.length;
-        // Enqueue tasks
-        tasks.forEach(task => {
-          taskQueue.push({
-            id: task.id,
-            runId: run.id,
-            jobId: run.job_id,
-            jobName: jobName,
-            name: task.name,
-            description: task.description,
-            engine_id: task.engine_id,
-            engine_name: task.engine_name,
-            engine_spawn: task.engine_spawn,
-            parameters: task.parameters,
-            output_to: task.output_to,
-            max_retries: task.max_retries,
-            qualifier_type: task.qualifier_type,
-            qualifier_source: task.qualifier_source,
-            input_mapping: task.input_mapping,
-            current_retry_count: 0,
-            task_order: task.task_order,
-            totalTasks: totalTasks,
-            status: 'queued',
-            enqueuedAt: Date.now()
-          });
-        });
-        
-        // Update run status to 'started' and set start_datetime
+      const tasks = fetchJobTasks(run.job_id);
+      if (tasks.length === 0) {
         db.prepare(`
-          UPDATE runs 
-          SET status = 'started', 
-              start_datetime = ?,
+          UPDATE runs
+          SET status = 'finished',
+              end_datetime = ?,
               modified_date = ?
           WHERE id = ?
         `).run(now, now, run.id);
-        
-        console.log(`[Scheduler] Enqueued ${tasks.length} tasks for run #${run.id}`);
+        console.log(`[Scheduler] Run #${run.id} has no tasks, marked as finished`);
+        notifyRunCompletion(run.id, 'finished');
+        return;
       }
+      db.prepare(`
+        UPDATE runs
+        SET status = 'started',
+            modified_date = ?
+        WHERE id = ?
+      `).run(now, run.id);
+      enqueueRun(run.id, { source: 'scheduled' });
+      console.log(`[Scheduler] Enqueued run #${run.id}`);
     } catch (error) {
       console.error(`[Scheduler] Error processing run #${run.id}:`, error);
     }
   });
 }
 
+function processWaitingRuns() {
+  const now = nowEpoch();
+  const timeoutSeconds = getJobRunningTimeoutSeconds();
+  const waitingRuns = db.prepare(`
+    SELECT id, waiting_on_run_id, waiting_started_at, waiting_task_id, waiting_fail_on_child_error, status
+    FROM runs
+    WHERE waiting_on_run_id IS NOT NULL
+      AND status IN ('started', 'running')
+    ORDER BY id ASC
+  `).all();
+
+  waitingRuns.forEach((parentRun) => {
+    const childRun = fetchRunRecord(parentRun.waiting_on_run_id);
+    const waitedSeconds = Math.max(0, now - Number(parentRun.waiting_started_at || now));
+
+    if (!childRun) {
+      failRun({ runId: parentRun.id, id: parentRun.waiting_task_id }, `Waiting child run #${parentRun.waiting_on_run_id} was not found`);
+      return;
+    }
+
+    if (['scheduled', 'started', 'running'].includes(childRun.status)) {
+      if (waitedSeconds < timeoutSeconds) {
+        return;
+      }
+      db.prepare(`
+        UPDATE runs
+        SET waiting_on_run_id = NULL,
+            waiting_started_at = NULL,
+            waiting_task_id = NULL,
+            waiting_fail_on_child_error = 1,
+            modified_date = ?
+        WHERE id = ?
+      `).run(now, parentRun.id);
+      failRun(
+        { runId: parentRun.id, id: parentRun.waiting_task_id },
+        `Child run #${childRun.id} did not complete within ${timeoutSeconds} seconds`
+      );
+      return;
+    }
+
+    const waitingTask = parentRun.waiting_task_id
+      ? db.prepare('SELECT id, name FROM tasks WHERE id = ?').get(parentRun.waiting_task_id)
+      : null;
+    const taskState = parentRun.waiting_task_id ? loadTaskState(parentRun.id, parentRun.waiting_task_id) : null;
+    const childSucceeded = childRun.status === 'finished';
+    const failOnChildError = Number(parentRun.waiting_fail_on_child_error ?? 1) !== 0;
+
+    if (!childSucceeded && failOnChildError) {
+      db.prepare(`
+        UPDATE runs
+        SET waiting_on_run_id = NULL,
+            waiting_started_at = NULL,
+            waiting_task_id = NULL,
+            waiting_fail_on_child_error = 1,
+            modified_date = ?
+        WHERE id = ?
+      `).run(now, parentRun.id);
+      failRun(
+        { runId: parentRun.id, id: parentRun.waiting_task_id || 0 },
+        `Child run #${childRun.id} finished with status ${childRun.status}`
+      );
+      return;
+    }
+
+    if (taskState && Number.isInteger(taskState.currentIndex)) {
+      const nextIndex = taskState.currentIndex + 1;
+      storeTaskState(parentRun.id, parentRun.waiting_task_id, {
+        ...taskState,
+        currentIndex: nextIndex,
+      });
+      writeToRunLog(parentRun.id, `[Run Job] Child run #${childRun.id} completed with status ${childRun.status}; resuming item ${nextIndex + 1}/${taskState.total || '?'}`);
+    } else if (waitingTask) {
+      const output = JSON.stringify({
+        childRunId: childRun.id,
+        childStatus: childRun.status
+      }, null, 2);
+      recordTaskOutput(parentRun.id, waitingTask, { text: output, file: null });
+      updateLastTaskExecuted(parentRun.id, waitingTask.id);
+      writeToRunLog(parentRun.id, `[Run Job] Child run #${childRun.id} completed with status ${childRun.status}; resuming parent run`);
+    }
+
+    db.prepare(`
+      UPDATE runs
+      SET status = 'started',
+          waiting_on_run_id = NULL,
+          waiting_started_at = NULL,
+          waiting_task_id = NULL,
+          waiting_fail_on_child_error = 1,
+          modified_date = ?
+      WHERE id = ?
+    `).run(now, parentRun.id);
+    enqueueRun(parentRun.id, { source: 'child-complete' });
+  });
+}
+
 // Start the scheduler - runs every minute
 function startScheduler() {
-  console.log('[Scheduler] Starting task scheduler...');
+  console.log('[Scheduler] Starting run scheduler...');
   
   // First, recover any interrupted runs from server crash
   recoverInterruptedRuns();
   
   // Run scheduled runs check immediately on start
   processScheduledRuns();
+  processWaitingRuns();
   
   // Then run every 10 seconds
   setInterval(() => {
     processScheduledRuns();
   }, 10000); // 10000ms = 10 seconds
   
-  // Start task runner - processes tasks from queue
   setInterval(() => {
-    processTaskQueue();
+    processWaitingRuns();
+  }, 5000);
+
+  // Start run runner - processes runs from queue
+  setInterval(() => {
+    processRunQueue();
   }, 5000); // Check every 5 seconds
 }
 
-// Process tasks from the queue
-async function processTaskQueue() {
-  // Prevent concurrent task processing
-  if (isProcessingTask || taskQueue.length === 0) {
+// Process runs from the queue
+async function processRunQueue() {
+  if (isProcessingRun || runQueue.length === 0) {
     return;
   }
   
-  isProcessingTask = true;
+  isProcessingRun = true;
   
   try {
-    // Get the first task from the queue (FIFO)
-    const task = taskQueue.shift();
-    
-    console.log(`[Runner] Processing task #${task.id} (${task.name}) for run #${task.runId} (job ${task.jobName})`);
-    
-    // Check current run status
-    const run = db.prepare('SELECT status, start_datetime FROM runs WHERE id = ?').get(task.runId);
-    
+    const queuedRun = runQueue.shift();
+    const run = fetchRunRecord(queuedRun.runId);
     if (!run) {
-      console.error(`[Runner] Run #${task.runId} not found. Skipping task.`);
-      isProcessingTask = false;
+      console.error(`[Runner] Run #${queuedRun.runId} not found. Skipping.`);
       return;
     }
-    
-    // Check if run was aborted - drop execution immediately
+
     if (run.status === 'aborted') {
-      console.log(`[Runner] Run #${task.runId} was aborted. Dropping task #${task.id} execution.`);
-      // Clear remaining tasks for this run from the queue
-      for (let i = taskQueue.length - 1; i >= 0; i--) {
-        if (taskQueue[i].runId === task.runId) {
-          taskQueue.splice(i, 1);
-        }
-      }
-      isProcessingTask = false;
+      console.log(`[Runner] Run #${queuedRun.runId} was aborted. Dropping queued execution.`);
       return;
     }
-    
-    // If run is 'started', change to 'running' and set start_datetime
-    const now = Math.floor(Date.now() / 1000);
-    if (run.status === 'started') {
+
+    if (run.waiting_on_run_id) {
+      console.log(`[Runner] Run #${run.id} is waiting on child run #${run.waiting_on_run_id}. Skipping queued execution.`);
+      return;
+    }
+
+    const now = nowEpoch();
+    db.prepare(`
+      UPDATE runs
+      SET status = 'running',
+          start_datetime = COALESCE(start_datetime, ?),
+          modified_date = ?
+      WHERE id = ?
+    `).run(now, now, run.id);
+    createRunLogStream(run.id, run.job_name || 'Unknown');
+
+    const { task, totalTasks } = getNextTaskForRun(run.id);
+    if (!task) {
       db.prepare(`
-        UPDATE runs 
-        SET status = 'running', 
-            start_datetime = ?,
-            modified_date = ?
-        WHERE id = ?
-      `).run(now, now, task.runId);
-      console.log(`[Runner] Run #${task.runId} status changed to 'running'`);
-      
-      // Create log stream for this run
-      createRunLogStream(task.runId, task.jobName);
-    }
-    
-    // Check if task has engine information
-    if (!task.engine_id) {
-      console.error(`[Runner] Task #${task.id} has no engine assigned`);
-      // Mark task as completed anyway
-      updateLastTaskExecuted(task.runId, task.id);
-      isProcessingTask = false;
-      return;
-    }
-    
-    // Check if engine has spawn information
-    if (!task.engine_spawn || task.engine_spawn.trim() === '') {
-      console.log(`[Runner] Engine '${task.engine_name}' (ID: ${task.engine_id}) has no spawn information. Task #${task.id} execution skipped.`);
-      // Mark task as completed
-      updateLastTaskExecuted(task.runId, task.id);
-      isProcessingTask = false;
-      return;
-    }
-    
-    // Execute the task using spawn
-    const result = await executeTask(task);
-    
-    // If task failed, stop processing (run already marked as error)
-    if (!result.success) {
-      console.log(`[Runner] Run #${task.runId} failed due to task #${task.id} error`);
-      isProcessingTask = false;
-      return;
-    }
-    
-    // Update last_task_executed_id
-    updateLastTaskExecuted(task.runId, task.id);
-    
-    // Check if this was the last task for this run
-    const remainingTasks = taskQueue.filter(t => t.runId === task.runId);
-    if (remainingTasks.length === 0) {
-      // No more tasks for this run - mark as finished
-      const endTime = Math.floor(Date.now() / 1000);
-      db.prepare(`
-        UPDATE runs 
+        UPDATE runs
         SET status = 'finished',
             end_datetime = ?,
             modified_date = ?
         WHERE id = ?
-      `).run(endTime, endTime, task.runId);
-      console.log(`[Runner] Run #${task.runId} completed successfully`);
-      
-      // Close log stream and wait for it to flush
-      await closeRunLogStream(task.runId);
-      
-      // Send completion email
-      notifyRunCompletion(task.runId, 'finished');
+      `).run(now, now, run.id);
+      console.log(`[Runner] Run #${run.id} completed successfully`);
+      await closeRunLogStream(run.id);
+      notifyRunCompletion(run.id, 'finished');
+      return;
     }
-    
+
+    const runnableTask = {
+      ...task,
+      runId: run.id,
+      jobId: run.job_id,
+      jobName: run.job_name,
+      totalTasks,
+      current_retry_count: 0,
+    };
+
+    console.log(`[Runner] Processing task #${runnableTask.id} (${runnableTask.name}) for run #${run.id} (job ${run.job_name})`);
+
+    if (!runnableTask.engine_id) {
+      console.error(`[Runner] Task #${runnableTask.id} has no engine assigned`);
+      updateLastTaskExecuted(run.id, runnableTask.id);
+      db.prepare(`UPDATE runs SET status = 'started', modified_date = ? WHERE id = ?`).run(nowEpoch(), run.id);
+      enqueueRun(run.id, { source: 'next-task' });
+      return;
+    }
+
+    if (!runnableTask.engine_spawn || runnableTask.engine_spawn.trim() === '') {
+      console.log(`[Runner] Engine '${runnableTask.engine_name}' (ID: ${runnableTask.engine_id}) has no spawn information. Task #${runnableTask.id} execution skipped.`);
+      updateLastTaskExecuted(run.id, runnableTask.id);
+      db.prepare(`UPDATE runs SET status = 'started', modified_date = ? WHERE id = ?`).run(nowEpoch(), run.id);
+      enqueueRun(run.id, { source: 'next-task' });
+      return;
+    }
+
+    const result = await executeTask(runnableTask);
+    if (!result.success) {
+      console.log(`[Runner] Run #${run.id} failed due to task #${runnableTask.id} error`);
+      return;
+    }
+
+    if (result.waiting) {
+      db.prepare(`
+        UPDATE runs
+        SET status = 'started',
+            waiting_on_run_id = ?,
+            waiting_started_at = ?,
+            waiting_task_id = ?,
+            waiting_fail_on_child_error = ?,
+            modified_date = ?
+        WHERE id = ?
+      `).run(result.childRunId, now, runnableTask.id, result.failIfChildFails === false ? 0 : 1, now, run.id);
+      writeToRunLog(run.id, `[Run Job] Waiting on child run #${result.childRunId}`);
+      return;
+    }
+
+    updateLastTaskExecuted(run.id, runnableTask.id);
+    const { task: nextTask } = getNextTaskForRun(run.id);
+    if (nextTask) {
+      db.prepare(`UPDATE runs SET status = 'started', modified_date = ? WHERE id = ?`).run(nowEpoch(), run.id);
+      enqueueRun(run.id, { source: 'next-task' });
+      return;
+    }
+
+    const endTime = nowEpoch();
+    db.prepare(`
+      UPDATE runs
+      SET status = 'finished',
+          end_datetime = ?,
+          modified_date = ?
+      WHERE id = ?
+    `).run(endTime, endTime, run.id);
+    console.log(`[Runner] Run #${run.id} completed successfully`);
+    await closeRunLogStream(run.id);
+    notifyRunCompletion(run.id, 'finished');
   } catch (error) {
-    console.error('[Runner] Error processing task:', error);
+    console.error('[Runner] Error processing run:', error);
   } finally {
-    isProcessingTask = false;
+    isProcessingRun = false;
   }
 }
 
@@ -851,21 +984,24 @@ function getRunOwnerId(runId) {
 }
 
 function clearQueuedTasksForRun(runId) {
-  for (let i = taskQueue.length - 1; i >= 0; i--) {
-    if (taskQueue[i].runId === runId) {
-      taskQueue.splice(i, 1);
-    }
-  }
+  clearQueuedRun(runId);
 }
 
 async function failRun(task, errorMsg, options = {}) {
   const now = nowEpoch();
   writeToRunLog(task.runId, `\nTask #${task.id} FAILED: ${errorMsg}\n`);
+  if (task.id) {
+    clearTaskState(task.runId, task.id);
+  }
   db.prepare(`
     UPDATE runs
     SET status = 'error',
         end_datetime = ?,
         result = ?,
+        waiting_on_run_id = NULL,
+        waiting_started_at = NULL,
+        waiting_task_id = NULL,
+        waiting_fail_on_child_error = 1,
         modified_date = ?
     WHERE id = ?
   `).run(now, errorMsg, now, task.runId);
@@ -1044,37 +1180,6 @@ function executeSpawnAttempt(task, runtimeContext = {}) {
   });
 }
 
-async function executeChildRunSynchronously(parentTask, childRun, childJob, childTasks) {
-  createRunLogStream(childRun.id, childJob.name);
-  writeToRunLog(childRun.id, `[Run Job] Triggered from run #${parentTask.runId}, task #${parentTask.id}`);
-  for (let index = 0; index < childTasks.length; index += 1) {
-    const childTask = {
-      ...childTasks[index],
-      runId: childRun.id,
-      jobId: childJob.id,
-      jobName: childJob.name,
-      totalTasks: childTasks.length,
-      current_retry_count: 0,
-    };
-    const result = await executeTask(childTask, { notifyOnFailure: false, clearQueueOnFailure: false });
-    if (!result.success) {
-      return result;
-    }
-    updateLastTaskExecuted(childRun.id, childTask.id);
-  }
-
-  const finishedAt = nowEpoch();
-  db.prepare(`
-    UPDATE runs
-    SET status = 'finished',
-        end_datetime = ?,
-        modified_date = ?
-    WHERE id = ?
-  `).run(finishedAt, finishedAt, childRun.id);
-  await closeRunLogStream(childRun.id);
-  return { success: true };
-}
-
 async function executeRunJobAttempt(task, runtimeContext = {}) {
   writeToRunLog(task.runId, `\n[Task #${task.task_order + 1}/${task.totalTasks}: ${task.name}]`);
   writeToRunLog(task.runId, 'Engine: Run Job');
@@ -1104,40 +1209,35 @@ async function executeRunJobAttempt(task, runtimeContext = {}) {
   }
 
   const inputMapping = parseTaskInputMapping(task, task.runId, runtimeContext);
-  const childTasks = fetchJobTasks(targetJobId);
   const timestamp = nowEpoch();
   const runInsert = db.prepare(`
     INSERT INTO runs (
-      job_id, start_datetime, scheduled_time, status, additional_notification_recipients,
-      created_date, modified_date, modified_by
-    ) VALUES (?, ?, 0, 'running', ?, ?, ?, ?)
+      job_id, scheduled_time, status, additional_notification_recipients,
+      created_date, modified_date, modified_by, parent_run_id, parent_task_id
+    ) VALUES (?, 0, 'started', ?, ?, ?, ?, ?, ?)
   `).run(
     targetJobId,
-    timestamp,
     childJob.additional_notification_recipients || '',
     timestamp,
     timestamp,
-    childJob.owner || 1
+    childJob.owner || 1,
+    task.runId,
+    task.id
   );
 
   const childRun = { id: runInsert.lastInsertRowid };
   storeRunInputs(childRun.id, inputMapping);
+  enqueueRun(childRun.id, { source: 'child-run' });
   writeToRunLog(task.runId, `[Run Job] Triggered child run #${childRun.id} for job "${childJob.name}"`);
-
-  const childResult = await executeChildRunSynchronously(task, childRun, childJob, childTasks);
-  if (!childResult.success && parsed.failIfChildFails !== false) {
-    throw new Error(`Child run #${childRun.id} failed`);
-  }
-
-  const output = JSON.stringify({
+  return {
+    success: true,
+    waiting: true,
     childRunId: childRun.id,
     childJobId: childJob.id,
     childJobName: childJob.name,
-    inputMapping
-  }, null, 2);
-  recordTaskOutput(task.runId, task, { text: output, file: null });
-  writeToRunLog(task.runId, `[Run Job] Child run #${childRun.id} completed successfully\n`);
-  return { success: true, stdout: output, stderr: '', exitCode: 0 };
+    inputMapping,
+    failIfChildFails: parsed.failIfChildFails !== false
+  };
 }
 
 async function executeTaskAttempt(task, runtimeContext = {}) {
@@ -1160,6 +1260,9 @@ async function executeSingleTask(task, runtimeContext = {}, options = {}) {
         writeToRunLog(task.runId, `Retrying task (attempt ${attempt + 1}/${maxRetries + 1})...\n`);
       }
       const result = await executeTaskAttempt(task, runtimeContext);
+      if (result.waiting) {
+        return result;
+      }
       if (result.success) {
         return result;
       }
@@ -1200,28 +1303,55 @@ async function executeTask(task, options = {}) {
     return executeSingleTask(task, { runInputs: getRunInputsMap(task.runId) }, options);
   }
 
-  const items = resolveIterationItems(task.qualifier_source || '', task.runId, {
-    runInputs: getRunInputsMap(task.runId)
-  });
-  writeToRunLog(task.runId, `[Qualifier] Resolved ${items.length} item(s) from ${task.qualifier_source || '(empty source)'}`);
+  const runInputs = getRunInputsMap(task.runId);
+  const isRunJobTask = task.engine_name === 'Run Job' || task.engine_spawn === '__run_job__';
+  let taskState = loadTaskState(task.runId, task.id);
+  let items = Array.isArray(taskState?.items) ? taskState.items : null;
+
+  if (!items) {
+    items = resolveIterationItems(task.qualifier_source || '', task.runId, { runInputs });
+    writeToRunLog(task.runId, `[Qualifier] Resolved ${items.length} item(s) from ${task.qualifier_source || '(empty source)'}`);
+  }
+
   if (items.length === 0) {
+    clearTaskState(task.runId, task.id);
     recordTaskOutput(task.runId, task, { text: '', file: null });
     return { success: true, stdout: '', stderr: '', exitCode: 0 };
   }
 
-  for (let index = 0; index < items.length; index += 1) {
+  let startIndex = Number.isInteger(taskState?.currentIndex) ? taskState.currentIndex : 0;
+  if (isRunJobTask) {
+    storeTaskState(task.runId, task.id, {
+      items,
+      total: items.length,
+      currentIndex: startIndex,
+    });
+  }
+
+  for (let index = startIndex; index < items.length; index += 1) {
     const item = items[index];
     writeToRunLog(task.runId, `[Qualifier] Iteration ${index + 1}/${items.length} using ITEM="${item}"`);
     const result = await executeSingleTask(task, {
       item,
       itemIndex: index,
-      runInputs: getRunInputsMap(task.runId)
+      runInputs
     }, options);
     if (!result.success) {
       return result;
     }
+    if (result.waiting) {
+      if (isRunJobTask) {
+        storeTaskState(task.runId, task.id, {
+          items,
+          total: items.length,
+          currentIndex: index,
+        });
+      }
+      return result;
+    }
   }
 
+  clearTaskState(task.runId, task.id);
   recordTaskOutput(task.runId, task, {
     text: items.join('\n'),
     file: null
@@ -1246,6 +1376,6 @@ function updateLastTaskExecuted(runId, taskId) {
 module.exports = {
   startScheduler,
   getQueueStatus,
-  taskQueue,
+  runQueue,
   LOGS_DIR
 };

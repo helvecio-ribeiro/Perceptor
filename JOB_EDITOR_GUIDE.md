@@ -110,8 +110,10 @@ At runtime, each non-empty line becomes one item and the repeated execution rece
 - data source: `GET /api/task-helpers/jobs`
 - lets the operator choose another Versa job as the child target
 - supports input mapping so the parent task can pass values like `{ITEM}` into the child run
-- currently executes synchronously and waits for the child run to finish
+- enqueues the child as a first-class run in the global FIFO run queue
+- pauses the parent run until the child completes or times out
 - stores child input values in `run_inputs` so child tasks can reference them with tokens like `{FILE_PATH}`
+- loop-qualified `Run Job` tasks persist progress in `run_task_state` so recovery can resume at the next child item
 
 ## Edit / Rehydrate Rules
 
