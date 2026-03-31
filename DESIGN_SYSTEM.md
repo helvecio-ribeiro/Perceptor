@@ -378,6 +378,20 @@ Current export color mapping:
 
 Rule: when changing PDF/export presentation, update both the renderer and this document. The export must not evolve as a separate visual system.
 
+### Editor Control Patterns
+
+The job editor uses these shared control patterns for advanced task configuration:
+
+- `.editor-task-execution-panel`
+  - grouped configuration surface for task execution qualifiers
+  - same surface language as helper panels: subtle surface, border, compact spacing
+- `.editor-task-helper-checklist`
+  - inline checkbox row for execution options like child-run behavior
+- `.editor-task-raw-subfield`
+  - secondary raw JSON field nested under a primary parameter editor
+
+Rule: execution qualifiers and helper-specific controls must reuse the existing editor panel language. Do not introduce page-local colors, pills, or bespoke button behaviors for orchestration features.
+
 Rules:
 
 - use `.content-body` whenever rendering documentation-like Markdown or rich text

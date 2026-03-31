@@ -101,6 +101,16 @@ Versa is an HTTPS Express application with a vanilla JavaScript SPA frontend and
 - Task parameters now also support run-scoped execution macros:
   - `{TASK_OUTPUT}` for the previous successful task's stdout
   - `{TASK_FILE}` for the previous successful task's resolved `output_to` path
+  - `{RUN_TEMP_DIR}` for the current run working directory
+  - `{ETC_DIR}` for the shared `etc/` directory
+- Tasks now support execution qualifiers:
+  - `none`
+  - `for_each_item`
+- `for_each_item` resolves a source into newline-delimited items and exposes:
+  - `{ITEM}`
+  - `{ITEM_INDEX}`
+- `Run Job` is now a first-class engine that executes another saved Versa job as a synchronous child run
+- Child run inputs are persisted in `run_inputs`
 
 ### Runs
 

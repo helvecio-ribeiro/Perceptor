@@ -25,6 +25,28 @@ Example task parameters:
 textract.py --arg value
 ```
 
+## Excel To CSV
+
+`convert2csv.py` converts the first worksheet in an Excel file into a CSV file.
+
+Behavior:
+- supports `.xlsx` and `.xls`
+- also accepts `.xlsm`, `.xltx`, and `.xltm`
+- writes the CSV beside the input file by default
+- if a bare filename is provided during a Versa task run, it is resolved under that run's working directory (`logs/tmp/run_<RUN_ID>/`)
+
+Examples:
+
+```bash
+convert2csv.py workbook.xlsx
+```
+
+This writes `workbook.csv` next to the resolved input file.
+
+```bash
+convert2csv.py workbook.xlsx --out normalized.csv
+```
+
 ## AWS Credentials
 
 `textract.py` reads AWS credentials from the encrypted settings table:

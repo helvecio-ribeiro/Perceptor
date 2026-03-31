@@ -55,9 +55,12 @@
 </head>
 <body>
   <header>
-    <button class="logo-button" onclick="showPublicHome()" title="Versa Home" aria-label="Versa Home">
-      <img src="/static/logo-versa.png" alt="Versa Logo" class="logo">
-    </button>
+    <div class="brand-lockup">
+      <button class="logo-button" onclick="showPublicHome()" title="Versa Home" aria-label="Versa Home">
+        <img src="/static/logo-versa.png" alt="Versa Logo" class="logo">
+      </button>
+      <div id="app-version-label" class="version-label"></div>
+    </div>
   </header>
   <div id="auth">
     <div id="public-landing" class="public-landing">
@@ -71,7 +74,7 @@
           <div class="public-hero-actions">
             <button type="button" onclick="showLogin()">Login</button>
             <button type="button" class="secondary-btn" onclick="showSignup()">Create Account</button>
-            <a class="text-link-subtle public-docs-link" href="#" onclick="window.open(window.location.origin + '/docs/user/README.md', '_blank', 'noopener'); return false;">Read Docs</a>
+            <a class="text-link-subtle public-docs-link" href="#" onclick="showPublicHelp(); return false;">Read Docs</a>
           </div>
         </div>
         <div class="public-hero-panel">

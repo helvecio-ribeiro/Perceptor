@@ -4,6 +4,7 @@ import sqlite3 from 'better-sqlite3';
 import crypto from 'crypto';
 import puppeteer from 'puppeteer';
 import { PuppeteerScreenRecorder } from 'puppeteer-screen-recorder';
+import { fileURLToPath } from 'url';
 import uiImageTemplateStore from '../lib/ui-image-template-store.js';
 import uiImageMatcher from '../lib/ui-image-matcher.js';
 import domActions from '../lib/ui-flow-dom-actions.cjs';
@@ -19,6 +20,8 @@ const {
   waitForRecordedSelector: waitForRecordedSelectorShared,
 } = domActions;
 const { delay, settlePage } = runtimeUtils;
+const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
+const ROOT_DIR = path.resolve(SCRIPT_DIR, '..');
 
 /**
  * Puppeteer Engine Runner for Versa
@@ -45,7 +48,7 @@ function decryptSetting(encrypted) {
 }
 
 function defaultDbPath() {
-  return path.join(process.cwd(), 'perceptor.db');
+  return path.join(ROOT_DIR, 'perceptor.db');
 }
 
 function loadSetting(dbPath, key) {
@@ -61,27 +64,90 @@ function loadSetting(dbPath, key) {
   }
 }
 
-function substituteInString(text, dbPath, cache) {
+function loadRunInput(dbPath, runId, key) {
+  if (!runId || !key) {
+    return null;
+  }
+  const db = new sqlite3(dbPath, { readonly: true });
+  try {
+    const row = db.prepare('SELECT value FROM run_inputs WHERE run_id = ? AND key = ?').get(runId, key);
+    return row && row.value != null ? String(row.value) : null;
+  } finally {
+    db.close();
+  }
+}
+
+function loadPreviousTaskOutputField(dbPath, runId, fieldName) {
+  if (!runId || !fieldName) {
+    return null;
+  }
+  const db = new sqlite3(dbPath, { readonly: true });
+  try {
+    const row = db.prepare(`
+      SELECT output_text, output_file
+      FROM run_task_outputs
+      WHERE run_id = ?
+      ORDER BY created_date DESC, id DESC
+      LIMIT 1
+    `).get(runId);
+    if (!row) return null;
+    const value = row[fieldName];
+    return value != null ? String(value) : null;
+  } finally {
+    db.close();
+  }
+}
+
+function resolveMacroValue(dbPath, runId, key, cache) {
+  if (cache.has(key)) {
+    return cache.get(key);
+  }
+
+  let resolved = null;
+  if (key === 'ITEM' && process.env.PERCEPTOR_ITEM != null) {
+    resolved = String(process.env.PERCEPTOR_ITEM);
+  } else if (key === 'ITEM_INDEX' && process.env.PERCEPTOR_ITEM_INDEX != null) {
+    resolved = String(process.env.PERCEPTOR_ITEM_INDEX);
+  } else if (key === 'TASK_OUTPUT') {
+    resolved = loadPreviousTaskOutputField(dbPath, runId, 'output_text');
+  } else if (key === 'TASK_FILE') {
+    resolved = loadPreviousTaskOutputField(dbPath, runId, 'output_file');
+  } else if (key === 'RUN_TEMP_DIR' && process.env.PERCEPTOR_RUN_TEMP_DIR != null) {
+    resolved = String(process.env.PERCEPTOR_RUN_TEMP_DIR);
+  } else if (key === 'ETC_DIR' && process.env.PERCEPTOR_ETC_DIR != null) {
+    resolved = String(process.env.PERCEPTOR_ETC_DIR);
+  }
+
+  if (resolved == null) {
+    resolved = loadRunInput(dbPath, runId, key);
+  }
+
+  if (resolved == null) {
+    resolved = loadSetting(dbPath, key);
+  }
+
+  cache.set(key, resolved);
+  return resolved;
+}
+
+function substituteInString(text, dbPath, cache, runId) {
   if (!text || typeof text !== 'string') return text;
   return text.replace(/\{([A-Z0-9_]+)\}/g, (_, key) => {
-    if (!cache.has(key)) {
-      cache.set(key, loadSetting(dbPath, key));
-    }
-    return cache.get(key);
+    return resolveMacroValue(dbPath, runId, key, cache);
   });
 }
 
-function substituteInObject(value, dbPath, cache) {
+function substituteInObject(value, dbPath, cache, runId) {
   if (typeof value === 'string') {
-    return substituteInString(value, dbPath, cache);
+    return substituteInString(value, dbPath, cache, runId);
   }
   if (Array.isArray(value)) {
-    return value.map(item => substituteInObject(item, dbPath, cache));
+    return value.map(item => substituteInObject(item, dbPath, cache, runId));
   }
   if (value && typeof value === 'object') {
     const result = {};
     Object.entries(value).forEach(([key, val]) => {
-      result[key] = substituteInObject(val, dbPath, cache);
+      result[key] = substituteInObject(val, dbPath, cache, runId);
     });
     return result;
   }
@@ -104,6 +170,22 @@ function pickReplaySuffix(logsDir, basePrefix) {
   return suffix;
 }
 
+function resolveRunTempDir() {
+  const explicit = process.env.PERCEPTOR_RUN_TEMP_DIR;
+  if (explicit && explicit.trim()) {
+    const resolved = path.resolve(explicit.trim());
+    if (!fs.existsSync(resolved)) {
+      fs.mkdirSync(resolved, { recursive: true });
+    }
+    return resolved;
+  }
+  const fallback = path.resolve(ROOT_DIR, 'logs', 'tmp');
+  if (!fs.existsSync(fallback)) {
+    fs.mkdirSync(fallback, { recursive: true });
+  }
+  return fallback;
+}
+
 // Parse CLI arguments
 const args = process.argv.slice(2);
 if (args.length === 0) {
@@ -118,9 +200,9 @@ let jsonPath = args[0];
 const resolveFlowPath = (inputPath) => {
   if (!inputPath) return inputPath;
   if (path.dirname(inputPath) !== '.') {
-    return path.resolve(process.cwd(), inputPath);
+    return path.resolve(ROOT_DIR, inputPath);
   }
-  return path.resolve(process.cwd(), 'ui_flows', inputPath);
+  return path.resolve(ROOT_DIR, 'ui_flows', inputPath);
 };
 
 jsonPath = resolveFlowPath(jsonPath);
@@ -146,7 +228,8 @@ async function run() {
     process.exit(1);
   }
   const dbPath = process.env.PERCEPTOR_DB_PATH || defaultDbPath();
-  recording = substituteInObject(recording, dbPath, new Map());
+  const runId = process.env.PERCEPTOR_RUN_ID;
+  recording = substituteInObject(recording, dbPath, new Map(), runId);
 
   const steps = Array.isArray(recording.steps) ? recording.steps : [];
   const title = recording.title || '(no title)';
@@ -159,11 +242,13 @@ async function run() {
   }
 
   // Get run ID from environment (set by Versa scheduler)
-  const runId = process.env.PERCEPTOR_RUN_ID;
   const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
   
   // Determine output directory and file naming
-  const logsDir = 'logs';
+  const logsDir = path.join(ROOT_DIR, 'logs');
+  if (!fs.existsSync(logsDir)) {
+    fs.mkdirSync(logsDir, { recursive: true });
+  }
   const basePrefix = runId ? `run_${runId}` : `replay-${timestamp}`;
   const suffix = runId ? pickReplaySuffix(logsDir, basePrefix) : null;
   const suffixPart = suffix ? `_replay_${suffix}` : '';
@@ -200,10 +285,7 @@ async function run() {
   const isHttpUrl = (url) => typeof url === 'string' && /^https?:\/\//i.test(url);
 
   // Configure download directory - use absolute path
-  const downloadDir = path.resolve(process.cwd(), logsDir, 'tmp');
-  if (!fs.existsSync(downloadDir)) {
-    fs.mkdirSync(downloadDir, { recursive: true });
-  }
+  const downloadDir = resolveRunTempDir();
   console.log(`📥 Download directory (absolute): ${downloadDir}`);
   
   // Tell Chromium where to save downloads
@@ -365,10 +447,13 @@ async function run() {
     try {
       const matchResult = await uiImageMatcher.runMatcher(
         path.resolve(screenshotPath),
-        path.resolve(template.imagePath),
+        path.resolve(ROOT_DIR, template.imagePath),
         step?.threshold || uiImageMatcher.DEFAULT_THRESHOLD
       );
       if (!matchResult.found) {
+        if (matchResult.error) {
+          throw new Error(`Image template "${template.description}" could not be matched: ${matchResult.error}`);
+        }
         throw new Error(
           `Image template "${template.description}" was not found with sufficient confidence (${Number(matchResult.confidence || 0).toFixed(3)} < ${Number(matchResult.threshold || step?.threshold || uiImageMatcher.DEFAULT_THRESHOLD).toFixed(3)}).`
         );
@@ -389,6 +474,33 @@ async function run() {
     const activeModifiers = Array.isArray(modifiers) ? modifiers.filter(Boolean) : [];
     await settlePage(page);
     console.log(`    ✅ Pressed ${activeModifiers.length ? `${activeModifiers.join('+')}+` : ''}${key}`);
+  };
+
+  const keyDown = async (step) => {
+    if (!step.key) {
+      throw new Error('keyDown requires a key');
+    }
+    const hasNavigationAssertion = Array.isArray(step.assertedEvents)
+      && step.assertedEvents.some((event) => event && event.type === 'navigation');
+
+    if (hasNavigationAssertion) {
+      await Promise.all([
+        page.waitForNavigation({ waitUntil: 'load', timeout: defaultTimeoutMs }),
+        page.keyboard.down(step.key),
+      ]);
+      await settlePage(page);
+    } else {
+      await page.keyboard.down(step.key);
+    }
+    console.log(`    ✅ Key down ${step.key}`);
+  };
+
+  const keyUp = async (step) => {
+    if (!step.key) {
+      throw new Error('keyUp requires a key');
+    }
+    await page.keyboard.up(step.key);
+    console.log(`    ✅ Key up ${step.key}`);
   };
 
   page.on('framenavigated', (frame) => {
@@ -475,6 +587,12 @@ async function run() {
         successCount++;
       } else if (step.type === 'pressKey') {
         await pressStepKey(step.key, step.modifiers);
+        successCount++;
+      } else if (step.type === 'keyDown') {
+        await keyDown(step);
+        successCount++;
+      } else if (step.type === 'keyUp') {
+        await keyUp(step);
         successCount++;
       } else if (step.type === 'scrollToElement') {
         await scrollToElement(step.match, step.value, step.block);

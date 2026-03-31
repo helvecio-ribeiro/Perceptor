@@ -40,8 +40,16 @@ def resolve_path(path_value: str) -> str:
     if (cleaned.startswith('"') and cleaned.endswith('"')) or (cleaned.startswith("'") and cleaned.endswith("'")):
         cleaned = cleaned[1:-1]
     cleaned = os.path.expanduser(cleaned)
+    run_temp_dir = os.getenv("PERCEPTOR_RUN_TEMP_DIR", "").strip()
+    if run_temp_dir:
+        if cleaned.startswith("./logs/tmp/"):
+            return os.path.abspath(os.path.join(run_temp_dir, cleaned[len("./logs/tmp/"):]))
+        if cleaned.startswith("logs/tmp/"):
+            return os.path.abspath(os.path.join(run_temp_dir, cleaned[len("logs/tmp/"):]))
     if os.path.dirname(cleaned):
         return os.path.abspath(cleaned)
+    if run_temp_dir:
+        return os.path.abspath(os.path.join(run_temp_dir, cleaned))
     base_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
     return os.path.abspath(os.path.join(base_dir, "logs", "tmp", cleaned))
 

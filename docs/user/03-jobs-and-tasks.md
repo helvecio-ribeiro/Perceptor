@@ -43,6 +43,25 @@ When you choose a supported engine, the `Parameters` area can switch into a help
 - `Python`: choose a script and add extra arguments
 - `Puppeteer`: choose a saved UI flow and add optional extra parameters
 - `Database Query`: build a common query through a guided form
+- `Run Job`: choose another Versa job and define child input mapping
+
+## Execution Mode
+
+Each task also has an `Execution` section.
+
+- `Run once` runs the task a single time
+- `For Each Item in` repeats the task for every non-empty line from the resolved source
+
+The source can be:
+
+- multiline text
+- a text file path
+- a macro like `{TASK_OUTPUT}`, `{TASK_FILE}`, or a setting token
+
+During each repeated execution:
+
+- `{ITEM}` is the current line value
+- `{ITEM_INDEX}` is the zero-based position
 
 Use the small mode button in the `Parameters` row:
 
@@ -53,6 +72,8 @@ The `variables` link beside `Parameters` opens a small reference panel for:
 
 - reusable settings like `{CURP_TEST}`
 - previous-task variables like `{TASK_OUTPUT}` and `{TASK_FILE}`
+- path variables like `{RUN_TEMP_DIR}` and `{ETC_DIR}`
+- loop variables like `{ITEM}` and `{ITEM_INDEX}`
 
 When the task is in raw mode, the same panel can insert those tokens into the parameter field for you.
 
@@ -74,6 +95,16 @@ See [Engines, Settings, and Prompts](05-engines-settings-prompts.md) for more gu
 ## Output Handling
 
 Some tasks write output files. Those outputs can then be used by later tasks if the task is configured that way.
+
+Relative task files now run inside a per-run working directory:
+
+- `logs/tmp/run_<RUN_ID>/`
+
+This means:
+
+- `{RUN_TEMP_DIR}` points at the current run folder
+- bare helper-script filenames can resolve inside that run folder
+- `{ETC_DIR}` points at the shared `etc/` area for reusable job data files
 
 ## Retries
 

@@ -52,8 +52,30 @@ Each task currently uses:
 - parameters are still stored in `tasks.parameters` as either:
   - a string
   - a JSON object that is stringified on save
+- each task now also stores execution metadata:
+  - `qualifier_type`
+  - `qualifier_source`
+  - `input_mapping`
 - `output_to` is optional
 - `max_retries` defaults to `0`
+
+## Execution Qualifiers
+
+Each task now includes an `Execution` section.
+
+- `Run once` keeps the original sequential behavior
+- `For Each Item in` repeats the task once per item resolved from the source expression
+
+Qualifier sources are source-agnostic. The editor accepts:
+
+- multiline text
+- a text file path
+- macro-backed values like `{TASK_OUTPUT}`, `{TASK_FILE}`, or a setting token
+
+At runtime, each non-empty line becomes one item and the repeated execution receives:
+
+- `{ITEM}` for the current line value
+- `{ITEM_INDEX}` for the zero-based iteration index
 
 ## Engine-aware Parameter Helpers
 
@@ -83,6 +105,14 @@ Each task currently uses:
 - serializes back into the same JSON query object expected by the runtime
 - uses raw mode automatically when the stored query contains advanced fields outside the supported helper subset
 
+### Run Job
+
+- data source: `GET /api/task-helpers/jobs`
+- lets the operator choose another Versa job as the child target
+- supports input mapping so the parent task can pass values like `{ITEM}` into the child run
+- currently executes synchronously and waits for the child run to finish
+- stores child input values in `run_inputs` so child tasks can reference them with tokens like `{FILE_PATH}`
+
 ## Edit / Rehydrate Rules
 
 - reopening a saved job hydrates helper state from the current `task.parameters` value
@@ -98,6 +128,9 @@ It opens a compact modal that documents and, in raw mode, can insert:
 - `{SETTING_KEY}` values sourced from the Settings table
 - `{TASK_OUTPUT}` for the previous successful task's stdout text
 - `{TASK_FILE}` for the previous successful task's resolved `output_to` path
+- `{RUN_TEMP_DIR}` for the current run working directory
+- `{ETC_DIR}` for the shared `etc/` directory
+- `{ITEM}` and `{ITEM_INDEX}` for loop-qualified task executions
 
 Insertion is only enabled when the current task is in raw mode, so guided helpers cannot drift out of sync.
 
@@ -127,7 +160,10 @@ Implementation:
 
 If a task sets `output_to`:
 - absolute paths are used as-is
-- relative paths resolve under `logs/tmp/` at execution time in `scheduler.js`
+- relative paths resolve under that run's working directory at execution time in `scheduler.js`
+- task processes start with `cwd = logs/tmp/run_<RUN_ID>/`
+- `{RUN_TEMP_DIR}` resolves to `.` inside task parameters so shell-style paths stay concise
+- `{ETC_DIR}` resolves to the shared `etc/` directory from the current run folder
 
 This resolution does not happen in the job save API itself.
 
@@ -151,6 +187,8 @@ This resolution does not happen in the job save API itself.
 - During execution, task parameters can use:
   - `{TASK_OUTPUT}` for the previous successful task's stdout
   - `{TASK_FILE}` for the previous successful task's resolved `output_to` path
+  - `{RUN_TEMP_DIR}` for the current run working directory
+  - `{ETC_DIR}` for the shared `etc/` directory
 - The first task in a job cannot use `{TASK_OUTPUT}` or `{TASK_FILE}` because there is no earlier task in that run
 - Validation requires:
   - job name

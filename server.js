@@ -2,6 +2,7 @@ const express = require('express');
 const https = require('https');
 const fs = require('fs');
 const path = require('path');
+const packageJson = require('./package.json');
 const session = require('express-session');
 const bodyParser = require('body-parser');
 const rfs = require('rotating-file-stream');
@@ -159,11 +160,13 @@ app.use('/api', (req, res, next) => {
   next();
 });
 
-app.get('/api/help/index', (req, res) => {
-  if (!req.session.userId) {
-    return res.status(401).json({ error: 'Not logged in' });
-  }
+app.get('/api/app-meta', (req, res) => {
+  res.json({
+    version: packageJson.version
+  });
+});
 
+app.get('/api/help/index', (req, res) => {
   try {
     res.json({ docs: helpDocsMetadata });
   } catch (error) {

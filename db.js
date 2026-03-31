@@ -1,5 +1,8 @@
 const Database = require('better-sqlite3');
-const db = new Database('perceptor.db');
+const path = require('path');
+
+const dbPath = path.join(__dirname, 'perceptor.db');
+const db = new Database(dbPath);
 
 // Enable WAL mode for better concurrency
 db.pragma('journal_mode = WAL');
@@ -40,6 +43,9 @@ CREATE TABLE IF NOT EXISTS tasks (
   output_to TEXT,
   max_retries INTEGER DEFAULT 0,
   task_order INTEGER,
+  qualifier_type TEXT DEFAULT 'none',
+  qualifier_source TEXT,
+  input_mapping TEXT,
   FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE
 );
 
@@ -108,6 +114,15 @@ CREATE TABLE IF NOT EXISTS run_task_outputs (
   output_file TEXT,
   created_date INTEGER,
   UNIQUE(run_id, task_id)
+);
+
+CREATE TABLE IF NOT EXISTS run_inputs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  run_id INTEGER NOT NULL,
+  key TEXT NOT NULL,
+  value TEXT,
+  created_date INTEGER,
+  UNIQUE(run_id, key)
 );
 `);
 
@@ -247,6 +262,18 @@ try {
   db.exec(`ALTER TABLE tasks ADD COLUMN engine_id INTEGER;`);
 } catch (e) {}
 
+try {
+  db.exec(`ALTER TABLE tasks ADD COLUMN qualifier_type TEXT DEFAULT 'none';`);
+} catch (e) {}
+
+try {
+  db.exec(`ALTER TABLE tasks ADD COLUMN qualifier_source TEXT;`);
+} catch (e) {}
+
+try {
+  db.exec(`ALTER TABLE tasks ADD COLUMN input_mapping TEXT;`);
+} catch (e) {}
+
 // Add repeat columns to runs table
 try {
   db.exec(`ALTER TABLE runs ADD COLUMN repeat_enabled INTEGER DEFAULT 0;`);
@@ -321,8 +348,20 @@ if (engineCount.count === 0) {
   insertEngine.run('Puppeteer', 'Driver to execute Puppeteer scripts', 'scripts/puppeteer-wrapper.sh', now, now);
   insertEngine.run('Python', 'Driver to execute Python scripts using the default system installation', 'python3', now, now);
   insertEngine.run('Node', 'Driver to execute Node scripts using the default system installation', 'node', now, now);
+  insertEngine.run('Run Job', 'Driver to execute another Versa job as a child run', '__run_job__', now, now);
   
-  console.log('[Database] Initialized default engines: Cmd, Puppeteer, Python, Node');
+  console.log('[Database] Initialized default engines: Cmd, Puppeteer, Python, Node, Run Job');
 }
+
+try {
+  const existing = db.prepare("SELECT id FROM engines WHERE name = 'Run Job'").get();
+  if (!existing) {
+    const now = Math.floor(Date.now() / 1000);
+    db.prepare(`
+      INSERT INTO engines (name, description, spawn, created_date, modified_date)
+      VALUES (?, ?, ?, ?, ?)
+    `).run('Run Job', 'Driver to execute another Versa job as a child run', '__run_job__', now, now);
+  }
+} catch (e) {}
 
 module.exports = db;

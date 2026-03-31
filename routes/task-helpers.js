@@ -56,6 +56,20 @@ router.get('/dynamic-tables', (req, res) => {
   }
 });
 
+router.get('/jobs', (req, res) => {
+  try {
+    const jobs = db.prepare(`
+      SELECT id, name, description, status
+      FROM jobs
+      ORDER BY name COLLATE NOCASE ASC, id ASC
+    `).all();
+    res.json({ data: jobs });
+  } catch (error) {
+    console.error('Failed to list jobs:', error);
+    res.status(500).json({ error: 'Failed to list jobs.' });
+  }
+});
+
 router.get('/settings-keys', (req, res) => {
   try {
     const keys = db.prepare(`

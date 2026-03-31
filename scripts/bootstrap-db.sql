@@ -43,6 +43,9 @@ CREATE TABLE IF NOT EXISTS tasks (
   max_retries INTEGER DEFAULT 0,
   task_order INTEGER,
   engine_id INTEGER,
+  qualifier_type TEXT DEFAULT 'none',
+  qualifier_source TEXT,
+  input_mapping TEXT,
   FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE
 );
 
@@ -111,4 +114,24 @@ CREATE TABLE IF NOT EXISTS ui_image_templates (
   modified_date INTEGER,
   created_by INTEGER,
   modified_by INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS run_task_outputs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  run_id INTEGER NOT NULL,
+  task_id INTEGER NOT NULL,
+  task_name TEXT,
+  output_text TEXT,
+  output_file TEXT,
+  created_date INTEGER,
+  UNIQUE(run_id, task_id)
+);
+
+CREATE TABLE IF NOT EXISTS run_inputs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  run_id INTEGER NOT NULL,
+  key TEXT NOT NULL,
+  value TEXT,
+  created_date INTEGER,
+  UNIQUE(run_id, key)
 );

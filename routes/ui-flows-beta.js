@@ -75,7 +75,7 @@ function decryptSetting(encrypted) {
 }
 
 function defaultDbPath() {
-  return path.join(process.cwd(), 'perceptor.db');
+  return path.join(__dirname, '..', 'perceptor.db');
 }
 
 function loadSetting(dbPath, key) {

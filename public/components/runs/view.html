@@ -129,3 +129,22 @@
     </div>
   </div>
 </div>
+
+<!-- Purge Runs Modal -->
+<div id="purge-runs-modal" class="modal">
+  <div class="modal-content modal-delete modal-sm">
+    <div class="modal-header">
+      <h3>Purge Runs</h3>
+    </div>
+    <div class="modal-body">
+      <p id="purge-runs-copy" class="modal-copy-centered"></p>
+      <label for="purge-runs-max-id">Run #</label>
+      <input id="purge-runs-max-id" type="number" min="1" placeholder="e.g. 250">
+      <div id="purge-runs-error-message" class="error-message"></div>
+    </div>
+    <div class="modal-footer">
+      <button onclick="confirmPurgeRuns()">Purge</button>
+      <button onclick="closeModal()" class="cancel-btn">Cancel</button>
+    </div>
+  </div>
+</div>

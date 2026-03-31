@@ -902,18 +902,44 @@ function handleUpload(query, tableName) {
     throw new Error(`Table ${tableName} has no columns`);
   }
 
+  const auditColumns = ['created_date', 'modified_date', 'modified_by'];
+  const uploadColumns = columns.filter(column => !auditColumns.includes(column.toLowerCase()));
   const placeholders = columns.map(() => '?').join(', ');
   const sql = `INSERT INTO ${tableName} (${columns.join(', ')}) VALUES (${placeholders})`;
   const stmt = db.prepare(sql);
+  const now = Math.floor(Date.now() / 1000);
 
   let inserted = 0;
   const dataRows = rows.slice(1).filter(row => row.some(cell => String(cell || '').trim() !== ''));
 
   for (const row of dataRows) {
-    if (row.length !== columns.length) {
-      throw new Error(`CSV column count (${row.length}) does not match table schema (${columns.length}). Expected columns: ${columns.join(', ')}`);
+    let values;
+
+    if (row.length === columns.length) {
+      values = row.map(coerceCsvValue);
+    } else if (row.length === uploadColumns.length) {
+      const baseValues = row.map(coerceCsvValue);
+      values = columns.map((column) => {
+        const lowerColumn = column.toLowerCase();
+        const uploadIndex = uploadColumns.findIndex((uploadColumn) => uploadColumn === column);
+        if (uploadIndex >= 0) {
+          return baseValues[uploadIndex];
+        }
+        if (lowerColumn === 'created_date' || lowerColumn === 'modified_date') {
+          return now;
+        }
+        if (lowerColumn === 'modified_by') {
+          return query.userId || null;
+        }
+        return null;
+      });
+    } else {
+      throw new Error(
+        `CSV column count (${row.length}) does not match table schema (${columns.length}). `
+        + `Expected either ${uploadColumns.length} business columns (${uploadColumns.join(', ')}) `
+        + `or ${columns.length} full columns (${columns.join(', ')})`
+      );
     }
-    const values = row.map(coerceCsvValue);
     const result = stmt.run(...values);
     inserted += result.changes;
   }

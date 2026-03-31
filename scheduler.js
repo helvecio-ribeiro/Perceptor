@@ -37,6 +37,10 @@ const LOGS_DIR = path.join(__dirname, 'logs');
 if (!fs.existsSync(LOGS_DIR)) {
   fs.mkdirSync(LOGS_DIR, { recursive: true });
 }
+const TMP_DIR = path.join(LOGS_DIR, 'tmp');
+if (!fs.existsSync(TMP_DIR)) {
+  fs.mkdirSync(TMP_DIR, { recursive: true });
+}
 
 // In-memory task queue
 const taskQueue = [];
@@ -47,6 +51,41 @@ const runLogStreams = new Map();
 
 function nowEpoch() {
   return Math.floor(Date.now() / 1000);
+}
+
+function getRunTempDir(runId) {
+  if (!runId) {
+    return TMP_DIR;
+  }
+  const runTempDir = path.join(TMP_DIR, `run_${runId}`);
+  if (!fs.existsSync(runTempDir)) {
+    fs.mkdirSync(runTempDir, { recursive: true });
+  }
+  return runTempDir;
+}
+
+function getEtcDirAbsolute() {
+  return path.join(__dirname, 'etc');
+}
+
+function getEtcDirRelative(runId) {
+  if (!runId) {
+    return 'etc';
+  }
+  return path.relative(getRunTempDir(runId), getEtcDirAbsolute()) || '.';
+}
+
+function routePathToRunTemp(text, runId) {
+  if (!text || typeof text !== 'string' || !runId) {
+    return text;
+  }
+
+  const runTempDir = getRunTempDir(runId);
+  const sharedTmpPrefix = `${runTempDir}${path.sep}`;
+  let result = text.split(sharedTmpPrefix).join('./');
+  result = result.replace(/(^|[\s"'=])\.?\/?logs\/tmp\/run_\d+\//g, (match, prefix) => `${prefix}./`);
+  result = result.replace(/(^|[\s"'=])\.?\/?logs\/tmp\//g, (match, prefix) => `${prefix}./`);
+  return result;
 }
 
 function normalizeTaskOutputText(value) {
@@ -86,15 +125,103 @@ function getPreviousTaskOutput(runId) {
   `).get(runId) || null;
 }
 
-function substituteRuntimeOutputMacros(text, runId) {
+function getRunInputsMap(runId) {
+  if (!runId) return {};
+  const rows = db.prepare(`
+    SELECT key, value
+    FROM run_inputs
+    WHERE run_id = ?
+    ORDER BY key ASC
+  `).all(runId);
+  return rows.reduce((acc, row) => {
+    if (row && row.key) {
+      acc[row.key] = row.value ?? '';
+    }
+    return acc;
+  }, {});
+}
+
+function storeRunInputs(runId, inputs = {}) {
+  if (!runId || !inputs || typeof inputs !== 'object') {
+    return;
+  }
+  const stmt = db.prepare(`
+    INSERT INTO run_inputs (run_id, key, value, created_date)
+    VALUES (?, ?, ?, ?)
+    ON CONFLICT(run_id, key) DO UPDATE SET
+      value = excluded.value,
+      created_date = excluded.created_date
+  `);
+  const timestamp = nowEpoch();
+  Object.entries(inputs).forEach(([key, value]) => {
+    const normalizedKey = String(key || '').trim();
+    if (!normalizedKey) return;
+    stmt.run(runId, normalizedKey, String(value ?? ''), timestamp);
+  });
+}
+
+function resolveReadableTextFilePath(value, runId = null) {
+  const candidate = String(value || '').trim();
+  if (!candidate) return null;
+
+  const pathsToCheck = [];
+  if (path.isAbsolute(candidate)) {
+    pathsToCheck.push(candidate);
+  } else {
+    pathsToCheck.push(path.resolve(getRunTempDir(runId), candidate));
+    pathsToCheck.push(path.join(process.cwd(), candidate));
+    pathsToCheck.push(path.join(__dirname, 'logs', 'tmp', candidate));
+  }
+
+  for (const candidatePath of pathsToCheck) {
+    try {
+      if (fs.existsSync(candidatePath) && fs.statSync(candidatePath).isFile()) {
+        return candidatePath;
+      }
+    } catch (_) {
+      // Ignore invalid candidates.
+    }
+  }
+  return null;
+}
+
+function substituteRuntimeOutputMacros(text, runId, runtimeContext = {}) {
   if (!text || typeof text !== 'string' || !runId) {
     return text;
   }
   let result = text;
   const requiresTaskOutput = result.includes('{TASK_OUTPUT}');
   const requiresTaskFile = result.includes('{TASK_FILE}');
+
+  if (result.includes('{ITEM}')) {
+    if (runtimeContext.item == null) {
+      throw new Error('Missing ITEM for this task execution');
+    }
+    result = result.replace(/\{ITEM\}/g, String(runtimeContext.item));
+  }
+  if (result.includes('{ITEM_INDEX}')) {
+    if (runtimeContext.itemIndex == null) {
+      throw new Error('Missing ITEM_INDEX for this task execution');
+    }
+    result = result.replace(/\{ITEM_INDEX\}/g, String(runtimeContext.itemIndex));
+  }
+  if (result.includes('{RUN_TEMP_DIR}')) {
+    result = result.replace(/\{RUN_TEMP_DIR\}/g, '.');
+  }
+  if (result.includes('{ETC_DIR}')) {
+    result = result.replace(/\{ETC_DIR\}/g, getEtcDirRelative(runId));
+  }
+
+  const runInputs = runtimeContext.runInputs || getRunInputsMap(runId);
+  Object.entries(runInputs).forEach(([key, value]) => {
+    const tag = `{${key}}`;
+    if (result.includes(tag)) {
+      result = result.replace(new RegExp(`\\{${key}\\}`, 'g'), String(value ?? ''));
+    }
+  });
+
   if (!requiresTaskOutput && !requiresTaskFile) {
-    return result;
+    return routePathToRunTemp(result, runId);
   }
 
   const previousOutput = getPreviousTaskOutput(runId);
@@ -110,7 +237,51 @@ function substituteRuntimeOutputMacros(text, runId) {
     }
     result = result.replace(/\{TASK_FILE\}/g, previousOutput.output_file);
   }
-  return result;
+  return routePathToRunTemp(result, runId);
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function parseTaskInputMapping(task, runId, runtimeContext = {}) {
+  const raw = task?.input_mapping;
+  if (!raw) return {};
+  let parsed = raw;
+  if (typeof raw === 'string') {
+    try {
+      parsed = JSON.parse(raw);
+    } catch (_) {
+      return {};
+    }
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return {};
+  }
+  return Object.entries(parsed).reduce((acc, [key, value]) => {
+    const normalizedKey = String(key || '').trim();
+    if (!normalizedKey) return acc;
+    const normalizedValue = typeof value === 'string'
+      ? substituteMacros(value, runId, runtimeContext)
+      : String(value ?? '');
+    acc[normalizedKey] = normalizedValue;
+    return acc;
+  }, {});
+}
+
+function resolveIterationItems(sourceExpression, runId, runtimeContext = {}) {
+  const substituted = substituteMacros(String(sourceExpression || ''), runId, runtimeContext);
+  const trimmed = substituted.trim();
+  if (!trimmed) {
+    return [];
+  }
+
+  const filePath = resolveReadableTextFilePath(trimmed, runId);
+  const sourceText = filePath ? fs.readFileSync(filePath, 'utf8') : trimmed;
+  return sourceText
+    .split(/\r?\n/)
+    .map((item) => item.trim())
+    .filter(Boolean);
 }
 
 // Recover interrupted runs on server boot
@@ -141,6 +312,7 @@ function recoverInterruptedRuns() {
       // Fetch all tasks for this job, ordered by task_order
       const allTasks = db.prepare(`
         SELECT t.id, t.name, t.description, t.engine_id, t.parameters, t.output_to, t.max_retries, t.task_order,
+               t.qualifier_type, t.qualifier_source, t.input_mapping,
                e.name as engine_name, e.spawn as engine_spawn
         FROM tasks t
         LEFT JOIN engines e ON t.engine_id = e.id
@@ -209,6 +381,9 @@ function recoverInterruptedRuns() {
           parameters: task.parameters,
           output_to: task.output_to,
           max_retries: task.max_retries,
+          qualifier_type: task.qualifier_type,
+          qualifier_source: task.qualifier_source,
+          input_mapping: task.input_mapping,
           current_retry_count: 0,
           task_order: task.task_order,
           totalTasks: totalTasks,
@@ -356,6 +531,7 @@ function processScheduledRuns() {
       // Fetch all tasks for this job, ordered by task_order
       const tasks = db.prepare(`
         SELECT t.id, t.name, t.description, t.engine_id, t.parameters, t.output_to, t.max_retries, t.task_order,
+               t.qualifier_type, t.qualifier_source, t.input_mapping,
                e.name as engine_name, e.spawn as engine_spawn
         FROM tasks t
         LEFT JOIN engines e ON t.engine_id = e.id
@@ -380,6 +556,9 @@ function processScheduledRuns() {
             parameters: task.parameters,
             output_to: task.output_to,
             max_retries: task.max_retries,
+            qualifier_type: task.qualifier_type,
+            qualifier_source: task.qualifier_source,
+            input_mapping: task.input_mapping,
             current_retry_count: 0,
             task_order: task.task_order,
             totalTasks: totalTasks,
@@ -500,14 +679,7 @@ async function processTaskQueue() {
     // Execute the task using spawn
     const result = await executeTask(task);
     
-    // If task is being retried, don't update progress or check completion
-    if (result.retry) {
-      console.log(`[Runner] Task #${task.id} will be retried, continuing processing`);
-      isProcessingTask = false;
-      return;
-    }
-    
-    // If task failed (no retries left), stop processing (run already marked as error)
+    // If task failed, stop processing (run already marked as error)
     if (!result.success) {
       console.log(`[Runner] Run #${task.runId} failed due to task #${task.id} error`);
       isProcessingTask = false;
@@ -607,7 +779,7 @@ function closeRunLogStream(runId) {
 }
 
 // Substitute macro tags like {MACRO_NAME} with values from settings
-function substituteMacros(text, runId = null) {
+function substituteMacros(text, runId = null, runtimeContext = {}) {
   if (!text || typeof text !== 'string') {
     return text;
   }
@@ -621,7 +793,15 @@ function substituteMacros(text, runId = null) {
     const macroName = match[1];
     const macroTag = match[0]; // Full match including braces
 
-    if (macroName === 'TASK_OUTPUT' || macroName === 'TASK_FILE') {
+    if (
+      macroName === 'TASK_OUTPUT'
+      || macroName === 'TASK_FILE'
+      || macroName === 'ITEM'
+      || macroName === 'ITEM_INDEX'
+      || macroName === 'RUN_TEMP_DIR'
+      || macroName === 'ETC_DIR'
+      || Object.prototype.hasOwnProperty.call(runtimeContext.runInputs || {}, macroName)
+    ) {
       continue;
     }
     
@@ -644,443 +824,409 @@ function substituteMacros(text, runId = null) {
     }
   }
 
-  return substituteRuntimeOutputMacros(result, runId);
+  return substituteRuntimeOutputMacros(result, runId, runtimeContext);
 }
 
-// Execute Database Query engine task
-async function executeDatabaseQueryTask(task, resolve, reject) {
-  const { executeDatabaseQuery } = require('./database-query-executor');
-  
-  try {
-    console.log(`[Runner] Executing Database Query for task #${task.task_order + 1}/${task.totalTasks}`);
-    writeToRunLog(task.runId, `\n[Task #${task.task_order + 1}/${task.totalTasks}: ${task.name}]`);
-    writeToRunLog(task.runId, `Engine: Database Query`);
-    writeToRunLog(task.runId, `Started: ${new Date().toISOString()}\n`);
-    
-    // Parse the query JSON from parameters
-    let query;
-    try {
-      // Substitute macros first
-      const substitutedParams = substituteMacros(task.parameters, task.runId);
-      query = JSON.parse(substitutedParams);
-      writeToRunLog(task.runId, `Query: ${JSON.stringify(query, null, 2)}\n`);
-    } catch (error) {
-      const errorMsg = `Invalid JSON in parameters: ${error.message}`;
-      console.error(`[Runner] [Task #${task.id}] ${errorMsg}`);
-      writeToRunLog(task.runId, `ERROR: ${errorMsg}\n`);
-      
-      const now = Math.floor(Date.now() / 1000);
-      db.prepare(`
-        UPDATE runs 
-        SET status = 'error',
-            end_datetime = ?,
-            result = ?,
-            modified_date = ?
-        WHERE id = ?
-      `).run(now, errorMsg, now, task.runId);
-      
-      await closeRunLogStream(task.runId);
-      notifyRunCompletion(task.runId, 'error');
-      
-      return resolve({ success: false, error: errorMsg });
-    }
-    
-    // Execute the query directly
-    try {
-      const result = executeDatabaseQuery(query);
-      
-      // Success
-      const output = JSON.stringify(result, null, 2);
-      console.log(`[Runner] [Task #${task.id}] Query successful`);
-      
-      let resolvedTaskFile = null;
+function fetchJobTasks(jobId) {
+  return db.prepare(`
+    SELECT t.id, t.name, t.description, t.engine_id, t.parameters, t.output_to, t.max_retries, t.task_order,
+           t.qualifier_type, t.qualifier_source, t.input_mapping,
+           e.name as engine_name, e.spawn as engine_spawn
+    FROM tasks t
+    LEFT JOIN engines e ON t.engine_id = e.id
+    WHERE t.job_id = ?
+    ORDER BY t.task_order ASC
+  `).all(jobId);
+}
 
-      if (result.operation === 'select') {
-        writeToRunLog(task.runId, `\nRows returned: ${result.rowCount}\n`);
-        
-        if (result.rowCount > 0) {
-          // Convert to CSV format
-          const data = result.data;
-          const headers = Object.keys(data[0]);
-          
-          // Helper function to escape CSV values
-          const escapeCsvValue = (value) => {
-            if (value === null || value === undefined) return '';
-            const strValue = String(value);
-            // If value contains comma, newline, or double quote, wrap in quotes and escape quotes
-            if (strValue.includes(',') || strValue.includes('\n') || strValue.includes('"')) {
-              return `"${strValue.replace(/"/g, '""')}"`;
-            }
-            return strValue;
-          };
-          
-          // Generate CSV header
-          const csvHeader = headers.map(h => escapeCsvValue(h)).join(',');
-          
-          // Generate CSV rows
-          const csvRows = data.map(row => 
-            headers.map(header => escapeCsvValue(row[header])).join(',')
-          );
-          
-          // Combine header and rows
-          const csv = [csvHeader, ...csvRows].join('\n');
-          
-          writeToRunLog(task.runId, `\nData (CSV format):\n${csv}\n`);
-          
-          // is there an output_to file?
-          if (task.output_to && typeof task.output_to === 'string' && task.output_to.trim()) {
-            // If not absolute, resolve under logs/tmp
-            const outputPath = path.isAbsolute(task.output_to)
-              ? task.output_to
-              : path.join(__dirname, 'logs', 'tmp', task.output_to);
-            
-            // Write CSV to file
-            fs.writeFileSync(outputPath, csv, 'utf8');
-            writeToRunLog(task.runId, `\nData written to file: ${outputPath}\n`);
-            resolvedTaskFile = outputPath;
-          }
-            
-          // If too many rows, indicate only first 100 shown
-          if (result.rowCount > 100) {
-            writeToRunLog(task.runId, `\n(Showing all ${result.rowCount} rows in CSV format above)\n`);
-          }
-        }
-      } else if (result.operation === 'insert') {
-        writeToRunLog(task.runId, `\nInserted row with ID: ${result.insertId}\n`);
-      } else if (result.operation === 'update') {
-        writeToRunLog(task.runId, `Updated ${result.changes} row(s)\n`);
-      } else if (result.operation === 'delete') {
-        writeToRunLog(task.runId, `Deleted ${result.changes} row(s)\n`);
-      } else if (result.operation === 'upload') {
-        writeToRunLog(task.runId, `Uploaded ${result.rowsInserted} row(s)\n`);
-      }
-      
-      writeToRunLog(task.runId, `\nTask #${task.id} completed successfully\n`);
-      recordTaskOutput(task.runId, task, {
-        text: output,
-        file: resolvedTaskFile
-      });
-      resolve({ success: true, stdout: output, stderr: '', exitCode: 0 });
-      
-    } catch (error) {
-      // Query execution error
-      const errorMsg = error.message || 'Unknown error';
-      console.error(`[Runner] [Task #${task.id}] Query failed: ${errorMsg}`);
-      writeToRunLog(task.runId, `\nERROR: ${errorMsg}\n`);
-      
-      const currentRetry = task.current_retry_count || 0;
-      const maxRetries = task.max_retries || 0;
-      
-      if (currentRetry < maxRetries) {
-        const nextRetry = currentRetry + 1;
-        console.log(`[Runner] Retrying task #${task.id} (attempt ${nextRetry + 1}/${maxRetries + 1}) in 5 seconds...`);
-        writeToRunLog(task.runId, `Retrying task in 5 seconds...\n`);
-        
-        setTimeout(() => {
-          taskQueue.unshift({
-            ...task,
-            current_retry_count: nextRetry,
-            status: 'retry',
-            enqueuedAt: Date.now()
-          });
-          console.log(`[Runner] Task #${task.id} re-enqueued for retry ${nextRetry + 1}/${maxRetries + 1}`);
-        }, 5000);
-        
-        resolve({ success: true, retry: true, error: errorMsg });
-      } else {
-        const now = Math.floor(Date.now() / 1000);
-        db.prepare(`
-          UPDATE runs 
-          SET status = 'error',
-              end_datetime = ?,
-              result = ?,
-              modified_date = ?
-          WHERE id = ?
-        `).run(now, `Query failed: ${errorMsg}`, now, task.runId);
-        
-        await closeRunLogStream(task.runId);
-        notifyRunCompletion(task.runId, 'error');
-        
-        // Clear remaining tasks for this run
-        for (let i = taskQueue.length - 1; i >= 0; i--) {
-          if (taskQueue[i].runId === task.runId) {
-            taskQueue.splice(i, 1);
-          }
-        }
-        
-        resolve({ success: false, error: errorMsg });
-      }
+function getRunOwnerId(runId) {
+  if (!runId) return null;
+  const row = db.prepare(`
+    SELECT j.owner
+    FROM runs r
+    JOIN jobs j ON r.job_id = j.id
+    WHERE r.id = ?
+  `).get(runId);
+  return row && row.owner ? row.owner : null;
+}
+
+function clearQueuedTasksForRun(runId) {
+  for (let i = taskQueue.length - 1; i >= 0; i--) {
+    if (taskQueue[i].runId === runId) {
+      taskQueue.splice(i, 1);
     }
-    
-  } catch (error) {
-    console.error(`[Runner] Error executing Database Query task #${task.id}:`, error);
-    reject(error);
   }
 }
 
-// Execute a task using spawn
-function executeTask(task) {
-  return new Promise(async (resolve, reject) => {
-    try {
-      // Special handling for Database Query engine
-      if (task.engine_name === 'Database Query') {
-        return executeDatabaseQueryTask(task, resolve, reject);
-      }
-      
-      // Parse parameters as command arguments
-      let args = [];
-      if (task.parameters) {
-        // First, substitute any macros in the parameters
-        const substitutedParams = substituteMacros(task.parameters, task.runId);
-        
-        try {
-          const params = JSON.parse(substitutedParams);
-          if (Array.isArray(params)) {
-            args = params;
-          } else if (typeof params === 'string') {
-            args = params.split(' ').filter(a => a.length > 0);
-          }
-        } catch (e) {
-          // If not JSON, split by spaces
-          args = substitutedParams.split(' ').filter(a => a.length > 0);
-        }
-      }
-      
-      console.log(`[Runner] Spawning ${task.engine_spawn} for task #${task.task_order + 1}/${task.totalTasks}`);
-      writeToRunLog(task.runId, `\n[Task #${task.task_order + 1}/${task.totalTasks}: ${task.name}]`);
-      writeToRunLog(task.runId, `Command: ${task.engine_spawn} ${args.join(' ')}`);
-      writeToRunLog(task.runId, `Started: ${new Date().toISOString()}\n`);
-      
-      // Spawn the process with run context in environment
-      const child = spawn(task.engine_spawn, args, {
-        cwd: process.cwd(),
-        env: {
-          ...process.env,
-          PERCEPTOR_RUN_ID: task.runId.toString(),
-          PERCEPTOR_TASK_ID: task.id.toString(),
-          PERCEPTOR_JOB_NAME: task.jobName || 'unknown'
-        }
-      });
-      
-      let stdout = '';
-      let stderr = '';
-      let errorHandled = false; // Flag to prevent duplicate error handling
-      
-      // --- Output file handling ---
-      let resolvedOutputPath = null;
-      if (task.output_to && typeof task.output_to === 'string' && task.output_to.trim()) {
-        // If not absolute, resolve under logs/tmp
-        resolvedOutputPath = path.isAbsolute(task.output_to)
-          ? task.output_to
-          : path.join(__dirname, 'logs', 'tmp', task.output_to);
-        // Log the resolved path
-        console.log(`[Runner] [Task #${task.id}] Output will be written to: ${resolvedOutputPath}`);
-        writeToRunLog(task.runId, `[Runner] Output will be written to: ${resolvedOutputPath}`);
-        // Ensure parent directory exists
-        const parentDir = path.dirname(resolvedOutputPath);
-        if (!fs.existsSync(parentDir)) {
-          fs.mkdirSync(parentDir, { recursive: true });
-        }
-      }
+async function failRun(task, errorMsg, options = {}) {
+  const now = nowEpoch();
+  writeToRunLog(task.runId, `\nTask #${task.id} FAILED: ${errorMsg}\n`);
+  db.prepare(`
+    UPDATE runs
+    SET status = 'error',
+        end_datetime = ?,
+        result = ?,
+        modified_date = ?
+    WHERE id = ?
+  `).run(now, errorMsg, now, task.runId);
 
-      // Capture stdout
-      child.stdout.on('data', (data) => {
-        const output = data.toString();
-        stdout += output;
-        console.log(`[Runner] [Task #${task.id}] ${output.trim()}`);
-        writeToRunLog(task.runId, output.trim());
-        // If output_to is specified, append output to the file
-        if (resolvedOutputPath) {
-          try {
-            fs.appendFileSync(resolvedOutputPath, output);
-          } catch (err) {
-            console.error(`[Runner] [Task #${task.id}] Failed to write to output file '${resolvedOutputPath}':`, err);
-            writeToRunLog(task.runId, `[ERROR] Failed to write to output file '${resolvedOutputPath}': ${err.message}`);
-          }
-        }
-      });
+  await closeRunLogStream(task.runId);
+  if (options.notify !== false) {
+    notifyRunCompletion(task.runId, 'error');
+  }
+  if (options.clearQueue !== false) {
+    clearQueuedTasksForRun(task.runId);
+  }
+}
 
-      // Capture stderr
-      child.stderr.on('data', (data) => {
-        const output = data.toString();
-        stderr += output;
-        console.error(`[Runner] [Task #${task.id}] ERROR: ${output.trim()}`);
-        writeToRunLog(task.runId, `ERROR: ${output.trim()}`);
-        // If output_to is specified, append error output to the file
-        if (resolvedOutputPath) {
-          try {
-            fs.appendFileSync(resolvedOutputPath, output);
-          } catch (err) {
-            console.error(`[Runner] [Task #${task.id}] Failed to write to output file '${resolvedOutputPath}':`, err);
-            writeToRunLog(task.runId, `[ERROR] Failed to write to output file '${resolvedOutputPath}': ${err.message}`);
-          }
-        }
-      });
-      
-      // Handle process completion
-      child.on('close', async (code) => {
-        if (code === 0) {
-          console.log(`[Runner] Task #${task.id} completed successfully`);
-          writeToRunLog(task.runId, `\nTask #${task.id} completed successfully (exit code: 0)\n`);
-          recordTaskOutput(task.runId, task, {
-            text: stdout,
-            file: resolvedOutputPath
-          });
-          resolve({ success: true, stdout, stderr, exitCode: code });
-        } else {
-          // Skip if error was already handled
-          if (errorHandled) {
-            return;
-          }
-          errorHandled = true;
-          
-          const currentRetry = task.current_retry_count || 0;
-          const maxRetries = task.max_retries || 0;
-          
-          console.error(`[Runner] Task #${task.id} failed with exit code ${code} (Attempt ${currentRetry + 1}/${maxRetries + 1})`);
-          writeToRunLog(task.runId, `\nTask #${task.id} FAILED with exit code: ${code} (Attempt ${currentRetry + 1}/${maxRetries + 1})\n`);
-          
-          // Check if we should retry
-          if (currentRetry < maxRetries) {
-            const nextRetry = currentRetry + 1;
-            console.log(`[Runner] Retrying task #${task.id} (attempt ${nextRetry + 1}/${maxRetries + 1}) in 5 seconds...`);
-            writeToRunLog(task.runId, `Retrying task in 5 seconds...\n`);
-            
-            // Re-enqueue the task with incremented retry count after 5 second delay
-            setTimeout(() => {
-              taskQueue.unshift({
-                ...task,
-                current_retry_count: nextRetry,
-                status: 'retry',
-                enqueuedAt: Date.now()
-              });
-              console.log(`[Runner] Task #${task.id} re-enqueued for retry ${nextRetry + 1}/${maxRetries + 1}`);
-            }, 5000);
-            
-            resolve({ success: true, retry: true, stdout, stderr, exitCode: code });
-          } else {
-            // All retries exhausted - mark run as error
-            console.error(`[Runner] Task #${task.id} failed after ${maxRetries + 1} attempts`);
-            writeToRunLog(task.runId, `\nTask #${task.id} FAILED after ${maxRetries + 1} attempts. Run terminated.\n`);
-            
-            const now = Math.floor(Date.now() / 1000);
-            db.prepare(`
-              UPDATE runs 
-              SET status = 'error',
-                  end_datetime = ?,
-                  result = ?,
-                  modified_date = ?
-              WHERE id = ?
-            `).run(now, `Task #${task.id} failed with exit code ${code} after ${maxRetries + 1} attempts\n${stderr}`, now, task.runId);
-            
-            // Close log stream for failed run and wait for it to flush
-            await closeRunLogStream(task.runId);
-            
-            // Send error notification email
-            notifyRunCompletion(task.runId, 'error');
-            
-            // Clear remaining tasks for this run from the queue
-            for (let i = taskQueue.length - 1; i >= 0; i--) {
-              if (taskQueue[i].runId === task.runId) {
-                taskQueue.splice(i, 1);
-              }
-            }
-            
-            resolve({ success: false, stdout, stderr, exitCode: code });
-          }
-        }
-      });
-      
-      // Handle process errors
-      child.on('error', async (error) => {
-        // Skip if error was already handled
-        if (errorHandled) {
-          return;
-        }
-        errorHandled = true;
-        
-        const currentRetry = task.current_retry_count || 0;
-        const maxRetries = task.max_retries || 0;
-        
-        console.error(`[Runner] Failed to start task #${task.id}: ${error.message} (Attempt ${currentRetry + 1}/${maxRetries + 1})`);
-        writeToRunLog(task.runId, `\nFailed to spawn process: ${error.message} (Attempt ${currentRetry + 1}/${maxRetries + 1})\n`);
-        
-        // Check if we should retry
-        if (currentRetry < maxRetries) {
-          const nextRetry = currentRetry + 1;
-          console.log(`[Runner] Retrying task #${task.id} (attempt ${nextRetry + 1}/${maxRetries + 1}) in 5 seconds...`);
-          writeToRunLog(task.runId, `Retrying task in 5 seconds...\n`);
-          
-          // Re-enqueue the task with incremented retry count after 5 second delay
-          setTimeout(() => {
-            taskQueue.unshift({
-              ...task,
-              current_retry_count: nextRetry,
-              status: 'retry',
-              enqueuedAt: Date.now()
-            });
-            console.log(`[Runner] Task #${task.id} re-enqueued for retry ${nextRetry + 1}/${maxRetries + 1}`);
-          }, 5000);
-          
-          resolve({ success: true, retry: true, error: error.message });
-        } else {
-          // All retries exhausted - mark run as error
-          console.error(`[Runner] Task #${task.id} spawn failed after ${maxRetries + 1} attempts`);
-          writeToRunLog(task.runId, `\nTask #${task.id} spawn FAILED after ${maxRetries + 1} attempts. Run terminated.\n`);
-          
-          const now = Math.floor(Date.now() / 1000);
-          db.prepare(`
-            UPDATE runs 
-            SET status = 'error',
-                end_datetime = ?,
-                result = ?,
-                modified_date = ?
-            WHERE id = ?
-          `).run(now, `Failed to spawn process after ${maxRetries + 1} attempts: ${error.message}`, now, task.runId);
-          
-          // Close log stream for failed run and wait for it to flush
-          await closeRunLogStream(task.runId);
-          
-          // Send error notification email
-          notifyRunCompletion(task.runId, 'error');
-          
-          // Clear remaining tasks for this run
-          for (let i = taskQueue.length - 1; i >= 0; i--) {
-            if (taskQueue[i].runId === task.runId) {
-              taskQueue.splice(i, 1);
-            }
-          }
-          
-          reject(error);
-        }
-      });
-      
-    } catch (error) {
-      console.error(`[Runner] Error executing task #${task.id}:`, error);
-      const now = nowEpoch();
-      const errorMsg = error.message || 'Unknown error';
-      writeToRunLog(task.runId, `\nTask #${task.id} FAILED before execution: ${errorMsg}\n`);
-      db.prepare(`
-        UPDATE runs
-        SET status = 'error',
-            end_datetime = ?,
-            result = ?,
-            modified_date = ?
-        WHERE id = ?
-      `).run(now, `Task #${task.id} failed before execution: ${errorMsg}`, now, task.runId);
+function resolveTaskOutputPath(task) {
+  if (!task.output_to || typeof task.output_to !== 'string' || !task.output_to.trim()) {
+    return null;
+  }
+  const routedOutput = routePathToRunTemp(task.output_to.trim(), task.runId);
+  let resolvedOutputPath;
+  if (path.isAbsolute(routedOutput)) {
+    resolvedOutputPath = routedOutput;
+  } else if (!path.dirname(routedOutput) || path.dirname(routedOutput) === '.') {
+    resolvedOutputPath = path.join(getRunTempDir(task.runId), routedOutput);
+  } else {
+    resolvedOutputPath = path.resolve(process.cwd(), routedOutput);
+  }
+  const parentDir = path.dirname(resolvedOutputPath);
+  if (!fs.existsSync(parentDir)) {
+    fs.mkdirSync(parentDir, { recursive: true });
+  }
+  return resolvedOutputPath;
+}
 
-      await closeRunLogStream(task.runId);
-      notifyRunCompletion(task.runId, 'error');
-
-      for (let i = taskQueue.length - 1; i >= 0; i--) {
-        if (taskQueue[i].runId === task.runId) {
-          taskQueue.splice(i, 1);
-        }
-      }
-
-      resolve({ success: false, error: errorMsg });
+function parseTaskArguments(task, runtimeContext = {}) {
+  let args = [];
+  if (!task.parameters) {
+    return args;
+  }
+  const substitutedParams = substituteMacros(task.parameters, task.runId, runtimeContext);
+  try {
+    const params = JSON.parse(substitutedParams);
+    if (Array.isArray(params)) {
+      args = params.map((value) => String(value));
+    } else if (typeof params === 'string') {
+      args = params.split(' ').filter((value) => value.length > 0);
     }
+  } catch (_) {
+    args = substitutedParams.split(' ').filter((value) => value.length > 0);
+  }
+  return args;
+}
+
+async function executeDatabaseQueryAttempt(task, runtimeContext = {}) {
+  const { executeDatabaseQuery } = require('./database-query-executor');
+  writeToRunLog(task.runId, `\n[Task #${task.task_order + 1}/${task.totalTasks}: ${task.name}]`);
+  writeToRunLog(task.runId, 'Engine: Database Query');
+  writeToRunLog(task.runId, `Started: ${new Date().toISOString()}\n`);
+
+  const substitutedParams = substituteMacros(task.parameters, task.runId, runtimeContext);
+  const query = JSON.parse(substitutedParams);
+  writeToRunLog(task.runId, `Query: ${JSON.stringify(query, null, 2)}\n`);
+
+  query.userId = query.userId || getRunOwnerId(task.runId);
+  const result = executeDatabaseQuery(query, { runId: task.runId, runTempDir: getRunTempDir(task.runId) });
+  const output = JSON.stringify(result, null, 2);
+  let resolvedTaskFile = null;
+
+  if (result.operation === 'select') {
+    writeToRunLog(task.runId, `\nRows returned: ${result.rowCount}\n`);
+    if (result.rowCount > 0) {
+      const data = result.data;
+      const headers = Object.keys(data[0]);
+      const escapeCsvValue = (value) => {
+        if (value === null || value === undefined) return '';
+        const stringValue = String(value);
+        if (stringValue.includes(',') || stringValue.includes('\n') || stringValue.includes('"')) {
+          return `"${stringValue.replace(/"/g, '""')}"`;
+        }
+        return stringValue;
+      };
+      const csv = [
+        headers.map((header) => escapeCsvValue(header)).join(','),
+        ...data.map((row) => headers.map((header) => escapeCsvValue(row[header])).join(','))
+      ].join('\n');
+      writeToRunLog(task.runId, `\nData (CSV format):\n${csv}\n`);
+      resolvedTaskFile = resolveTaskOutputPath(task);
+      if (resolvedTaskFile) {
+        fs.writeFileSync(resolvedTaskFile, csv, 'utf8');
+        writeToRunLog(task.runId, `\nData written to file: ${resolvedTaskFile}\n`);
+      }
+    }
+  } else if (result.operation === 'insert') {
+    writeToRunLog(task.runId, `\nInserted row with ID: ${result.insertId}\n`);
+  } else if (result.operation === 'update') {
+    writeToRunLog(task.runId, `Updated ${result.changes} row(s)\n`);
+  } else if (result.operation === 'delete') {
+    writeToRunLog(task.runId, `Deleted ${result.changes} row(s)\n`);
+  } else if (result.operation === 'upload') {
+    writeToRunLog(task.runId, `Uploaded ${result.rowsInserted} row(s)\n`);
+  }
+
+  writeToRunLog(task.runId, `\nTask #${task.id} completed successfully\n`);
+  recordTaskOutput(task.runId, task, { text: output, file: resolvedTaskFile });
+  return { success: true, stdout: output, stderr: '', exitCode: 0 };
+}
+
+function executeSpawnAttempt(task, runtimeContext = {}) {
+  return new Promise((resolve, reject) => {
+    const args = parseTaskArguments(task, runtimeContext);
+    const spawnCommand = task.engine_spawn.includes(path.sep)
+      ? path.resolve(__dirname, task.engine_spawn)
+      : task.engine_spawn;
+    writeToRunLog(task.runId, `\n[Task #${task.task_order + 1}/${task.totalTasks}: ${task.name}]`);
+    writeToRunLog(task.runId, `Command: ${task.engine_spawn} ${args.join(' ')}`);
+    writeToRunLog(task.runId, `Started: ${new Date().toISOString()}\n`);
+
+    const resolvedOutputPath = resolveTaskOutputPath(task);
+    if (resolvedOutputPath) {
+      writeToRunLog(task.runId, `[Runner] Output will be written to: ${resolvedOutputPath}`);
+    }
+
+    const child = spawn(spawnCommand, args, {
+      cwd: getRunTempDir(task.runId),
+      env: {
+        ...process.env,
+        PERCEPTOR_RUN_ID: task.runId.toString(),
+        PERCEPTOR_TASK_ID: task.id.toString(),
+        PERCEPTOR_JOB_NAME: task.jobName || 'unknown',
+        PERCEPTOR_DB_PATH: path.join(__dirname, 'perceptor.db'),
+        PERCEPTOR_RUN_TEMP_DIR: getRunTempDir(task.runId),
+        PERCEPTOR_ETC_DIR: getEtcDirAbsolute(),
+        PERCEPTOR_ITEM: runtimeContext.item != null ? String(runtimeContext.item) : '',
+        PERCEPTOR_ITEM_INDEX: runtimeContext.itemIndex != null ? String(runtimeContext.itemIndex) : '',
+      }
+    });
+
+    let stdout = '';
+    let stderr = '';
+    let settled = false;
+
+    child.stdout.on('data', (data) => {
+      const output = data.toString();
+      stdout += output;
+      writeToRunLog(task.runId, output.trim());
+      if (resolvedOutputPath) {
+        fs.appendFileSync(resolvedOutputPath, output);
+      }
+    });
+
+    child.stderr.on('data', (data) => {
+      const output = data.toString();
+      stderr += output;
+      writeToRunLog(task.runId, `ERROR: ${output.trim()}`);
+      if (resolvedOutputPath) {
+        fs.appendFileSync(resolvedOutputPath, output);
+      }
+    });
+
+    child.on('error', (error) => {
+      if (settled) return;
+      settled = true;
+      reject(error);
+    });
+
+    child.on('close', (code) => {
+      if (settled) return;
+      settled = true;
+      if (code === 0) {
+        writeToRunLog(task.runId, `\nTask #${task.id} completed successfully (exit code: 0)\n`);
+        recordTaskOutput(task.runId, task, { text: stdout, file: resolvedOutputPath });
+        resolve({ success: true, stdout, stderr, exitCode: code });
+      } else {
+        resolve({ success: false, stdout, stderr, exitCode: code });
+      }
+    });
   });
+}
+
+async function executeChildRunSynchronously(parentTask, childRun, childJob, childTasks) {
+  createRunLogStream(childRun.id, childJob.name);
+  writeToRunLog(childRun.id, `[Run Job] Triggered from run #${parentTask.runId}, task #${parentTask.id}`);
+  for (let index = 0; index < childTasks.length; index += 1) {
+    const childTask = {
+      ...childTasks[index],
+      runId: childRun.id,
+      jobId: childJob.id,
+      jobName: childJob.name,
+      totalTasks: childTasks.length,
+      current_retry_count: 0,
+    };
+    const result = await executeTask(childTask, { notifyOnFailure: false, clearQueueOnFailure: false });
+    if (!result.success) {
+      return result;
+    }
+    updateLastTaskExecuted(childRun.id, childTask.id);
+  }
+
+  const finishedAt = nowEpoch();
+  db.prepare(`
+    UPDATE runs
+    SET status = 'finished',
+        end_datetime = ?,
+        modified_date = ?
+    WHERE id = ?
+  `).run(finishedAt, finishedAt, childRun.id);
+  await closeRunLogStream(childRun.id);
+  return { success: true };
+}
+
+async function executeRunJobAttempt(task, runtimeContext = {}) {
+  writeToRunLog(task.runId, `\n[Task #${task.task_order + 1}/${task.totalTasks}: ${task.name}]`);
+  writeToRunLog(task.runId, 'Engine: Run Job');
+  writeToRunLog(task.runId, `Started: ${new Date().toISOString()}\n`);
+
+  const substitutedParams = substituteMacros(task.parameters || '', task.runId, runtimeContext);
+  let parsed = {};
+  if (substitutedParams.trim()) {
+    parsed = JSON.parse(substitutedParams);
+  }
+  if (typeof parsed !== 'object' || parsed == null || Array.isArray(parsed)) {
+    parsed = { jobId: parsed };
+  }
+
+  const targetJobId = Number(parsed.jobId);
+  if (!targetJobId) {
+    throw new Error('Run Job parameters must include a valid jobId');
+  }
+
+  const childJob = db.prepare(`
+    SELECT id, name, owner, additional_notification_recipients
+    FROM jobs
+    WHERE id = ?
+  `).get(targetJobId);
+  if (!childJob) {
+    throw new Error(`Target job ${targetJobId} was not found`);
+  }
+
+  const inputMapping = parseTaskInputMapping(task, task.runId, runtimeContext);
+  const childTasks = fetchJobTasks(targetJobId);
+  const timestamp = nowEpoch();
+  const runInsert = db.prepare(`
+    INSERT INTO runs (
+      job_id, start_datetime, scheduled_time, status, additional_notification_recipients,
+      created_date, modified_date, modified_by
+    ) VALUES (?, ?, 0, 'running', ?, ?, ?, ?)
+  `).run(
+    targetJobId,
+    timestamp,
+    childJob.additional_notification_recipients || '',
+    timestamp,
+    timestamp,
+    childJob.owner || 1
+  );
+
+  const childRun = { id: runInsert.lastInsertRowid };
+  storeRunInputs(childRun.id, inputMapping);
+  writeToRunLog(task.runId, `[Run Job] Triggered child run #${childRun.id} for job "${childJob.name}"`);
+
+  const childResult = await executeChildRunSynchronously(task, childRun, childJob, childTasks);
+  if (!childResult.success && parsed.failIfChildFails !== false) {
+    throw new Error(`Child run #${childRun.id} failed`);
+  }
+
+  const output = JSON.stringify({
+    childRunId: childRun.id,
+    childJobId: childJob.id,
+    childJobName: childJob.name,
+    inputMapping
+  }, null, 2);
+  recordTaskOutput(task.runId, task, { text: output, file: null });
+  writeToRunLog(task.runId, `[Run Job] Child run #${childRun.id} completed successfully\n`);
+  return { success: true, stdout: output, stderr: '', exitCode: 0 };
+}
+
+async function executeTaskAttempt(task, runtimeContext = {}) {
+  if (task.engine_name === 'Database Query') {
+    return executeDatabaseQueryAttempt(task, runtimeContext);
+  }
+  if (task.engine_name === 'Run Job' || task.engine_spawn === '__run_job__') {
+    return executeRunJobAttempt(task, runtimeContext);
+  }
+  return executeSpawnAttempt(task, runtimeContext);
+}
+
+async function executeSingleTask(task, runtimeContext = {}, options = {}) {
+  const maxRetries = Number(task.max_retries || 0);
+  let attempt = 0;
+
+  while (attempt <= maxRetries) {
+    try {
+      if (attempt > 0) {
+        writeToRunLog(task.runId, `Retrying task (attempt ${attempt + 1}/${maxRetries + 1})...\n`);
+      }
+      const result = await executeTaskAttempt(task, runtimeContext);
+      if (result.success) {
+        return result;
+      }
+      const errorMsg = result.stderr
+        ? `Task #${task.id} failed with exit code ${result.exitCode}\n${result.stderr}`
+        : `Task #${task.id} failed with exit code ${result.exitCode}`;
+      if (attempt < maxRetries) {
+        attempt += 1;
+        await sleep(5000);
+        continue;
+      }
+      await failRun(task, errorMsg, {
+        notify: options.notifyOnFailure !== false,
+        clearQueue: options.clearQueueOnFailure !== false,
+      });
+      return { success: false, error: errorMsg };
+    } catch (error) {
+      const errorMsg = error.message || 'Unknown error';
+      if (attempt < maxRetries) {
+        attempt += 1;
+        await sleep(5000);
+        continue;
+      }
+      await failRun(task, `Task #${task.id} failed before execution: ${errorMsg}`, {
+        notify: options.notifyOnFailure !== false,
+        clearQueue: options.clearQueueOnFailure !== false,
+      });
+      return { success: false, error: errorMsg };
+    }
+  }
+
+  return { success: false, error: 'Unknown task execution failure' };
+}
+
+async function executeTask(task, options = {}) {
+  const qualifierType = String(task.qualifier_type || 'none').trim() || 'none';
+  if (qualifierType !== 'for_each_item') {
+    return executeSingleTask(task, { runInputs: getRunInputsMap(task.runId) }, options);
+  }
+
+  const items = resolveIterationItems(task.qualifier_source || '', task.runId, {
+    runInputs: getRunInputsMap(task.runId)
+  });
+  writeToRunLog(task.runId, `[Qualifier] Resolved ${items.length} item(s) from ${task.qualifier_source || '(empty source)'}`);
+  if (items.length === 0) {
+    recordTaskOutput(task.runId, task, { text: '', file: null });
+    return { success: true, stdout: '', stderr: '', exitCode: 0 };
+  }
+
+  for (let index = 0; index < items.length; index += 1) {
+    const item = items[index];
+    writeToRunLog(task.runId, `[Qualifier] Iteration ${index + 1}/${items.length} using ITEM="${item}"`);
+    const result = await executeSingleTask(task, {
+      item,
+      itemIndex: index,
+      runInputs: getRunInputsMap(task.runId)
+    }, options);
+    if (!result.success) {
+      return result;
+    }
+  }
+
+  recordTaskOutput(task.runId, task, {
+    text: items.join('\n'),
+    file: null
+  });
+  return { success: true, stdout: items.join('\n'), stderr: '', exitCode: 0 };
 }
 
 // Update last_task_executed_id for crash recovery

@@ -2,6 +2,29 @@ const db = require('./db');
 const fs = require('fs');
 const path = require('path');
 
+function resolveRuntimeFilePath(filePath, options = {}) {
+  const candidate = String(filePath || '').trim();
+  if (!candidate) return candidate;
+
+  if (path.isAbsolute(candidate)) {
+    return path.resolve(candidate);
+  }
+
+  if (!path.dirname(candidate) || path.dirname(candidate) === '.') {
+    if (options.runTempDir) {
+      return path.resolve(options.runTempDir, candidate);
+    }
+    return path.resolve(__dirname, 'logs', 'tmp', candidate);
+  }
+
+  if (/^\.?\/?logs\/tmp\//.test(candidate) && options.runTempDir) {
+    const relativeToTmp = candidate.replace(/^\.?\/?logs\/tmp\//, '');
+    return path.resolve(options.runTempDir, relativeToTmp);
+  }
+
+  return path.resolve(process.cwd(), candidate);
+}
+
 // Sanitize table/column names
 function sanitizeName(name) {
   return name
@@ -311,7 +334,7 @@ function coerceCsvValue(value) {
   return trimmed === '' ? null : trimmed;
 }
 
-function handleUpload(query, tableName) {
+function handleUpload(query, tableName, options = {}) {
   if (!query.source || typeof query.source !== 'string') {
     throw new Error('UPLOAD requires source CSV path');
   }
@@ -320,10 +343,7 @@ function handleUpload(query, tableName) {
     throw new Error('UPLOAD source must be a .csv file');
   }
 
-  const sourcePath = path.isAbsolute(query.source)
-    ? query.source
-    : path.join(__dirname, 'logs', 'tmp', query.source);
-  const resolvedSourcePath = path.resolve(sourcePath);
+  const resolvedSourcePath = resolveRuntimeFilePath(query.source, options);
 
   if (!fs.existsSync(resolvedSourcePath)) {
     throw new Error(`CSV source not found: ${resolvedSourcePath}`);
@@ -343,18 +363,44 @@ function handleUpload(query, tableName) {
     throw new Error(`Table ${tableName} has no columns`);
   }
 
+  const auditColumns = ['created_date', 'modified_date', 'modified_by'];
+  const uploadColumns = columns.filter(column => !auditColumns.includes(column.toLowerCase()));
   const placeholders = columns.map(() => '?').join(', ');
   const sql = `INSERT INTO ${tableName} (${columns.join(', ')}) VALUES (${placeholders})`;
   const stmt = db.prepare(sql);
+  const now = Math.floor(Date.now() / 1000);
 
   let inserted = 0;
   const dataRows = rows.slice(1).filter(row => row.some(cell => String(cell || '').trim() !== ''));
 
   for (const row of dataRows) {
-    if (row.length !== columns.length) {
-      throw new Error(`CSV column count (${row.length}) does not match table schema (${columns.length}). Expected columns: ${columns.join(', ')}`);
+    let values;
+
+    if (row.length === columns.length) {
+      values = row.map(coerceCsvValue);
+    } else if (row.length === uploadColumns.length) {
+      const baseValues = row.map(coerceCsvValue);
+      values = columns.map((column) => {
+        const lowerColumn = column.toLowerCase();
+        const uploadIndex = uploadColumns.findIndex((uploadColumn) => uploadColumn === column);
+        if (uploadIndex >= 0) {
+          return baseValues[uploadIndex];
+        }
+        if (lowerColumn === 'created_date' || lowerColumn === 'modified_date') {
+          return now;
+        }
+        if (lowerColumn === 'modified_by') {
+          return query.userId || null;
+        }
+        return null;
+      });
+    } else {
+      throw new Error(
+        `CSV column count (${row.length}) does not match table schema (${columns.length}). `
+        + `Expected either ${uploadColumns.length} business columns (${uploadColumns.join(', ')}) `
+        + `or ${columns.length} full columns (${columns.join(', ')})`
+      );
     }
-    const values = row.map(coerceCsvValue);
     const result = stmt.run(...values);
     inserted += result.changes;
   }
@@ -367,7 +413,7 @@ function handleUpload(query, tableName) {
 }
 
 // Main execution function
-function executeDatabaseQuery(query) {
+function executeDatabaseQuery(query, options = {}) {
   if (!query || !query.operation || !query.table) {
     throw new Error('Missing required fields: operation and table');
   }
@@ -391,7 +437,7 @@ function executeDatabaseQuery(query) {
     case 'delete':
       return handleDelete(query, tableName);
     case 'upload':
-      return handleUpload(query, tableName);
+      return handleUpload(query, tableName, options);
     default:
       throw new Error(`Invalid operation: ${operation}`);
   }

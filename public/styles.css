@@ -67,6 +67,13 @@ header {
   border-bottom: 1px solid #ddd;
 }
 
+.brand-lockup {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
 .logo-button {
   width: auto;
   margin: 0;
@@ -86,6 +93,14 @@ header {
   width: 100px;
   height: 40px;
   margin-right: 10px;
+}
+
+.version-label {
+  margin-left: 4px;
+  font-size: 10px;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.88);
+  letter-spacing: 0.03em;
 }
 
 header h1 {
@@ -516,6 +531,15 @@ a:hover {
   padding: var(--space-5);
   overflow-y: auto;
   position: relative;
+}
+
+body.public-help-mode .sidebar {
+  display: none;
+}
+
+body.public-help-mode .main-content {
+  width: 100%;
+  padding: var(--space-6) var(--space-5);
 }
 
 .page {
@@ -2473,6 +2497,16 @@ input[type="checkbox"]:checked {
   gap: 8px;
 }
 
+.editor-task-execution-panel {
+  display: grid;
+  gap: 8px;
+  padding: 8px;
+  margin-bottom: 6px;
+  background: var(--color-surface-subtle);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
 .editor-task-helper-inline {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 110px;
@@ -2504,6 +2538,14 @@ input[type="checkbox"]:checked {
   grid-template-columns: minmax(0, 1fr) 110px minmax(0, 1fr) auto;
 }
 
+.editor-task-helper-row-mapping {
+  grid-template-columns: minmax(96px, 0.85fr) minmax(0, 1.15fr) auto;
+}
+
+.editor-task-helper-row-mapping > * {
+  min-width: 0;
+}
+
 .editor-task-helper-remove {
   flex: 0 0 auto;
 }
@@ -2511,6 +2553,30 @@ input[type="checkbox"]:checked {
 .editor-task-helper-actions {
   display: flex;
   justify-content: flex-start;
+}
+
+.editor-task-helper-checklist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.editor-task-helper-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text);
+}
+
+.editor-task-helper-check input[type="checkbox"] {
+  width: auto;
+  margin: 0;
+}
+
+.editor-task-raw-subfield {
+  margin-top: 8px;
 }
 
 .task-variables-list {

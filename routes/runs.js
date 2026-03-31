@@ -1,15 +1,57 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../db');
+const fs = require('fs');
+const path = require('path');
 const { sendRunCompletionEmail } = require('../emailer');
 const {
   canAccessJob,
   canAccessRun,
   getAccessibleJobFilter,
+  requireAdmin,
   requireAuth
 } = require('./access-control');
 
 router.use(requireAuth);
+
+function purgeRunArtifacts(runId) {
+  const logsDir = path.join(__dirname, '..', 'logs');
+  const tmpRunDir = path.join(logsDir, 'tmp', `run_${runId}`);
+  const candidates = [
+    path.join(logsDir, `run_${runId}.log`),
+    path.join(logsDir, `run_${runId}_replay.mp4`),
+  ];
+
+  try {
+    if (fs.existsSync(logsDir)) {
+      fs.readdirSync(logsDir).forEach((name) => {
+        if (name.startsWith(`run_${runId}_replay_`) || name.startsWith(`run_${runId}_error-step-`)) {
+          candidates.push(path.join(logsDir, name));
+        }
+      });
+    }
+  } catch (_) {
+    // Ignore log listing errors during purge.
+  }
+
+  candidates.forEach((artifactPath) => {
+    try {
+      if (fs.existsSync(artifactPath)) {
+        fs.rmSync(artifactPath, { force: true, recursive: true });
+      }
+    } catch (_) {
+      // Ignore individual artifact cleanup errors.
+    }
+  });
+
+  try {
+    if (fs.existsSync(tmpRunDir)) {
+      fs.rmSync(tmpRunDir, { force: true, recursive: true });
+    }
+  } catch (_) {
+    // Ignore tmp directory cleanup errors.
+  }
+}
 
 router.get('/', (req, res) => {
   const page = parseInt(req.query.page) || 1;
@@ -208,6 +250,53 @@ router.delete('/:id', (req, res) => {
   }
   db.prepare('DELETE FROM runs WHERE id = ?').run(req.params.id);
   res.json({ success: true });
+});
+
+router.post('/purge', requireAdmin, (req, res) => {
+  const jobId = Number(req.body?.job_id);
+  const maxRunId = Number(req.body?.max_run_id);
+
+  if (!Number.isInteger(jobId) || jobId <= 0) {
+    return res.status(400).json({ error: 'job_id is required' });
+  }
+  if (!Number.isInteger(maxRunId) || maxRunId <= 0) {
+    return res.status(400).json({ error: 'max_run_id is required' });
+  }
+
+  const job = db.prepare('SELECT id, name FROM jobs WHERE id = ?').get(jobId);
+  if (!job) {
+    return res.status(404).json({ error: 'Job not found' });
+  }
+
+  const runsToDelete = db.prepare(`
+    SELECT id
+    FROM runs
+    WHERE job_id = ?
+      AND id <= ?
+    ORDER BY id ASC
+  `).all(jobId, maxRunId);
+
+  const purgeTransaction = db.transaction((runIds) => {
+    const deleteRunInputs = db.prepare('DELETE FROM run_inputs WHERE run_id = ?');
+    const deleteRunOutputs = db.prepare('DELETE FROM run_task_outputs WHERE run_id = ?');
+    const deleteRuns = db.prepare('DELETE FROM runs WHERE id = ?');
+
+    runIds.forEach(({ id }) => {
+      deleteRunInputs.run(id);
+      deleteRunOutputs.run(id);
+      deleteRuns.run(id);
+    });
+  });
+
+  purgeTransaction(runsToDelete);
+  runsToDelete.forEach(({ id }) => purgeRunArtifacts(id));
+
+  res.json({
+    success: true,
+    deleted: runsToDelete.length,
+    job_id: jobId,
+    max_run_id: maxRunId,
+  });
 });
 
 module.exports = router;

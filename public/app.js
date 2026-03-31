@@ -67,6 +67,7 @@ let runsMinIdFilter = '';
 let runsMinIdDebounce = null;
 let runsJobsCache = null;
 let runsOutcomeChart = null;
+let purgeRunsJobId = null;
 let usersPage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 };
 let enginesPage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 };
 let settingsPage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 };
@@ -94,6 +95,7 @@ const taskVariablesState = {
   settingsKeys: [],
   settingsKeysLoaded: false,
   settingsKeysLoading: false,
+  settingsKeysLoadedAt: 0,
   activeTaskIndex: -1,
   activeTextarea: null,
   activeEngineName: '',
@@ -123,6 +125,7 @@ const uiFlowsBetaState = {
   settingsKeys: [],
   settingsKeysLoaded: false,
   settingsKeysLoading: false,
+  settingsKeysLoadedAt: 0,
   settingsPickerVisible: false,
   settingsPickerQuery: '',
   settingsPickerAnchor: -1,
@@ -307,6 +310,10 @@ function showAboutVersa() {
 function showPublicHome() {
   const appVisible = document.getElementById('app').style.display !== 'none';
   if (appVisible) {
+    if (document.body.classList.contains('public-help-mode')) {
+      showPublicLanding();
+      return;
+    }
     showAboutVersa();
     return;
   }
@@ -350,6 +357,21 @@ document.addEventListener('component-error', (event) => {
   showDashboardErrorBanner(detail.message || `Component error in ${detail.name || 'unknown'}`);
   logClientError(detail);
 });
+
+async function loadAppMeta() {
+  try {
+    const meta = await fetch('/api/app-meta', { cache: 'no-store' }).then((res) => {
+      if (!res.ok) throw new Error(`Failed to load app metadata: ${res.status}`);
+      return res.json();
+    });
+    const versionLabel = document.getElementById('app-version-label');
+    if (versionLabel && meta?.version) {
+      versionLabel.textContent = `v${meta.version}`;
+    }
+  } catch (error) {
+    console.warn('Could not load app metadata:', error);
+  }
+}
 
 function bindOnce(element, key, bindFn) {
   if (!element) return;
@@ -1051,6 +1073,7 @@ async function loadGridPageSize() {
 
 document.addEventListener('DOMContentLoaded', () => {
   initializeAboutPages();
+  loadAppMeta();
   loadUiComponents();
   if (componentInit.jobs) {
     componentInit.jobs();
@@ -1204,6 +1227,9 @@ function showLogin() {
 }
 
 function showPublicLanding() {
+  document.body.classList.remove('public-help-mode');
+  document.getElementById('auth').style.display = 'flex';
+  document.getElementById('app').style.display = 'none';
   const publicLanding = document.getElementById('public-landing');
   if (publicLanding) publicLanding.style.display = 'flex';
   document.getElementById('login-tile').style.display = 'none';
@@ -1214,6 +1240,13 @@ function showPublicLanding() {
   document.getElementById('login-success-message').textContent = '';
   document.getElementById('signup-error-message').textContent = '';
   document.getElementById('change-password-error-message').textContent = '';
+}
+
+async function showPublicHelp(docId = null) {
+  document.body.classList.add('public-help-mode');
+  document.getElementById('auth').style.display = 'none';
+  document.getElementById('app').style.display = 'flex';
+  await showHelp(docId || 'overview');
 }
 
 function toggleChangePasswordLink() {
@@ -1977,9 +2010,56 @@ function renderRunsJobFilter(jobs) {
     minIdWrapper.appendChild(minIdLabel);
     minIdWrapper.appendChild(minIdInput);
     filterRow.appendChild(minIdWrapper);
+
+    if (isAdmin()) {
+      const purgeButton = document.createElement('button');
+      purgeButton.type = 'button';
+      purgeButton.className = 'secondary-btn';
+      purgeButton.textContent = 'Purge';
+      purgeButton.addEventListener('click', () => {
+        openPurgeRunsModal();
+      });
+      filterRow.appendChild(purgeButton);
+    }
+
+    const quickRunButton = createActionIconButton(
+      '<svg width="16" height="16" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="10" cy="10" r="9" stroke="currentColor" stroke-width="1"/><path d="M8 7l5 3-5 3V7z" fill="currentColor"/></svg>',
+      {
+        title: 'Quick Run',
+        onClick: async () => {
+          const selectedJobId = Number(runsJobFilterId);
+          if (!Number.isInteger(selectedJobId) || selectedJobId <= 0) return;
+          await post('/api/runs', {
+            job_id: selectedJobId,
+            scheduled_time: Math.floor(Date.now() / 1000),
+            status: 'scheduled'
+          });
+          await loadRuns();
+        }
+      }
+    );
+    filterRow.appendChild(quickRunButton);
   }
 
   container.appendChild(filterRow);
+}
+
+function openPurgeRunsModal() {
+  if (!runsJobFilterId || !isAdmin()) return;
+  purgeRunsJobId = Number(runsJobFilterId);
+  const copy = document.getElementById('purge-runs-copy');
+  const input = document.getElementById('purge-runs-max-id');
+  const error = document.getElementById('purge-runs-error-message');
+  if (copy) {
+    copy.textContent = 'purge all runs for this job ending on run #';
+  }
+  if (input) {
+    input.value = '';
+  }
+  if (error) {
+    error.textContent = '';
+  }
+  document.getElementById('purge-runs-modal').style.display = 'flex';
 }
 
 async function showUsers() {
@@ -2206,6 +2286,7 @@ async function login() {
   const errorEl = document.getElementById('login-error-message');
   const result = await post('/api/auth/login', { username, password }, { allowUnauthorized: true });
   if (result.success) {
+    document.body.classList.remove('public-help-mode');
     errorEl.textContent = '';
     document.getElementById('auth').style.display = 'none';
     document.getElementById('app').style.display = 'flex';
@@ -2390,12 +2471,22 @@ let currentJob = {
 let additionalRecipientsTokens = [];
 let jobEditorEnginesCache = [];
 let jobEditorEnginesPromise = null;
+let jobEditorEnginesLoadedAt = 0;
 const taskWizardOptionsCache = {
   pythonScripts: null,
   uiFlows: null,
   dynamicTables: null,
+  jobs: null,
 };
 const taskWizardOptionsPromises = {};
+const taskWizardOptionsLoadedAt = {
+  pythonScripts: 0,
+  uiFlows: 0,
+  dynamicTables: 0,
+  jobs: 0,
+};
+const TASK_WIZARD_CACHE_TTL_MS = 15000;
+const SETTINGS_KEYS_CACHE_TTL_MS = 15000;
 
 function ensureTaskUiState(task) {
   if (!task.__ui) {
@@ -2411,8 +2502,23 @@ function ensureTaskUiState(task) {
   return task.__ui;
 }
 
+function resetTaskWizardOptionsCache(kind = null) {
+  if (!kind) {
+    Object.keys(taskWizardOptionsCache).forEach((key) => {
+      taskWizardOptionsCache[key] = null;
+      taskWizardOptionsLoadedAt[key] = 0;
+    });
+    return;
+  }
+  if (Object.prototype.hasOwnProperty.call(taskWizardOptionsCache, kind)) {
+    taskWizardOptionsCache[kind] = null;
+    taskWizardOptionsLoadedAt[kind] = 0;
+  }
+}
+
 async function ensureJobEditorEnginesLoaded(force = false) {
-  if (jobEditorEnginesCache.length > 0 && !force) {
+  const cacheFresh = (Date.now() - jobEditorEnginesLoadedAt) < TASK_WIZARD_CACHE_TTL_MS;
+  if (jobEditorEnginesCache.length > 0 && !force && cacheFresh) {
     return jobEditorEnginesCache;
   }
   if (jobEditorEnginesPromise && !force) {
@@ -2421,6 +2527,7 @@ async function ensureJobEditorEnginesLoaded(force = false) {
   jobEditorEnginesPromise = get('/api/engines?all=true')
     .then((engines) => {
       jobEditorEnginesCache = Array.isArray(engines) ? engines : [];
+      jobEditorEnginesLoadedAt = Date.now();
       return jobEditorEnginesCache;
     })
     .finally(() => {
@@ -2443,11 +2550,13 @@ function getTaskWizardType(engine) {
   if (normalizedName === 'python' || normalizedName.includes(' python')) return 'python';
   if (normalizedName.includes('puppeteer')) return 'puppeteer';
   if (normalizedName.includes('database query')) return 'databaseQuery';
+  if (normalizedName === 'run job' || normalizedName.includes('run job')) return 'runJob';
   return null;
 }
 
 async function ensureTaskWizardOptions(kind) {
-  if (taskWizardOptionsCache[kind]) {
+  const cacheFresh = (Date.now() - (taskWizardOptionsLoadedAt[kind] || 0)) < TASK_WIZARD_CACHE_TTL_MS;
+  if (taskWizardOptionsCache[kind] && cacheFresh) {
     return taskWizardOptionsCache[kind];
   }
   if (taskWizardOptionsPromises[kind]) {
@@ -2458,6 +2567,7 @@ async function ensureTaskWizardOptions(kind) {
     pythonScripts: '/api/task-helpers/python-scripts',
     uiFlows: '/api/task-helpers/ui-flows',
     dynamicTables: '/api/task-helpers/dynamic-tables',
+    jobs: '/api/task-helpers/jobs',
   };
   const endpoint = endpointMap[kind];
   if (!endpoint) {
@@ -2468,6 +2578,7 @@ async function ensureTaskWizardOptions(kind) {
     .then((response) => {
       const data = Array.isArray(response?.data) ? response.data : [];
       taskWizardOptionsCache[kind] = data;
+      taskWizardOptionsLoadedAt[kind] = Date.now();
       return data;
     })
     .finally(() => {
@@ -2615,6 +2726,62 @@ function hydratePuppeteerWizardState(parameters) {
 
 function serializePuppeteerWizardState(state) {
   return buildSimpleTokenParameters(state?.flow, state?.args);
+}
+
+function hydrateRunJobWizardState(task) {
+  const rawParameters = typeof task?.parameters === 'string' ? task.parameters.trim() : task?.parameters;
+  const rawInputMapping = task?.input_mapping;
+  let parsedParameters = {};
+  let parsedInputMapping = {};
+
+  if (rawParameters) {
+    try {
+      parsedParameters = typeof rawParameters === 'string' ? JSON.parse(rawParameters) : rawParameters;
+    } catch (error) {
+      return {
+        guided: false,
+        state: null,
+        advancedNotice: '',
+        error: `Invalid Run Job JSON: ${error.message}`,
+      };
+    }
+  }
+
+  if (rawInputMapping) {
+    try {
+      parsedInputMapping = typeof rawInputMapping === 'string' ? JSON.parse(rawInputMapping) : rawInputMapping;
+    } catch (error) {
+      return {
+        guided: false,
+        state: null,
+        advancedNotice: '',
+        error: `Invalid input mapping JSON: ${error.message}`,
+      };
+    }
+  }
+
+  if (!parsedParameters || typeof parsedParameters !== 'object' || Array.isArray(parsedParameters)) {
+    parsedParameters = {};
+  }
+  if (!parsedInputMapping || typeof parsedInputMapping !== 'object' || Array.isArray(parsedInputMapping)) {
+    parsedInputMapping = {};
+  }
+
+  const mappings = Object.entries(parsedInputMapping).length > 0
+    ? Object.entries(parsedInputMapping).map(([key, value]) => ({ key, value: String(value ?? '') }))
+    : [{ key: '', value: '' }];
+
+  return {
+    guided: true,
+    state: {
+      jobId: parsedParameters.jobId != null ? String(parsedParameters.jobId) : '',
+      waitForCompletion: parsedParameters.waitForCompletion !== false,
+      failIfChildFails: parsedParameters.failIfChildFails !== false,
+      mappings,
+    },
+    advancedNotice: '',
+    error: '',
+  };
 }
 
 function hydrateDatabaseQueryWizardState(parameters) {
@@ -2779,9 +2946,10 @@ function serializeDatabaseQueryWizardState(state) {
 }
 
 function getWizardHydrator(type) {
-  if (type === 'python') return hydratePythonWizardState;
-  if (type === 'puppeteer') return hydratePuppeteerWizardState;
-  if (type === 'databaseQuery') return hydrateDatabaseQueryWizardState;
+  if (type === 'python') return (task) => hydratePythonWizardState(task?.parameters);
+  if (type === 'puppeteer') return (task) => hydratePuppeteerWizardState(task?.parameters);
+  if (type === 'databaseQuery') return (task) => hydrateDatabaseQueryWizardState(task?.parameters);
+  if (type === 'runJob') return hydrateRunJobWizardState;
   return null;
 }
 
@@ -2789,6 +2957,23 @@ function getWizardSerializer(type) {
   if (type === 'python') return serializePythonWizardState;
   if (type === 'puppeteer') return serializePuppeteerWizardState;
   if (type === 'databaseQuery') return serializeDatabaseQueryWizardState;
+  if (type === 'runJob') {
+    return (state) => ({
+      parameters: {
+        jobId: state?.jobId ? Number(state.jobId) : null,
+        waitForCompletion: state?.waitForCompletion !== false,
+        failIfChildFails: state?.failIfChildFails !== false,
+      },
+      inputMapping: Array.isArray(state?.mappings)
+        ? state.mappings.reduce((acc, entry) => {
+            const key = String(entry?.key || '').trim();
+            if (!key) return acc;
+            acc[key] = String(entry?.value || '');
+            return acc;
+          }, {})
+        : {},
+    });
+  }
   return null;
 }
 
@@ -2799,7 +2984,7 @@ function hydrateTaskWizardState(task, wizardType) {
     task.__wizard = null;
     return;
   }
-  const result = hydrator(task.parameters);
+  const result = hydrator(task);
   task.__wizard = result.state;
   ui.advancedNotice = result.advancedNotice || '';
   ui.loadError = result.error || '';
@@ -2810,7 +2995,16 @@ function syncTaskParametersFromWizard(task, wizardType) {
   if (!task || !task.__wizard) return;
   const serializer = getWizardSerializer(wizardType);
   if (!serializer) return;
-  task.parameters = serializer(task.__wizard);
+  const serialized = serializer(task.__wizard);
+  if (serialized && typeof serialized === 'object' && !Array.isArray(serialized) && (
+    Object.prototype.hasOwnProperty.call(serialized, 'parameters')
+    || Object.prototype.hasOwnProperty.call(serialized, 'inputMapping')
+  )) {
+    task.parameters = serialized.parameters;
+    task.input_mapping = serialized.inputMapping;
+    return;
+  }
+  task.parameters = serialized;
 }
 
 function ensureTaskWizardHydrated(task, wizardType) {
@@ -2896,7 +3090,8 @@ function setActiveTaskVariablesTarget(index, textarea, engine) {
 }
 
 async function ensureTaskVariablesSettingsLoaded() {
-  if (taskVariablesState.settingsKeysLoaded || taskVariablesState.settingsKeysLoading) {
+  const cacheFresh = (Date.now() - (taskVariablesState.settingsKeysLoadedAt || 0)) < SETTINGS_KEYS_CACHE_TTL_MS;
+  if ((taskVariablesState.settingsKeysLoaded && cacheFresh) || taskVariablesState.settingsKeysLoading) {
     return;
   }
   taskVariablesState.settingsKeysLoading = true;
@@ -2907,6 +3102,7 @@ async function ensureTaskVariablesSettingsLoaded() {
       .map((row) => String(row.key || '').trim())
       .filter(Boolean);
     taskVariablesState.settingsKeysLoaded = true;
+    taskVariablesState.settingsKeysLoadedAt = Date.now();
   } catch (error) {
     console.error('Unable to load settings keys for task variables:', error);
   } finally {
@@ -2934,6 +3130,18 @@ function getTaskVariablesCatalog() {
   }));
   return [
     {
+      token: '{RUN_TEMP_DIR}',
+      label: 'RUN_TEMP_DIR',
+      type: 'Run',
+      description: 'Per-run working directory for task files and temporary artifacts.',
+    },
+    {
+      token: '{ETC_DIR}',
+      label: 'ETC_DIR',
+      type: 'System',
+      description: 'Shared etc directory for reusable job input files.',
+    },
+    {
       token: '{TASK_OUTPUT}',
       label: 'TASK_OUTPUT',
       type: 'Run',
@@ -2944,6 +3152,18 @@ function getTaskVariablesCatalog() {
       label: 'TASK_FILE',
       type: 'Run',
       description: 'Resolved output file path from the previous successful task.',
+    },
+    {
+      token: '{ITEM}',
+      label: 'ITEM',
+      type: 'Loop',
+      description: 'Current item value when the task runs with "For Each Item in".',
+    },
+    {
+      token: '{ITEM_INDEX}',
+      label: 'ITEM_INDEX',
+      type: 'Loop',
+      description: 'Zero-based index for the current loop item.',
     },
     ...settingsItems,
   ];
@@ -3166,6 +3386,138 @@ function renderPuppeteerTaskWizard(task, container) {
   container.appendChild(argsWrapper);
 }
 
+function renderRunJobTaskWizard(task, container) {
+  const state = task.__wizard || {
+    jobId: '',
+    waitForCompletion: true,
+    failIfChildFails: true,
+    mappings: [{ key: '', value: '' }],
+  };
+  const options = taskWizardOptionsCache.jobs || [];
+  if (!taskWizardOptionsCache.jobs && !taskWizardOptionsPromises.jobs) {
+    ensureTaskWizardOptions('jobs').then(() => renderEditorTasks()).catch(() => renderEditorTasks());
+  }
+
+  const jobWrapper = createTaskFieldWrapper('Target job');
+  const select = document.createElement('select');
+  select.innerHTML = '<option value="">-- Select job --</option>';
+  options.forEach((entry) => {
+    const option = document.createElement('option');
+    option.value = entry.id;
+    option.textContent = entry.name;
+    if (String(entry.id) === String(state.jobId || '')) option.selected = true;
+    select.appendChild(option);
+  });
+  if (state.jobId && !options.some((entry) => String(entry.id) === String(state.jobId))) {
+    const custom = document.createElement('option');
+    custom.value = state.jobId;
+    custom.textContent = `Job #${state.jobId} (custom)`;
+    custom.selected = true;
+    select.appendChild(custom);
+  }
+  select.addEventListener('change', () => {
+    task.__wizard.jobId = select.value;
+    syncTaskParametersFromWizard(task, 'runJob');
+  });
+  jobWrapper.appendChild(select);
+  container.appendChild(jobWrapper);
+
+  const optionsRow = document.createElement('div');
+  optionsRow.className = 'editor-task-helper-checklist';
+
+  const waitLabel = document.createElement('label');
+  waitLabel.className = 'editor-task-helper-check';
+  const waitCheckbox = document.createElement('input');
+  waitCheckbox.type = 'checkbox';
+  waitCheckbox.checked = true;
+  waitCheckbox.disabled = true;
+  const waitText = document.createElement('span');
+  waitText.textContent = 'Wait for completion';
+  waitLabel.appendChild(waitCheckbox);
+  waitLabel.appendChild(waitText);
+  optionsRow.appendChild(waitLabel);
+
+  const failLabel = document.createElement('label');
+  failLabel.className = 'editor-task-helper-check';
+  const failCheckbox = document.createElement('input');
+  failCheckbox.type = 'checkbox';
+  failCheckbox.checked = state.failIfChildFails !== false;
+  failCheckbox.addEventListener('change', () => {
+    task.__wizard.failIfChildFails = failCheckbox.checked;
+    syncTaskParametersFromWizard(task, 'runJob');
+  });
+  const failText = document.createElement('span');
+  failText.textContent = 'Fail if child fails';
+  failLabel.appendChild(failCheckbox);
+  failLabel.appendChild(failText);
+  optionsRow.appendChild(failLabel);
+  container.appendChild(optionsRow);
+
+  const mappingsSection = document.createElement('div');
+  mappingsSection.className = 'editor-task-helper-group';
+  const mappingsTitle = document.createElement('div');
+  mappingsTitle.className = 'editor-task-helper-group-title';
+  mappingsTitle.textContent = 'Input mapping';
+  mappingsSection.appendChild(mappingsTitle);
+
+  const mappingsNote = document.createElement('div');
+  mappingsNote.className = 'editor-task-helper-note';
+  mappingsNote.textContent = 'Use the left name inside the child job, for example {FILE_PATH}.';
+  mappingsSection.appendChild(mappingsNote);
+
+  (state.mappings || []).forEach((entry, mappingIndex) => {
+    const row = document.createElement('div');
+    row.className = 'editor-task-helper-row editor-task-helper-row-mapping';
+
+    const keyInput = document.createElement('input');
+    keyInput.type = 'text';
+    keyInput.placeholder = 'FILE_PATH';
+    keyInput.value = entry.key || '';
+    keyInput.addEventListener('input', () => {
+      task.__wizard.mappings[mappingIndex].key = keyInput.value;
+      syncTaskParametersFromWizard(task, 'runJob');
+    });
+
+    const valueInput = document.createElement('input');
+    valueInput.type = 'text';
+    valueInput.placeholder = '{ITEM}';
+    valueInput.value = entry.value || '';
+    valueInput.addEventListener('input', () => {
+      task.__wizard.mappings[mappingIndex].value = valueInput.value;
+      syncTaskParametersFromWizard(task, 'runJob');
+    });
+
+    const removeBtn = createDeleteIconButton(() => {
+      task.__wizard.mappings.splice(mappingIndex, 1);
+      if (task.__wizard.mappings.length === 0) {
+        task.__wizard.mappings.push({ key: '', value: '' });
+      }
+      syncTaskParametersFromWizard(task, 'runJob');
+      renderEditorTasks();
+    }, 'Delete input mapping');
+
+    row.appendChild(keyInput);
+    row.appendChild(valueInput);
+    row.appendChild(removeBtn);
+    mappingsSection.appendChild(row);
+  });
+
+  const addBtnRow = document.createElement('div');
+  addBtnRow.className = 'editor-task-helper-actions';
+  const addBtn = document.createElement('button');
+  addBtn.type = 'button';
+  addBtn.className = 'secondary-btn';
+  addBtn.textContent = 'Add Mapping';
+  addBtn.addEventListener('click', () => {
+    task.__wizard.mappings.push({ key: '', value: '' });
+    syncTaskParametersFromWizard(task, 'runJob');
+    renderEditorTasks();
+  });
+  addBtnRow.appendChild(addBtn);
+  mappingsSection.appendChild(addBtnRow);
+  container.appendChild(mappingsSection);
+}
+
 function renderDatabaseQueryTaskWizard(task, container) {
   const state = task.__wizard || hydrateDatabaseQueryWizardState('').state;
   const options = taskWizardOptionsCache.dynamicTables || [];
@@ -3321,7 +3673,7 @@ function renderDatabaseQueryTaskWizard(task, container) {
     const sourceWrapper = createTaskFieldWrapper('Source CSV');
     const sourceInput = document.createElement('input');
     sourceInput.type = 'text';
-    sourceInput.placeholder = 'logs/tmp/data.csv';
+    sourceInput.placeholder = '{RUN_TEMP_DIR}/data.csv or {ETC_DIR}/data.csv';
     sourceInput.value = state.source || '';
     sourceInput.addEventListener('input', () => {
       task.__wizard.source = sourceInput.value;
@@ -3484,6 +3836,8 @@ function renderTaskParametersEditor(task, index, body, engine) {
         renderPuppeteerTaskWizard(task, helperPanel);
       } else if (wizardType === 'databaseQuery') {
         renderDatabaseQueryTaskWizard(task, helperPanel);
+      } else if (wizardType === 'runJob') {
+        renderRunJobTaskWizard(task, helperPanel);
       }
       paramsWrapper.appendChild(helperPanel);
     }
@@ -3493,7 +3847,7 @@ function renderTaskParametersEditor(task, index, body, engine) {
   paramsTextarea.rows = wizardType === 'databaseQuery' ? 8 : 3;
   paramsTextarea.placeholder = wizardType === 'databaseQuery'
     ? 'Enter query JSON'
-    : 'Enter command parameters or arguments';
+    : (wizardType === 'runJob' ? 'Enter Run Job JSON' : 'Enter command parameters or arguments');
   paramsTextarea.value = typeof task.parameters === 'object' && task.parameters !== null
     ? JSON.stringify(task.parameters, null, 2)
     : (task.parameters || '');
@@ -3513,6 +3867,29 @@ function renderTaskParametersEditor(task, index, body, engine) {
   });
   paramsWrapper.appendChild(paramsTextarea);
 
+  if (wizardType === 'runJob' && ui.rawMode) {
+    const mappingWrapper = document.createElement('div');
+    mappingWrapper.className = 'editor-task-raw-subfield';
+
+    const mappingLabel = document.createElement('label');
+    mappingLabel.textContent = 'Input mapping JSON';
+    mappingWrapper.appendChild(mappingLabel);
+
+    const mappingTextarea = document.createElement('textarea');
+    mappingTextarea.rows = 4;
+    mappingTextarea.placeholder = '{"FILE_PATH":"{ITEM}"}';
+    mappingTextarea.value = typeof task.input_mapping === 'object' && task.input_mapping !== null
+      ? JSON.stringify(task.input_mapping, null, 2)
+      : (task.input_mapping || '');
+    mappingTextarea.addEventListener('input', () => {
+      currentJob.tasks[index].input_mapping = mappingTextarea.value;
+      ui.loadError = '';
+      ui.advancedNotice = '';
+    });
+    mappingWrapper.appendChild(mappingTextarea);
+    paramsWrapper.appendChild(mappingWrapper);
+  }
+
   body.appendChild(paramsWrapper);
 }
 
@@ -3523,6 +3900,9 @@ function sanitizeTaskForPersistence(task) {
     description: task.description || '',
     engine_id: task.engine_id || null,
     parameters: task.parameters,
+    qualifier_type: task.qualifier_type || 'none',
+    qualifier_source: task.qualifier_source || '',
+    input_mapping: task.input_mapping || '',
     output_to: task.output_to || '',
     max_retries: task.max_retries != null ? task.max_retries : 0,
     task_order: task.task_order != null ? task.task_order : null,
@@ -3554,7 +3934,10 @@ function newJob() {
 }
 
 async function renderJobEditor() {
-  await ensureJobEditorEnginesLoaded();
+  await ensureJobEditorEnginesLoaded(true);
+  resetTaskWizardOptionsCache();
+  taskVariablesState.settingsKeysLoaded = false;
+  taskVariablesState.settingsKeysLoadedAt = 0;
   document.getElementById('jobDescription').value = currentJob.description || "";
   document.getElementById('jobName').value = currentJob.name || "";
   const exportBtn = document.getElementById('job-editor-export-btn');
@@ -3696,6 +4079,8 @@ function renderEditorTasks() {
     });
     engineWrapper.appendChild(engineSelect);
     body.appendChild(engineWrapper);
+
+    renderTaskExecutionEditor(task, index, body);
 
     renderTaskParametersEditor(task, index, body, getJobEditorEngineById(task.engine_id));
 
@@ -3852,6 +4237,50 @@ function createEditorInput(labelText, value, onChange, isTextarea) {
   return wrapper;
 }
 
+function renderTaskExecutionEditor(task, index, body) {
+  const panel = document.createElement('div');
+  panel.className = 'editor-task-execution-panel';
+
+  const title = document.createElement('div');
+  title.className = 'editor-task-helper-group-title';
+  title.textContent = 'Execution';
+  panel.appendChild(title);
+
+  const modeWrapper = createTaskFieldWrapper('Mode');
+  const modeSelect = document.createElement('select');
+  modeSelect.innerHTML = '<option value="none">Run once</option><option value="for_each_item">For Each Item in</option>';
+  modeSelect.value = task.qualifier_type || 'none';
+  modeSelect.addEventListener('change', () => {
+    currentJob.tasks[index].qualifier_type = modeSelect.value;
+    if (modeSelect.value !== 'for_each_item') {
+      currentJob.tasks[index].qualifier_source = '';
+    }
+    renderEditorTasks();
+  });
+  modeWrapper.appendChild(modeSelect);
+  panel.appendChild(modeWrapper);
+
+  if ((task.qualifier_type || 'none') === 'for_each_item') {
+    const sourceWrapper = createTaskFieldWrapper('For Each Item in');
+    const sourceInput = document.createElement('input');
+    sourceInput.type = 'text';
+    sourceInput.placeholder = '{TASK_OUTPUT}, {TASK_FILE}, or {ETC_DIR}/file-list.txt';
+    sourceInput.value = task.qualifier_source || '';
+    sourceInput.addEventListener('input', () => {
+      currentJob.tasks[index].qualifier_source = sourceInput.value;
+    });
+    sourceWrapper.appendChild(sourceInput);
+    panel.appendChild(sourceWrapper);
+
+    const note = document.createElement('div');
+    note.className = 'editor-task-helper-note';
+    note.textContent = 'Accepts multiline text or a path to a text file. Each non-empty line becomes one item and is exposed as {ITEM}.';
+    panel.appendChild(note);
+  }
+
+  body.appendChild(panel);
+}
+
 function addTaskToEditor() {
   if (!currentJob.tasks) currentJob.tasks = [];
   currentJob.tasks.push({
@@ -3859,6 +4288,9 @@ function addTaskToEditor() {
     description: "",
     engine_id: null,
     parameters: "",
+    qualifier_type: 'none',
+    qualifier_source: '',
+    input_mapping: '',
     output_to: "",
     max_retries: 0
   });
@@ -3905,7 +4337,59 @@ function getTaskParametersValidationText(task) {
 
 function hasPreviousTaskMacroReference(task) {
   const text = getTaskParametersValidationText(task);
-  return /\{TASK_(OUTPUT|FILE)\}/.test(text);
+  const qualifierSource = String(task?.qualifier_source || '');
+  return /\{TASK_(OUTPUT|FILE)\}/.test(text) || /\{TASK_(OUTPUT|FILE)\}/.test(qualifierSource);
+}
+
+function parseTaskInputMappingForValidation(task) {
+  if (!task?.input_mapping) return {};
+  if (typeof task.input_mapping === 'object' && task.input_mapping !== null) {
+    return task.input_mapping;
+  }
+  if (typeof task.input_mapping !== 'string' || !task.input_mapping.trim()) {
+    return {};
+  }
+  try {
+    const parsed = JSON.parse(task.input_mapping);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch (_) {
+    return null;
+  }
+}
+
+function validateRunJobTask(task, idx, errors) {
+  let parsed = task.parameters;
+  if (typeof parsed === 'string') {
+    if (!parsed.trim()) {
+      errors.push(`Task ${idx + 1}: Run Job target is required`);
+      return;
+    }
+    try {
+      parsed = JSON.parse(parsed);
+    } catch (error) {
+      errors.push(`Task ${idx + 1}: Run Job parameters must be valid JSON`);
+      return;
+    }
+  }
+  const jobId = Number(parsed?.jobId);
+  if (!jobId) {
+    errors.push(`Task ${idx + 1}: Run Job target is required`);
+  }
+
+  const inputMapping = parseTaskInputMappingForValidation(task);
+  if (inputMapping === null) {
+    errors.push(`Task ${idx + 1}: input mapping must be valid JSON`);
+    return;
+  }
+  const reservedKeys = new Set(['TASK_OUTPUT', 'TASK_FILE', 'ITEM', 'ITEM_INDEX', 'RUN_TEMP_DIR', 'ETC_DIR']);
+  Object.keys(inputMapping).forEach((key) => {
+    const normalizedKey = String(key || '').trim();
+    if (!normalizedKey) {
+      errors.push(`Task ${idx + 1}: input mapping keys cannot be blank`);
+    } else if (reservedKeys.has(normalizedKey)) {
+      errors.push(`Task ${idx + 1}: ${normalizedKey} is reserved and cannot be used as an input mapping key`);
+    }
+  });
 }
 
 function validateJobEditor() {
@@ -3943,8 +4427,15 @@ function validateJobEditor() {
       if (!task.parameters || (typeof task.parameters === 'string' ? task.parameters.trim() === "" : false)) {
         errors.push(`Task ${idx + 1}: parameters are required`);
       }
+      if ((task.qualifier_type || 'none') === 'for_each_item' && !String(task.qualifier_source || '').trim()) {
+        errors.push(`Task ${idx + 1}: qualifier source is required`);
+      }
       if (idx === 0 && hasPreviousTaskMacroReference(task)) {
         errors.push('Task 1: TASK_OUTPUT and TASK_FILE require a previous successful task');
+      }
+      const engine = getJobEditorEngineById(task.engine_id);
+      if (getTaskWizardType(engine) === 'runJob') {
+        validateRunJobTask(task, idx, errors);
       }
     });
   }
@@ -3977,6 +4468,7 @@ async function saveJobFromEditor() {
     // Update existing job
     result = await put(`/api/jobs/${currentJob.id}`, jobData);
     if (result.success) {
+      resetTaskWizardOptionsCache('jobs');
       document.getElementById('editorTaskStatus').textContent = 'Job updated successfully!';
       document.getElementById('editorTaskStatus').style.color = '#070';
       setTimeout(() => {
@@ -3989,6 +4481,7 @@ async function saveJobFromEditor() {
     // Create new job
     result = await post('/api/jobs', jobData);
     if (result.id) {
+      resetTaskWizardOptionsCache('jobs');
       document.getElementById('editorTaskStatus').textContent = 'Job saved successfully!';
       document.getElementById('editorTaskStatus').style.color = '#070';
       setTimeout(() => {
@@ -4416,6 +4909,7 @@ function highlightRunLogsSearch() {
 }
 
 let runToAbort = null;
+let purgeRunsPending = false;
 
 async function deleteRun(row) {
   runToAbort = row;
@@ -4434,6 +4928,41 @@ async function confirmAbortRun() {
     runToAbort = null;
     closeModal();
     loadRuns();
+  }
+}
+
+async function confirmPurgeRuns() {
+  if (!purgeRunsJobId || !isAdmin() || purgeRunsPending) {
+    return;
+  }
+  const input = document.getElementById('purge-runs-max-id');
+  const error = document.getElementById('purge-runs-error-message');
+  const maxRunId = Number(input?.value);
+
+  if (!Number.isInteger(maxRunId) || maxRunId <= 0) {
+    if (error) error.textContent = 'Enter a valid run number.';
+    return;
+  }
+
+  try {
+    purgeRunsPending = true;
+    if (error) error.textContent = '';
+    const result = await post('/api/runs/purge', {
+      job_id: purgeRunsJobId,
+      max_run_id: maxRunId,
+    });
+    if (result.error) {
+      throw new Error(result.error);
+    }
+    purgeRunsJobId = null;
+    closeModal();
+    await loadRuns();
+  } catch (err) {
+    if (error) {
+      error.textContent = err.message || 'Failed to purge runs.';
+    }
+  } finally {
+    purgeRunsPending = false;
   }
 }
 
@@ -4953,7 +5482,7 @@ async function editUIFlow(row) {
   document.getElementById('ui-flow-modal-title').textContent = 'Edit UI Flow';
   const nameInput = document.getElementById('edit-ui-flow-name');
   nameInput.value = stripJsonExtension(currentUIFlowName);
-  nameInput.readOnly = true;
+  nameInput.readOnly = false;
   document.getElementById('edit-ui-flow-content').value = '';
   document.getElementById('ui-flow-error-message').textContent = '';
   document.getElementById('ui-flow-ok-btn').disabled = false;
@@ -4971,10 +5500,10 @@ async function saveUIFlow() {
   if (!requireAdmin('Saving UI flows')) return;
   const rawName = document.getElementById('edit-ui-flow-name').value.trim();
   const normalized = normalizeJsonFileName(rawName);
-  const name = currentUIFlowName ? currentUIFlowName : normalized.fileName;
+  const name = normalized.fileName;
   const content = document.getElementById('edit-ui-flow-content').value || '';
 
-  if ((!rawName || !normalized.baseName) && !currentUIFlowName) {
+  if (!rawName || !normalized.baseName) {
     document.getElementById('ui-flow-error-message').textContent = 'Name is required';
     return;
   }
@@ -4987,6 +5516,8 @@ async function saveUIFlow() {
   }
 
   if (result.success || result.name) {
+    resetTaskWizardOptionsCache('uiFlows');
+    currentUIFlowName = result.name || name;
     document.getElementById('ui-flow-error-message').textContent = '';
     closeModal();
     loadUIFlows();
@@ -5007,6 +5538,7 @@ async function confirmDeleteUIFlow() {
     const fileName = uiFlowToDelete.file_name || uiFlowToDelete.name;
     const result = await del(`/api/files/${encodeURIComponent(fileName)}?folder=${encodeURIComponent(uiFlowsFolder)}`);
     if (result.success) {
+      resetTaskWizardOptionsCache('uiFlows');
       closeModal();
       loadUIFlows();
       uiFlowToDelete = null;
@@ -5072,7 +5604,9 @@ function initializeUIFlowsBeta() {
   if (!urlInput.value) {
     urlInput.value = 'https://';
   }
-  refreshUIFlowsBetaSession(false);
+  if (currentUser || document.getElementById('app').style.display !== 'none') {
+    refreshUIFlowsBetaSession(false);
+  }
   renderUIFlowsBetaState();
 }
 
@@ -5282,7 +5816,8 @@ function getUIFlowsBetaSpecialTokenOptions() {
 }
 
 async function ensureUIFlowsBetaSettingsKeys() {
-  if (uiFlowsBetaState.settingsKeysLoaded || uiFlowsBetaState.settingsKeysLoading) {
+  const cacheFresh = (Date.now() - (uiFlowsBetaState.settingsKeysLoadedAt || 0)) < SETTINGS_KEYS_CACHE_TTL_MS;
+  if ((uiFlowsBetaState.settingsKeysLoaded && cacheFresh) || uiFlowsBetaState.settingsKeysLoading) {
     return;
   }
   uiFlowsBetaState.settingsKeysLoading = true;
@@ -5295,6 +5830,7 @@ async function ensureUIFlowsBetaSettingsKeys() {
       .filter(Boolean)
       .sort((a, b) => a.localeCompare(b));
     uiFlowsBetaState.settingsKeysLoaded = true;
+    uiFlowsBetaState.settingsKeysLoadedAt = Date.now();
   } catch (error) {
     console.error('Unable to load settings keys for UI Flows Beta:', error);
   } finally {
@@ -6111,6 +6647,7 @@ async function confirmUIFlowBetaOverwrite() {
 
     const result = assertUIFlowsBetaResponse(response.body, 'Unable to override flow.');
     if (response.status >= 200 && response.status < 300 && (result.success || result.name)) {
+      resetTaskWizardOptionsCache('uiFlows');
       setUIFlowsBetaSaveStatus(`Saved as ${pendingSave.fileName}.`, 'success');
       if (uiFlowsPage) {
         uiFlowsPage.current = 1;
@@ -7081,6 +7618,7 @@ async function saveUIFlowBeta() {
 
     const result = assertUIFlowsBetaResponse(response.body, 'Unable to save flow.');
     if (response.status >= 200 && response.status < 300 && (result.success || result.name)) {
+      resetTaskWizardOptionsCache('uiFlows');
       setUIFlowsBetaSaveStatus(`Saved as ${normalized.fileName}.`, 'success');
       if (uiFlowsPage) {
         uiFlowsPage.current = 1;

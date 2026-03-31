@@ -37,7 +37,8 @@ Notes:
 ### Data and Files
 - SQLite database: `perceptor.db`
 - Run logs and generated assets: `logs/`
-- Dynamic-table CSV input/output staging: `logs/tmp/`
+- Run-scoped working directories: `logs/tmp/run_<RUN_ID>/`
+- Shared job data bucket: `etc/`
 - Prompt files: `prompts/`
 - Puppeteer flow files: `ui_flows/`
 
@@ -54,16 +55,29 @@ Notes:
 - The `Parameters` row exposes:
   - a `variables` link for reusable settings and previous-task tokens
   - a single `wiz` / `raw` mode button for supported helpers
+- Each task also exposes an `Execution` section:
+  - `Run once`
+  - `For Each Item in`
 - Each task stores:
   - `name`
   - `description`
   - `engine_id`
   - `parameters`
+  - `qualifier_type`
+  - `qualifier_source`
+  - `input_mapping`
   - `output_to`
   - `max_retries`
 - During run execution, task parameters can also reference the previous successful task in the same run with:
   - `{TASK_OUTPUT}` for captured stdout text
   - `{TASK_FILE}` for the previous task's resolved `output_to` file path
+- Built-in runtime path variables:
+  - `{RUN_TEMP_DIR}` for the current run working directory
+  - `{ETC_DIR}` for the shared `etc/` directory
+- Qualifier-driven iterations also expose:
+  - `{ITEM}`
+  - `{ITEM_INDEX}`
+- `Run Job` is available as an engine for synchronous child-run orchestration and can map parent values into child run inputs
 - Job PDF export is available at `POST /api/jobs/pdf` and is generated with `pdfkit`
 
 ### Runs and Scheduling
@@ -91,6 +105,7 @@ Notes:
 - Retry delay is fixed at 5 seconds
 - Retry state is in memory only; it is not persisted across restarts
 - Run-scoped task outputs for `{TASK_OUTPUT}` and `{TASK_FILE}` are persisted per run so later tasks in the same run can still resolve them correctly
+- Tasks now execute with their working directory set to that run's `logs/tmp/run_<RUN_ID>/` folder
 
 ### Dynamic Tables
 - Admins can upload `.xlsx`, `.xls`, and `.csv` files
@@ -125,7 +140,10 @@ Notes:
   - omit `columns` to select `*`
   - if `columns` is provided, use only simple column names
   - SQL expressions, aliases, and dotted identifiers are not supported by the current sanitization logic
-- For `upload`, `source` must be an absolute `.csv` path or a filename under `logs/tmp/`
+- For `upload`, `source` can be:
+  - an absolute `.csv` path
+  - a bare filename resolved from the current run working directory
+  - a path under `{RUN_TEMP_DIR}` or `{ETC_DIR}`
 
 ### File-backed Editors
 - `routes/files.js` manages file CRUD for:
@@ -158,6 +176,8 @@ Notes:
   - `run_<id>.log`
   - `run_<id>_replay*.mp4`
   - `run_<id>_error-step-*.png`
+- Downloaded and intermediate task files now default to the run-scoped working directory:
+  - `logs/tmp/run_<id>/`
 - Standalone manual runs write replay files to the project root
 
 ### UI Flows Creation Flow
@@ -204,6 +224,9 @@ Notes:
   - replay videos
   - failure screenshots
   - a single-rail outcomes timeline with green/red status dots and click-through run access
+- When the Runs page is filtered to a specific job:
+  - admins can `Purge` older runs for that job up to a chosen run id
+  - users can start a `Quick Run` from the filter row
 
 ### Job Editor Variables
 - Supported task engines expose a `wiz` helper mode and a `raw` mode in the job editor
@@ -212,6 +235,8 @@ Notes:
   - `{SETTING_KEY}` values from Settings
   - `{TASK_OUTPUT}` for the previous successful task stdout in the same run
   - `{TASK_FILE}` for the previous successful task `output_to` path in the same run
+  - `{RUN_TEMP_DIR}` for the current run working directory
+  - `{ETC_DIR}` for the shared `etc/` directory
 - The editor blocks `{TASK_OUTPUT}` and `{TASK_FILE}` in the first task because no earlier task exists in that run
 - The job editor header uses the shared page-header pattern, and the `Export PDF` action is an icon-only header control shown only when editing an existing job
 

@@ -75,6 +75,18 @@ In the job editor, the Database Query helper supports the common operations dire
 
 If an existing query uses advanced JSON fields that the helper does not support, Versa keeps that task in raw mode so the query can still be edited safely.
 
+### Run Job
+
+Use `Run Job` when a parent workflow should trigger another saved Versa job as a child run.
+
+In the job editor, the Run Job helper lets you:
+
+- choose the target child job
+- decide whether the parent should fail if the child fails
+- map named child inputs such as `FILE_PATH = {ITEM}`
+
+This works especially well with `For Each Item in` on the parent task, because the parent can iterate over a list and pass each `{ITEM}` into the child run.
+
 ## Settings
 
 Settings store reusable values such as:
@@ -94,6 +106,13 @@ In flows and supported task values, settings can be referenced with tokens like:
 {GBM_CREDENTIAL_1}
 ```
 
+Versa also provides built-in runtime variables for file-oriented workflows:
+
+- `{RUN_TEMP_DIR}` for the current run working directory
+- `{ETC_DIR}` for the shared `etc/` directory
+- `{TASK_OUTPUT}` and `{TASK_FILE}` for the immediately previous successful task in the same run
+- `{ITEM}` and `{ITEM_INDEX}` when the task uses `For Each Item in`
+
 ## Prompts
 
 Prompts are reusable text files stored in the Prompts area. They are useful when you want multiple jobs or tasks to reuse the same prompt content.
@@ -106,3 +125,5 @@ Prompts are reusable text files stored in the Prompts area. They are useful when
 - Review which engine a task uses before saving a job.
 - Use dynamic tables when the workflow needs data that should stay inside Versa and be updated over time.
 - Use `{TASK_OUTPUT}` or `{TASK_FILE}` only when a task truly depends on the immediately previous successful task in the same run.
+- Use `{ITEM}` and `{ITEM_INDEX}` only inside tasks that use `For Each Item in`.
+- Prefer `{RUN_TEMP_DIR}` for generated files and `{ETC_DIR}` for shared input files instead of hardcoded paths.

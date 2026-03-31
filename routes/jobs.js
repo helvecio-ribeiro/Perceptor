@@ -43,6 +43,7 @@ router.get('/', (req, res) => {
       
       job.tasks = db.prepare(`
         SELECT t.id, t.name, t.description, t.engine_id, t.parameters, t.output_to, t.max_retries, t.task_order,
+               t.qualifier_type, t.qualifier_source, t.input_mapping,
                e.name as engine_name
         FROM tasks t
         LEFT JOIN engines e ON t.engine_id = e.id
@@ -94,6 +95,7 @@ router.get('/', (req, res) => {
     
     job.tasks = db.prepare(`
       SELECT t.id, t.name, t.description, t.engine_id, t.parameters, t.output_to, t.max_retries, t.task_order,
+             t.qualifier_type, t.qualifier_source, t.input_mapping,
              e.name as engine_name
       FROM tasks t
       LEFT JOIN engines e ON t.engine_id = e.id
@@ -138,10 +140,28 @@ router.post('/', requireAdmin, (req, res) => {
   
   // Insert tasks
   if (tasks && Array.isArray(tasks)) {
-    const taskStmt = db.prepare('INSERT INTO tasks (job_id, name, description, engine_id, parameters, output_to, max_retries, task_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+    const taskStmt = db.prepare(`
+      INSERT INTO tasks (
+        job_id, name, description, engine_id, parameters, output_to, max_retries, task_order,
+        qualifier_type, qualifier_source, input_mapping
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
     tasks.forEach((task, index) => {
       const params = typeof task.parameters === 'object' ? JSON.stringify(task.parameters) : task.parameters;
-      taskStmt.run(jobId, task.name, task.description, task.engine_id, params, task.output_to, task.max_retries || 0, index);
+      const inputMapping = typeof task.input_mapping === 'object' ? JSON.stringify(task.input_mapping) : (task.input_mapping || '');
+      taskStmt.run(
+        jobId,
+        task.name,
+        task.description,
+        task.engine_id,
+        params,
+        task.output_to,
+        task.max_retries || 0,
+        index,
+        task.qualifier_type || 'none',
+        task.qualifier_source || '',
+        inputMapping
+      );
     });
   }
   
@@ -212,7 +232,8 @@ router.post('/pdf', requireAdmin, (req, res) => {
     if (!dbJob) return res.status(404).json({ error: 'Job not found' });
     const ownerRow = db.prepare('SELECT username FROM users WHERE id = ?').get(dbJob.owner);
     const tasks = db.prepare(`
-      SELECT t.id, t.name, t.description, t.engine_id, t.parameters, t.output_to, t.max_retries, t.task_order
+      SELECT t.id, t.name, t.description, t.engine_id, t.parameters, t.output_to, t.max_retries, t.task_order,
+             t.qualifier_type, t.qualifier_source, t.input_mapping
       FROM tasks t
       WHERE t.job_id = ?
       ORDER BY t.task_order ASC
@@ -491,10 +512,28 @@ router.put('/:id', requireAdmin, (req, res) => {
     db.prepare('DELETE FROM tasks WHERE job_id = ?').run(id);
     
     // Insert new tasks
-    const taskStmt = db.prepare('INSERT INTO tasks (job_id, name, description, engine_id, parameters, output_to, max_retries, task_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+    const taskStmt = db.prepare(`
+      INSERT INTO tasks (
+        job_id, name, description, engine_id, parameters, output_to, max_retries, task_order,
+        qualifier_type, qualifier_source, input_mapping
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
     tasks.forEach((task, index) => {
       const params = typeof task.parameters === 'object' ? JSON.stringify(task.parameters) : task.parameters;
-      taskStmt.run(id, task.name, task.description, task.engine_id, params, task.output_to, task.max_retries || 0, index);
+      const inputMapping = typeof task.input_mapping === 'object' ? JSON.stringify(task.input_mapping) : (task.input_mapping || '');
+      taskStmt.run(
+        id,
+        task.name,
+        task.description,
+        task.engine_id,
+        params,
+        task.output_to,
+        task.max_retries || 0,
+        index,
+        task.qualifier_type || 'none',
+        task.qualifier_source || '',
+        inputMapping
+      );
     });
   }
   
