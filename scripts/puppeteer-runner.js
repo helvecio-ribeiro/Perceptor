@@ -1,7 +1,6 @@
 import fs from 'fs';
 import path from 'path';
 import sqlite3 from 'better-sqlite3';
-import crypto from 'crypto';
 import puppeteer from 'puppeteer';
 import { PuppeteerScreenRecorder } from 'puppeteer-screen-recorder';
 import { fileURLToPath } from 'url';
@@ -24,7 +23,7 @@ const { delay, settlePage } = runtimeUtils;
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(SCRIPT_DIR, '..');
 const require = createRequire(import.meta.url);
-const { getRequiredEncryptionKey } = require('../lib/security-config');
+const { decryptEncryptedValue } = require('../lib/security-config');
 
 /**
  * Puppeteer Engine Runner for Versa
@@ -34,20 +33,7 @@ const { getRequiredEncryptionKey } = require('../lib/security-config');
  */
 
 function decryptSetting(encrypted) {
-  const parts = String(encrypted).split(':');
-  if (parts.length !== 3) {
-    return encrypted;
-  }
-  const [ivHex, tagHex, cipherHex] = parts;
-  const iv = Buffer.from(ivHex, 'hex');
-  const tag = Buffer.from(tagHex, 'hex');
-  const ciphertext = Buffer.from(cipherHex, 'hex');
-  const keySeed = getRequiredEncryptionKey('Puppeteer runner');
-  const key = crypto.scryptSync(keySeed, 'salt', 32);
-  const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
-  decipher.setAuthTag(tag);
-  const plaintext = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
-  return plaintext.toString('utf8');
+  return decryptEncryptedValue(encrypted, 'Puppeteer runner');
 }
 
 function defaultDbPath() {

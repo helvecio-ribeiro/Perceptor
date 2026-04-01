@@ -112,6 +112,7 @@ At runtime, each non-empty line becomes one item and the repeated execution rece
 - supports input mapping so the parent task can pass values like `{ITEM}` into the child run
 - enqueues the child as a first-class run in the global FIFO run queue
 - pauses the parent run until the child completes or times out
+- child-run concurrency is ultimately constrained by the `MAX_JOB_RUNNERS` setting
 - stores child input values in `run_inputs` so child tasks can reference them with tokens like `{FILE_PATH}`
 - loop-qualified `Run Job` tasks persist progress in `run_task_state` so recovery can resume at the next child item
 

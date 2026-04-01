@@ -9,6 +9,7 @@ This document captures the current defensive hardening plan for Versa based on a
 - Recently completed:
   - session cookies are now explicitly configured and hardcoded session secrets were removed
   - `ENCRYPTION_KEY` fallback keys were removed from the main runtime paths
+  - legacy local settings encrypted with the old built-in key are now migrated to the active key during startup instead of relying on permanent dual-key runtime support
   - `/api/queue/status` is now admin-only
   - login, signup, and password-change endpoints are now rate-limited
   - `/api/connected-users` and `/api/client-logs` now require authentication, and client logs are rate-limited

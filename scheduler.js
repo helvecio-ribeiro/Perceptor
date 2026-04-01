@@ -2,31 +2,13 @@ const db = require('./db');
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
-const crypto = require('crypto');
 const { sendRunCompletionEmail } = require('./emailer');
-const { getRequiredEncryptionKey } = require('./lib/security-config');
-
-// Encryption configuration for settings
-const ENCRYPTION_KEY = getRequiredEncryptionKey('scheduler runtime');
-const ALGORITHM = 'aes-256-gcm';
+const { decryptEncryptedValue } = require('./lib/security-config');
 
 // Decrypt encrypted setting values
 function decryptSetting(text) {
   try {
-    const parts = text.split(':');
-    if (parts.length !== 3) {
-      // Not encrypted format, return as-is
-      return text;
-    }
-    const iv = Buffer.from(parts[0], 'hex');
-    const authTag = Buffer.from(parts[1], 'hex');
-    const encryptedText = parts[2];
-    const key = crypto.scryptSync(ENCRYPTION_KEY, 'salt', 32);
-    const decipher = crypto.createDecipheriv(ALGORITHM, key, iv);
-    decipher.setAuthTag(authTag);
-    let decrypted = decipher.update(encryptedText, 'hex', 'utf8');
-    decrypted += decipher.final('utf8');
-    return decrypted;
+    return decryptEncryptedValue(text, 'scheduler runtime');
   } catch (e) {
     console.error('[Macros] Decryption failed:', e.message);
     return text; // Return encrypted value if decryption fails
@@ -45,7 +27,8 @@ if (!fs.existsSync(TMP_DIR)) {
 
 // In-memory run queue
 const runQueue = [];
-let isProcessingRun = false;
+let activeRunProcessors = 0;
+const activeRunIds = new Set();
 
 // Map to store log streams for active runs
 const runLogStreams = new Map();
@@ -205,6 +188,9 @@ function enqueueRun(runId, meta = {}) {
   if (isRunQueued(numericRunId)) {
     return false;
   }
+  if (meta.allowIfActive !== true && activeRunIds.has(numericRunId)) {
+    return false;
+  }
   runQueue.push({
     runId: numericRunId,
     enqueuedAt: Date.now(),
@@ -357,6 +343,21 @@ function getJobRunningTimeoutSeconds() {
   }
 }
 
+function getMaxJobRunners() {
+  try {
+    const row = db.prepare("SELECT value FROM settings WHERE key = 'MAX_JOB_RUNNERS'").get();
+    if (!row || row.value == null) return 1;
+    const decrypted = decryptSetting(String(row.value));
+    const parsed = Number.parseInt(decrypted, 10);
+    if (!Number.isInteger(parsed) || parsed <= 0) {
+      return 1;
+    }
+    return Math.min(parsed, 16);
+  } catch (_) {
+    return 1;
+  }
+}
+
 function fetchRunRecord(runId) {
   return db.prepare(`
     SELECT r.*, j.name AS job_name
@@ -453,6 +454,8 @@ function getQueueStatus() {
   return {
     totalRuns: runQueue.length,
     totalTasks: runQueue.length,
+    activeRunners: activeRunProcessors,
+    maxRunners: getMaxJobRunners(),
     runs: runQueue.map(item => {
       const run = fetchRunRecord(item.runId);
       return {
@@ -725,17 +728,25 @@ function startScheduler() {
   }, 5000); // Check every 5 seconds
 }
 
-// Process runs from the queue
-async function processRunQueue() {
-  if (isProcessingRun || runQueue.length === 0) {
-    return;
-  }
-  
-  isProcessingRun = true;
-  
-  try {
+function dequeueNextRunnableRun() {
+  const queueLength = runQueue.length;
+  for (let i = 0; i < queueLength; i += 1) {
     const queuedRun = runQueue.shift();
-    const run = fetchRunRecord(queuedRun.runId);
+    if (!queuedRun) {
+      return null;
+    }
+    if (activeRunIds.has(queuedRun.runId)) {
+      runQueue.push(queuedRun);
+      continue;
+    }
+    return queuedRun;
+  }
+  return null;
+}
+
+async function processQueuedRun(queuedRun) {
+  const run = fetchRunRecord(queuedRun.runId);
+  try {
     if (!run) {
       console.error(`[Runner] Run #${queuedRun.runId} not found. Skipping.`);
       return;
@@ -791,7 +802,7 @@ async function processRunQueue() {
       console.error(`[Runner] Task #${runnableTask.id} has no engine assigned`);
       updateLastTaskExecuted(run.id, runnableTask.id);
       db.prepare(`UPDATE runs SET status = 'started', modified_date = ? WHERE id = ?`).run(nowEpoch(), run.id);
-      enqueueRun(run.id, { source: 'next-task' });
+      enqueueRun(run.id, { source: 'next-task', allowIfActive: true });
       return;
     }
 
@@ -799,7 +810,7 @@ async function processRunQueue() {
       console.log(`[Runner] Engine '${runnableTask.engine_name}' (ID: ${runnableTask.engine_id}) has no spawn information. Task #${runnableTask.id} execution skipped.`);
       updateLastTaskExecuted(run.id, runnableTask.id);
       db.prepare(`UPDATE runs SET status = 'started', modified_date = ? WHERE id = ?`).run(nowEpoch(), run.id);
-      enqueueRun(run.id, { source: 'next-task' });
+      enqueueRun(run.id, { source: 'next-task', allowIfActive: true });
       return;
     }
 
@@ -828,7 +839,7 @@ async function processRunQueue() {
     const { task: nextTask } = getNextTaskForRun(run.id);
     if (nextTask) {
       db.prepare(`UPDATE runs SET status = 'started', modified_date = ? WHERE id = ?`).run(nowEpoch(), run.id);
-      enqueueRun(run.id, { source: 'next-task' });
+      enqueueRun(run.id, { source: 'next-task', allowIfActive: true });
       return;
     }
 
@@ -845,8 +856,29 @@ async function processRunQueue() {
     notifyRunCompletion(run.id, 'finished');
   } catch (error) {
     console.error('[Runner] Error processing run:', error);
-  } finally {
-    isProcessingRun = false;
+  }
+}
+
+// Process runs from the queue
+function processRunQueue() {
+  const maxRunners = getMaxJobRunners();
+  while (activeRunProcessors < maxRunners && runQueue.length > 0) {
+    const queuedRun = dequeueNextRunnableRun();
+    if (!queuedRun) {
+      return;
+    }
+    activeRunProcessors += 1;
+    activeRunIds.add(queuedRun.runId);
+
+    void processQueuedRun(queuedRun)
+      .catch((error) => {
+        console.error(`[Runner] Unhandled error processing run #${queuedRun.runId}:`, error);
+      })
+      .finally(() => {
+        activeRunIds.delete(queuedRun.runId);
+        activeRunProcessors = Math.max(0, activeRunProcessors - 1);
+        setImmediate(processRunQueue);
+      });
   }
 }
 

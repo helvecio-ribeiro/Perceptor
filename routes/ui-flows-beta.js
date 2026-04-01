@@ -1,6 +1,5 @@
 const express = require('express');
 const path = require('path');
-const crypto = require('crypto');
 const fs = require('fs');
 const sqlite3 = require('better-sqlite3');
 const puppeteer = require('../scripts/node_modules/puppeteer');
@@ -21,7 +20,7 @@ const {
   waitForPageElement,
   waitForRecordedSelector,
 } = require('../lib/ui-flow-dom-actions.cjs');
-const { getRequiredEncryptionKey } = require('../lib/security-config');
+const { decryptEncryptedValue } = require('../lib/security-config');
 
 const router = express.Router();
 
@@ -59,20 +58,7 @@ const TYPED_KEY_TOKEN_MAP = new Map([
 ensureTemplateStorage();
 
 function decryptSetting(encrypted) {
-  const parts = String(encrypted || '').split(':');
-  if (parts.length !== 3) {
-    return String(encrypted || '');
-  }
-  const [ivHex, tagHex, cipherHex] = parts;
-  const iv = Buffer.from(ivHex, 'hex');
-  const tag = Buffer.from(tagHex, 'hex');
-  const ciphertext = Buffer.from(cipherHex, 'hex');
-  const keySeed = getRequiredEncryptionKey('UI Flows Beta recorder');
-  const key = crypto.scryptSync(keySeed, 'salt', 32);
-  const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
-  decipher.setAuthTag(tag);
-  const plaintext = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
-  return plaintext.toString('utf8');
+  return decryptEncryptedValue(encrypted, 'UI Flows Beta recorder');
 }
 
 function defaultDbPath() {

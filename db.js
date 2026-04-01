@@ -1,5 +1,7 @@
 const Database = require('better-sqlite3');
 const path = require('path');
+const crypto = require('crypto');
+const { getRequiredEncryptionKey, LEGACY_ENCRYPTION_KEY } = require('./lib/security-config');
 
 const dbPath = path.join(__dirname, 'perceptor.db');
 const db = new Database(dbPath);
@@ -364,15 +366,107 @@ function backfillDynamicTableAuditColumns() {
 
 backfillDynamicTableAuditColumns();
 
-// Add default LOG_SYNC_DELAY setting if missing
-try {
-  db.exec(`INSERT OR IGNORE INTO settings (key, value) VALUES ('LOG_SYNC_DELAY', '300');`);
-} catch (e) {}
+function decryptWithKey(encrypted, keySeed) {
+  const parts = String(encrypted || '').split(':');
+  if (parts.length !== 3) {
+    return String(encrypted || '');
+  }
+  const [ivHex, tagHex, cipherHex] = parts;
+  const iv = Buffer.from(ivHex, 'hex');
+  const tag = Buffer.from(tagHex, 'hex');
+  const ciphertext = Buffer.from(cipherHex, 'hex');
+  const key = crypto.scryptSync(keySeed, 'salt', 32);
+  const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+  decipher.setAuthTag(tag);
+  return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8');
+}
 
-// Add default JOB_RUNNING_TIMEOUT setting if missing (seconds)
-try {
-  db.exec(`INSERT OR IGNORE INTO settings (key, value) VALUES ('JOB_RUNNING_TIMEOUT', '900');`);
-} catch (e) {}
+function encryptWithKey(plaintext, keySeed) {
+  const iv = crypto.randomBytes(16);
+  const key = crypto.scryptSync(keySeed, 'salt', 32);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const encrypted = Buffer.concat([cipher.update(String(plaintext), 'utf8'), cipher.final()]);
+  const authTag = cipher.getAuthTag();
+  return `${iv.toString('hex')}:${authTag.toString('hex')}:${encrypted.toString('hex')}`;
+}
+
+function migrateLegacySettingsEncryption() {
+  let activeKey;
+  try {
+    activeKey = getRequiredEncryptionKey('database settings migration');
+  } catch (error) {
+    console.warn(`[Database] Skipping settings encryption migration: ${error.message}`);
+    return;
+  }
+
+  if (!activeKey || activeKey === LEGACY_ENCRYPTION_KEY) {
+    return;
+  }
+
+  const rows = db.prepare('SELECT id, key, value FROM settings').all();
+  const updates = [];
+
+  for (const row of rows) {
+    const rawValue = String(row.value || '');
+    if (rawValue.split(':').length !== 3) {
+      continue;
+    }
+    try {
+      decryptWithKey(rawValue, activeKey);
+      continue;
+    } catch (_) {
+      // Try legacy key next.
+    }
+
+    try {
+      const plaintext = decryptWithKey(rawValue, LEGACY_ENCRYPTION_KEY);
+      updates.push({
+        id: row.id,
+        key: row.key,
+        value: encryptWithKey(plaintext, activeKey),
+      });
+    } catch (_) {
+      // Leave unreadable rows untouched; runtime will surface the real issue.
+    }
+  }
+
+  if (!updates.length) {
+    return;
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  const updateStmt = db.prepare('UPDATE settings SET value = ?, modified_date = ? WHERE id = ?');
+  const transaction = db.transaction((records) => {
+    records.forEach((record) => {
+      updateStmt.run(record.value, now, record.id);
+    });
+  });
+  transaction(updates);
+  console.log(`[Database] Re-encrypted ${updates.length} setting(s) with the active encryption key.`);
+}
+
+migrateLegacySettingsEncryption();
+
+function ensureDefaultEncryptedSetting(key, plainValue) {
+  try {
+    const existing = db.prepare('SELECT id FROM settings WHERE key = ?').get(key);
+    if (existing) {
+      return;
+    }
+    const encryptedValue = encryptWithKey(String(plainValue), getRequiredEncryptionKey(`default setting ${key}`));
+    const now = Math.floor(Date.now() / 1000);
+    db.prepare(`
+      INSERT INTO settings (key, value, created_date, modified_date)
+      VALUES (?, ?, ?, ?)
+    `).run(key, encryptedValue, now, now);
+  } catch (error) {
+    console.warn(`[Database] Failed to ensure default setting ${key}: ${error.message}`);
+  }
+}
+
+ensureDefaultEncryptedSetting('LOG_SYNC_DELAY', '300');
+ensureDefaultEncryptedSetting('JOB_RUNNING_TIMEOUT', '900');
+ensureDefaultEncryptedSetting('MAX_JOB_RUNNERS', '1');
 
 // Initialize default engines if table is empty
 const engineCount = db.prepare('SELECT COUNT(*) as count FROM engines').get();

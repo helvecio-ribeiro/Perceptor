@@ -44,6 +44,8 @@ try {
   `);
   insertSetting.run('LOG_SYNC_DELAY', encrypt('300'), now, now);
   insertSetting.run('GRID_PAGE_SIZE', encrypt('50'), now, now);
+  insertSetting.run('JOB_RUNNING_TIMEOUT', encrypt('900'), now, now);
+  insertSetting.run('MAX_JOB_RUNNERS', encrypt('1'), now, now);
 
   console.log(`[bootstrap-db] Initialized ${dbPath}`);
 } catch (err) {

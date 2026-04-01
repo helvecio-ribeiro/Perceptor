@@ -41,6 +41,8 @@ Versa is an HTTPS Express application with a vanilla JavaScript SPA frontend and
 - Writes one log file per run: `logs/run_<id>.log`
 - Handles retries and repeat scheduling
 - Uses one FIFO run queue for both regular runs and child runs
+- Run concurrency is controlled by the `MAX_JOB_RUNNERS` setting
+- The scheduler prevents two runner slots from picking the same run at the same time
 
 ## Main Route Areas
 
@@ -115,6 +117,7 @@ Versa is an HTTPS Express application with a vanilla JavaScript SPA frontend and
 - Child run inputs are persisted in `run_inputs`
 - Parent runs yield while waiting on child runs instead of executing them inline
 - Waiting parents use `JOB_RUNNING_TIMEOUT` from Settings, default `900` seconds
+- Overall queue throughput is bounded by `MAX_JOB_RUNNERS`
 - Loop-qualified `Run Job` progress is persisted in `run_task_state`
 
 ### Runs

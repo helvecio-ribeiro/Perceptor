@@ -49,6 +49,11 @@ Required environment variables:
 - `ENCRYPTION_KEY`
 - `SESSION_SECRET` in production
 
+Local development note:
+
+- outside production, Versa can create `.dev-secrets.json` automatically if these values are not provided
+- production deployments should still set both explicitly
+
 ### 4. Open the app
 
 ```text
@@ -142,5 +147,6 @@ pm2 save
 - `logs/tmp/` is writable so Versa can create per-run working directories
 - `ui_flow_templates/` is writable if image templates are used
 - `.env` contains valid SMTP settings if email delivery is required
-- `.env` or the process environment provides `ENCRYPTION_KEY`
+- `.env` or the process environment provides `ENCRYPTION_KEY` for production deployments
 - `.env` or the process environment provides `SESSION_SECRET` for production deployments
+- `MAX_JOB_RUNNERS` is configured in Settings if you want more than one in-process run worker

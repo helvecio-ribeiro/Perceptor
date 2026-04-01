@@ -61,6 +61,12 @@ Versa uses one shared FIFO run queue for:
 - regular runs
 - child runs triggered by `Run Job`
 
+Run concurrency is controlled by the `MAX_JOB_RUNNERS` setting:
+
+- default `1`
+- each runner consumes from the same FIFO run queue
+- a single run is never executed by two runners at the same time
+
 ## Reviewing A Run
 
 Open a run when you need to inspect what happened.

@@ -9,6 +9,7 @@ perceptor.db-shm
 server.key
 server.cert
 .env
+.dev-secrets.json
 logs/
 python/.venv/
 python/__pycache__/

@@ -17,6 +17,7 @@ Notes:
 - `npm start` launches `start.js`, which always starts the app and also starts MailDev when `SMTP_HOST=localhost`.
 - Puppeteer flows require the `scripts/` dependencies and FFmpeg.
 - Python task scripts can use `python/.venv` through `scripts/python-venv-wrapper.sh`.
+- In local development, Versa can auto-create `.dev-secrets.json` if `ENCRYPTION_KEY` or `SESSION_SECRET` are not set.
 
 ## Runtime Overview
 
@@ -94,6 +95,10 @@ Notes:
 - Versa now uses one FIFO run queue for both:
   - regular runs
   - child runs triggered by `Run Job`
+- Run concurrency is controlled by `MAX_JOB_RUNNERS`
+  - default `1`
+  - each runner consumes from the same FIFO queue
+  - one run is never processed by more than one runner at the same time
 - Run status flow:
   - `scheduled -> started -> running -> finished|error|aborted`
 - Parent runs that trigger child jobs now yield back to the queue while waiting for the child run to finish
@@ -296,10 +301,14 @@ Access notes:
 Required environment variables:
 
 - `ENCRYPTION_KEY`
-  - required for encrypted settings, scheduler macro decryption, the Puppeteer runner, and Python integrations that read credentials from the settings table
+  - required in production for encrypted settings, scheduler macro decryption, the Puppeteer runner, and Python integrations that read credentials from the settings table
 - `SESSION_SECRET`
   - required in production
-  - if missing in development, Versa generates an ephemeral development-only session secret at boot
+  - if missing in development, Versa loads or creates a stable local value in `.dev-secrets.json`
+
+Development note:
+
+- if settings were still encrypted with the legacy built-in key, Versa migrates them to the active local key on startup
 
 Additional security behavior:
 

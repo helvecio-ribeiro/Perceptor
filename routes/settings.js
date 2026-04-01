@@ -3,7 +3,7 @@ const router = express.Router();
 const db = require('../db');
 const crypto = require('crypto');
 const { requireAdmin, requireAuth } = require('./access-control');
-const { getRequiredEncryptionKey } = require('../lib/security-config');
+const { decryptEncryptedValue, getRequiredEncryptionKey } = require('../lib/security-config');
 
 const ENCRYPTION_KEY = getRequiredEncryptionKey('settings encryption');
 const ALGORITHM = 'aes-256-gcm';
@@ -20,16 +20,7 @@ function encrypt(text) {
 
 function decrypt(text) {
   try {
-    const parts = text.split(':');
-    const iv = Buffer.from(parts[0], 'hex');
-    const authTag = Buffer.from(parts[1], 'hex');
-    const encryptedText = parts[2];
-    const key = crypto.scryptSync(ENCRYPTION_KEY, 'salt', 32);
-    const decipher = crypto.createDecipheriv(ALGORITHM, key, iv);
-    decipher.setAuthTag(authTag);
-    let decrypted = decipher.update(encryptedText, 'hex', 'utf8');
-    decrypted += decipher.final('utf8');
-    return decrypted;
+    return decryptEncryptedValue(text, 'settings decryption');
   } catch (e) {
     return '[Decryption Failed]';
   }

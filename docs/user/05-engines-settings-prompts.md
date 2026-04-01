@@ -92,6 +92,7 @@ Versa treats child runs as first-class queued runs:
 - the child run enters the same FIFO run queue as any other run
 - the parent waits until the child completes or times out
 - parent waiting is governed by the `JOB_RUNNING_TIMEOUT` setting
+- queue concurrency is governed by `MAX_JOB_RUNNERS`
 
 ## Settings
 
@@ -114,7 +115,8 @@ In flows and supported task values, settings can be referenced with tokens like:
 
 Important runtime requirement:
 
-- `ENCRYPTION_KEY` must be present in the environment so Versa can decrypt protected setting values
+- in production, `ENCRYPTION_KEY` must be present in the environment so Versa can decrypt protected setting values
+- in local development, Versa can create `.dev-secrets.json` and use it as the active key source
 
 Versa also provides built-in runtime variables for file-oriented workflows:
 
