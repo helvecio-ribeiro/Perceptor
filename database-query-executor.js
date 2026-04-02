@@ -170,12 +170,12 @@ function handleInsert(query, tableName) {
     if (val === null || val === undefined) return null;
     if (typeof val === 'boolean') return val ? 1 : 0;
     if (val instanceof Date) return Math.floor(val.getTime() / 1000);
+    if (typeof val === 'bigint') {
+      const num = Number(val);
+      return Number.isFinite(num) ? num : val.toString();
+    }
     if (typeof val === 'number') {
       if (isNaN(val) || !isFinite(val)) return null;
-      if (typeof val === 'bigint') {
-        const num = Number(val);
-        return isFinite(num) ? num : val.toString();
-      }
       return val;
     }
     if (typeof val === 'object') return JSON.stringify(val);
@@ -211,12 +211,13 @@ function handleUpdate(query, tableName) {
     if (value === null || value === undefined) convertedValue = null;
     else if (typeof value === 'boolean') convertedValue = value ? 1 : 0;
     else if (value instanceof Date) convertedValue = Math.floor(value.getTime() / 1000);
+    else if (typeof value === 'bigint') {
+      const num = Number(value);
+      convertedValue = Number.isFinite(num) ? num : value.toString();
+    }
     else if (typeof value === 'number') {
       if (isNaN(value) || !isFinite(value)) convertedValue = null;
-      else if (typeof value === 'bigint') {
-        const num = Number(value);
-        convertedValue = isFinite(num) ? num : value.toString();
-      } else convertedValue = value;
+      else convertedValue = value;
     } else if (typeof value === 'object') convertedValue = JSON.stringify(value);
     
     params.push(convertedValue);

@@ -104,6 +104,8 @@ At runtime, each non-empty line becomes one item and the repeated execution rece
   - `upload`
 - serializes back into the same JSON query object expected by the runtime
 - uses raw mode automatically when the stored query contains advanced fields outside the supported helper subset
+- use `upload` for CSV-file imports
+- use `insert` only when the task already has explicit field values to write
 
 ### Run Job
 
@@ -115,6 +117,21 @@ At runtime, each non-empty line becomes one item and the repeated execution rece
 - child-run concurrency is ultimately constrained by the `MAX_JOB_RUNNERS` setting
 - stores child input values in `run_inputs` so child tasks can reference them with tokens like `{FILE_PATH}`
 - loop-qualified `Run Job` tasks persist progress in `run_task_state` so recovery can resume at the next child item
+
+### HTTP Request
+
+- provides a structured builder for:
+  - HTTP method
+  - URL
+  - headers
+  - payload
+  - timeout
+  - response format
+  - `Trust CA certificate`
+- serializes back into the JSON object expected by the runtime
+- supports header and payload values with `{SETTING_KEY}` and other runtime macros
+- redacts secret-style headers such as `Authorization` in run logs
+- does not log response bodies by default
 
 ## Edit / Rehydrate Rules
 

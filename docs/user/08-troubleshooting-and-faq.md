@@ -51,6 +51,20 @@ Use:
 
 If you type `{`, Versa should open the settings picker.
 
+## My HTTP Request Works In `curl` But Fails In Versa
+
+Possible causes:
+
+- Node does not trust the same CA chain as your shell environment
+- the target response is larger than the allowed request cap
+- the URL points to a blocked destination
+
+What to try:
+
+1. confirm the same URL works from the Versa host
+2. review the run log for the exact HTTP error
+3. enable `Trust CA certificate` only if you understand the trust issue and need a per-request workaround
+
 ## I Need To Send Tab Or Enter
 
 Use the special-key picker by typing:

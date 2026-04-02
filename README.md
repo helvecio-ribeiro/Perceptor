@@ -52,6 +52,7 @@ Notes:
   - `Python`
   - `Puppeteer`
   - `Database Query`
+  - `HTTP Request`
 - Supported helpers open automatically when the matching engine is selected and still allow a raw fallback for advanced values
 - The `Parameters` row exposes:
   - a `variables` link for reusable settings and previous-task tokens
@@ -136,6 +137,8 @@ Notes:
     - `modified_date`
     - `modified_by`
 - Row CRUD is available through `/api/dynamic-tables/:tableName` endpoints
+- The table view now also supports exporting all current rows to CSV from the UI
+- CSV export is served by `GET /api/dynamic-tables/:tableName/export.csv`
 
 ### Database Query Engine
 - Full documentation:
@@ -148,6 +151,10 @@ Notes:
   - `update`
   - `delete`
   - `upload`
+- Practical usage:
+  - use `insert` when the task already has explicit field values
+  - use `upload` when importing rows from a CSV file
+  - `upload` skips the header row and can auto-fill audit columns like `created_date`, `modified_date`, and `modified_by`
 - Important implementation limits:
   - identifiers are sanitized to letters, numbers, and underscores
   - omit `columns` to select `*`
@@ -331,3 +338,18 @@ Additional security behavior:
 - [PUPPETEER_ENGINE.md](PUPPETEER_ENGINE.md)
 - [scripts/README.md](scripts/README.md)
 - [python/README.md](python/README.md)
+### HTTP Request Engine
+- Supports:
+  - method
+  - URL
+  - headers
+  - payload
+  - timeout
+  - response formatting
+  - fail-on-non-2xx
+  - per-request `Trust CA certificate`
+- URL, header values, and payload values all support the normal `{SETTING_KEY}` and runtime macro substitution path
+- Secret-style headers are redacted in logs
+- Response bodies are not logged by default
+- Response size is capped to avoid unbounded memory use
+- Requests to Versa's own localhost/server addresses are blocked

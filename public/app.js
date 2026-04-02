@@ -2571,6 +2571,7 @@ function getTaskWizardType(engine) {
   if (normalizedName.includes('puppeteer')) return 'puppeteer';
   if (normalizedName.includes('database query')) return 'databaseQuery';
   if (normalizedName === 'run job' || normalizedName.includes('run job')) return 'runJob';
+  if (normalizedName === 'http request' || normalizedName.includes('http request')) return 'httpRequest';
   return null;
 }
 
@@ -2804,6 +2805,93 @@ function hydrateRunJobWizardState(task) {
   };
 }
 
+function hydrateHttpRequestWizardState(parameters) {
+  const source = typeof parameters === 'string' ? parameters.trim() : parameters;
+  if (!source) {
+    return {
+      guided: true,
+      state: {
+        method: 'GET',
+        url: '',
+        timeoutSeconds: '30',
+        responseFormat: 'text',
+        failOnNon2xx: true,
+        trustCaCertificate: false,
+        bodyMode: 'none',
+        bodyText: '',
+        headers: [{ key: '', value: '' }],
+      },
+      advancedNotice: '',
+      error: '',
+    };
+  }
+
+  let parsed;
+  try {
+    parsed = typeof source === 'string' ? JSON.parse(source) : source;
+  } catch (error) {
+    return {
+      guided: false,
+      state: null,
+      advancedNotice: '',
+      error: `Invalid JSON: ${error.message}`,
+    };
+  }
+
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return {
+      guided: false,
+      state: null,
+      advancedNotice: 'The HTTP Request helper only supports JSON object parameters.',
+      error: '',
+    };
+  }
+
+  const allowedKeys = new Set(['method', 'url', 'headers', 'body', 'timeoutSeconds', 'responseFormat', 'failOnNon2xx', 'trustCaCertificate']);
+  const hasUnsupportedKeys = Object.keys(parsed).some((key) => !allowedKeys.has(key));
+  if (hasUnsupportedKeys) {
+    return {
+      guided: false,
+      state: null,
+      advancedNotice: 'This request uses advanced fields not supported by the helper. Raw mode is active.',
+      error: '',
+    };
+  }
+
+  const headerEntries = parsed.headers && typeof parsed.headers === 'object' && !Array.isArray(parsed.headers)
+    ? Object.entries(parsed.headers).map(([key, value]) => ({ key, value: String(value ?? '') }))
+    : [{ key: '', value: '' }];
+
+  let bodyMode = 'none';
+  let bodyText = '';
+  if (Object.prototype.hasOwnProperty.call(parsed, 'body')) {
+    if (parsed.body != null && typeof parsed.body === 'object') {
+      bodyMode = 'json';
+      bodyText = JSON.stringify(parsed.body, null, 2);
+    } else if (parsed.body != null && typeof parsed.body !== 'undefined') {
+      bodyMode = 'raw';
+      bodyText = String(parsed.body);
+    }
+  }
+
+  return {
+    guided: true,
+    state: {
+      method: String(parsed.method || 'GET').trim().toUpperCase() || 'GET',
+      url: parsed.url || '',
+      timeoutSeconds: parsed.timeoutSeconds != null ? String(parsed.timeoutSeconds) : '30',
+      responseFormat: parsed.responseFormat === 'json' ? 'json' : 'text',
+      failOnNon2xx: parsed.failOnNon2xx !== false,
+      trustCaCertificate: parsed.trustCaCertificate === true,
+      bodyMode,
+      bodyText,
+      headers: headerEntries.length > 0 ? headerEntries : [{ key: '', value: '' }],
+    },
+    advancedNotice: '',
+    error: '',
+  };
+}
+
 function hydrateDatabaseQueryWizardState(parameters) {
   const source = typeof parameters === 'string' ? parameters.trim() : parameters;
   if (!source) {
@@ -2965,11 +3053,47 @@ function serializeDatabaseQueryWizardState(state) {
   return query;
 }
 
+function serializeHttpRequestWizardState(state) {
+  const request = {
+    method: String(state?.method || 'GET').trim().toUpperCase() || 'GET',
+    url: String(state?.url || '').trim(),
+    timeoutSeconds: Number.isFinite(Number(state?.timeoutSeconds)) && Number(state.timeoutSeconds) > 0
+      ? Number(state.timeoutSeconds)
+      : 30,
+    responseFormat: state?.responseFormat === 'json' ? 'json' : 'text',
+    failOnNon2xx: state?.failOnNon2xx !== false,
+    trustCaCertificate: state?.trustCaCertificate === true,
+  };
+
+  const headers = Array.isArray(state?.headers)
+    ? state.headers.reduce((acc, entry) => {
+        const key = String(entry?.key || '').trim();
+        if (!key) return acc;
+        acc[key] = String(entry?.value || '');
+        return acc;
+      }, {})
+    : {};
+  if (Object.keys(headers).length > 0) {
+    request.headers = headers;
+  }
+
+  const bodyMode = state?.bodyMode || 'none';
+  const bodyText = String(state?.bodyText || '').trim();
+  if (bodyMode === 'json' && bodyText) {
+    request.body = JSON.parse(bodyText);
+  } else if (bodyMode === 'raw' && bodyText) {
+    request.body = bodyText;
+  }
+
+  return request;
+}
+
 function getWizardHydrator(type) {
   if (type === 'python') return (task) => hydratePythonWizardState(task?.parameters);
   if (type === 'puppeteer') return (task) => hydratePuppeteerWizardState(task?.parameters);
   if (type === 'databaseQuery') return (task) => hydrateDatabaseQueryWizardState(task?.parameters);
   if (type === 'runJob') return hydrateRunJobWizardState;
+  if (type === 'httpRequest') return (task) => hydrateHttpRequestWizardState(task?.parameters);
   return null;
 }
 
@@ -2977,6 +3101,7 @@ function getWizardSerializer(type) {
   if (type === 'python') return serializePythonWizardState;
   if (type === 'puppeteer') return serializePuppeteerWizardState;
   if (type === 'databaseQuery') return serializeDatabaseQueryWizardState;
+  if (type === 'httpRequest') return serializeHttpRequestWizardState;
   if (type === 'runJob') {
     return (state) => ({
       parameters: {
@@ -3015,7 +3140,15 @@ function syncTaskParametersFromWizard(task, wizardType) {
   if (!task || !task.__wizard) return;
   const serializer = getWizardSerializer(wizardType);
   if (!serializer) return;
-  const serialized = serializer(task.__wizard);
+  const ui = ensureTaskUiState(task);
+  let serialized;
+  try {
+    serialized = serializer(task.__wizard);
+    ui.loadError = '';
+  } catch (error) {
+    ui.loadError = error?.message || 'Failed to serialize helper parameters';
+    return;
+  }
   if (serialized && typeof serialized === 'object' && !Array.isArray(serialized) && (
     Object.prototype.hasOwnProperty.call(serialized, 'parameters')
     || Object.prototype.hasOwnProperty.call(serialized, 'inputMapping')
@@ -3404,6 +3537,220 @@ function renderPuppeteerTaskWizard(task, container) {
   });
   argsWrapper.appendChild(argsInput);
   container.appendChild(argsWrapper);
+}
+
+function renderHttpRequestTaskWizard(task, container) {
+  const state = task.__wizard || {
+    method: 'GET',
+    url: '',
+    timeoutSeconds: '30',
+    responseFormat: 'text',
+    failOnNon2xx: true,
+    bodyMode: 'none',
+    bodyText: '',
+    headers: [{ key: '', value: '' }],
+  };
+
+  const methodWrapper = createTaskFieldWrapper('Method');
+  const methodSelect = document.createElement('select');
+  ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'].forEach((method) => {
+    const option = document.createElement('option');
+    option.value = method;
+    option.textContent = method;
+    if (method === state.method) option.selected = true;
+    methodSelect.appendChild(option);
+  });
+  methodSelect.addEventListener('change', () => {
+    task.__wizard.method = methodSelect.value;
+    syncTaskParametersFromWizard(task, 'httpRequest');
+    renderEditorTasks();
+  });
+  methodWrapper.appendChild(methodSelect);
+  container.appendChild(methodWrapper);
+
+  const urlWrapper = createTaskFieldWrapper('URL');
+  const urlInput = document.createElement('input');
+  urlInput.type = 'text';
+  urlInput.placeholder = 'https://api.example.com/resource';
+  urlInput.value = state.url || '';
+  urlInput.addEventListener('input', () => {
+    task.__wizard.url = urlInput.value;
+    syncTaskParametersFromWizard(task, 'httpRequest');
+  });
+  urlWrapper.appendChild(urlInput);
+  container.appendChild(urlWrapper);
+
+  const requestOptionsWrapper = createTaskFieldWrapper('Request options');
+  const requestOptionsRow = document.createElement('div');
+  requestOptionsRow.className = 'editor-task-helper-inline';
+
+  const timeoutInput = document.createElement('input');
+  timeoutInput.type = 'number';
+  timeoutInput.min = '1';
+  timeoutInput.placeholder = '30';
+  timeoutInput.value = state.timeoutSeconds || '30';
+  timeoutInput.addEventListener('input', () => {
+    task.__wizard.timeoutSeconds = timeoutInput.value;
+    syncTaskParametersFromWizard(task, 'httpRequest');
+  });
+
+  const responseSelect = document.createElement('select');
+  [
+    { value: 'text', label: 'Response: text' },
+    { value: 'json', label: 'Response: json' },
+  ].forEach((entry) => {
+    const option = document.createElement('option');
+    option.value = entry.value;
+    option.textContent = entry.label;
+    if (entry.value === state.responseFormat) option.selected = true;
+    responseSelect.appendChild(option);
+  });
+  responseSelect.addEventListener('change', () => {
+    task.__wizard.responseFormat = responseSelect.value;
+    syncTaskParametersFromWizard(task, 'httpRequest');
+  });
+
+  requestOptionsRow.appendChild(timeoutInput);
+  requestOptionsRow.appendChild(responseSelect);
+  requestOptionsWrapper.appendChild(requestOptionsRow);
+  container.appendChild(requestOptionsWrapper);
+
+  const failRow = document.createElement('div');
+  failRow.className = 'editor-task-helper-checklist';
+  const failLabel = document.createElement('label');
+  failLabel.className = 'editor-task-helper-check';
+  const failCheckbox = document.createElement('input');
+  failCheckbox.type = 'checkbox';
+  failCheckbox.checked = state.failOnNon2xx !== false;
+  failCheckbox.addEventListener('change', () => {
+    task.__wizard.failOnNon2xx = failCheckbox.checked;
+    syncTaskParametersFromWizard(task, 'httpRequest');
+  });
+  const failText = document.createElement('span');
+  failText.textContent = 'Fail on non-2xx';
+  failLabel.appendChild(failCheckbox);
+  failLabel.appendChild(failText);
+  failRow.appendChild(failLabel);
+
+  const trustCaLabel = document.createElement('label');
+  trustCaLabel.className = 'editor-task-helper-check';
+  const trustCaCheckbox = document.createElement('input');
+  trustCaCheckbox.type = 'checkbox';
+  trustCaCheckbox.checked = state.trustCaCertificate === true;
+  trustCaCheckbox.addEventListener('change', () => {
+    task.__wizard.trustCaCertificate = trustCaCheckbox.checked;
+    syncTaskParametersFromWizard(task, 'httpRequest');
+  });
+  const trustCaText = document.createElement('span');
+  trustCaText.textContent = 'Trust CA certificate';
+  trustCaLabel.appendChild(trustCaCheckbox);
+  trustCaLabel.appendChild(trustCaText);
+  failRow.appendChild(trustCaLabel);
+  container.appendChild(failRow);
+
+  const headersSection = document.createElement('div');
+  headersSection.className = 'editor-task-helper-group';
+  const headersTitle = document.createElement('div');
+  headersTitle.className = 'editor-task-helper-group-title';
+  headersTitle.textContent = 'Headers';
+  headersSection.appendChild(headersTitle);
+
+  const headersNote = document.createElement('div');
+  headersNote.className = 'editor-task-helper-note';
+  headersNote.textContent = 'Header values support {SETTING_KEY} and other runtime variables. Secret headers are redacted in logs.';
+  headersSection.appendChild(headersNote);
+
+  (state.headers || []).forEach((entry, headerIndex) => {
+    const row = document.createElement('div');
+    row.className = 'editor-task-helper-row editor-task-helper-row-mapping';
+
+    const keyInput = document.createElement('input');
+    keyInput.type = 'text';
+    keyInput.placeholder = 'Authorization';
+    keyInput.value = entry.key || '';
+    keyInput.addEventListener('input', () => {
+      task.__wizard.headers[headerIndex].key = keyInput.value;
+      syncTaskParametersFromWizard(task, 'httpRequest');
+    });
+
+    const valueInput = document.createElement('input');
+    valueInput.type = 'text';
+    valueInput.placeholder = 'Bearer {API_TOKEN}';
+    valueInput.value = entry.value || '';
+    valueInput.addEventListener('input', () => {
+      task.__wizard.headers[headerIndex].value = valueInput.value;
+      syncTaskParametersFromWizard(task, 'httpRequest');
+    });
+
+    const removeBtn = createDeleteIconButton(() => {
+      task.__wizard.headers.splice(headerIndex, 1);
+      if (task.__wizard.headers.length === 0) {
+        task.__wizard.headers.push({ key: '', value: '' });
+      }
+      syncTaskParametersFromWizard(task, 'httpRequest');
+      renderEditorTasks();
+    }, 'Delete header');
+
+    row.appendChild(keyInput);
+    row.appendChild(valueInput);
+    row.appendChild(removeBtn);
+    headersSection.appendChild(row);
+  });
+
+  const addHeaderRow = document.createElement('div');
+  addHeaderRow.className = 'editor-task-helper-actions';
+  const addHeaderBtn = document.createElement('button');
+  addHeaderBtn.type = 'button';
+  addHeaderBtn.className = 'secondary-btn';
+  addHeaderBtn.textContent = 'Add Header';
+  addHeaderBtn.addEventListener('click', () => {
+    task.__wizard.headers.push({ key: '', value: '' });
+    syncTaskParametersFromWizard(task, 'httpRequest');
+    renderEditorTasks();
+  });
+  addHeaderRow.appendChild(addHeaderBtn);
+  headersSection.appendChild(addHeaderRow);
+  container.appendChild(headersSection);
+
+  const bodyModeWrapper = createTaskFieldWrapper('Payload');
+  const bodyModeSelect = document.createElement('select');
+  [
+    { value: 'none', label: 'No payload' },
+    { value: 'json', label: 'JSON body' },
+    { value: 'raw', label: 'Raw text body' },
+  ].forEach((entry) => {
+    const option = document.createElement('option');
+    option.value = entry.value;
+    option.textContent = entry.label;
+    if (entry.value === state.bodyMode) option.selected = true;
+    bodyModeSelect.appendChild(option);
+  });
+  bodyModeSelect.addEventListener('change', () => {
+    task.__wizard.bodyMode = bodyModeSelect.value;
+    if (bodyModeSelect.value === 'none') {
+      task.__wizard.bodyText = '';
+    }
+    syncTaskParametersFromWizard(task, 'httpRequest');
+    renderEditorTasks();
+  });
+  bodyModeWrapper.appendChild(bodyModeSelect);
+  container.appendChild(bodyModeWrapper);
+
+  if (state.bodyMode !== 'none') {
+    const payloadWrapper = createTaskFieldWrapper(state.bodyMode === 'json' ? 'JSON payload' : 'Raw payload');
+    const payloadInput = document.createElement('textarea');
+    payloadInput.rows = state.bodyMode === 'json' ? 8 : 5;
+    payloadInput.placeholder = state.bodyMode === 'json'
+      ? '{\n  "curp": "{CURP}"\n}'
+      : 'token={API_TOKEN}&curp={CURP}';
+    payloadInput.value = state.bodyText || '';
+    payloadInput.addEventListener('input', () => {
+      task.__wizard.bodyText = payloadInput.value;
+      syncTaskParametersFromWizard(task, 'httpRequest');
+    });
+    payloadWrapper.appendChild(payloadInput);
+    container.appendChild(payloadWrapper);
+  }
 }
 
 function renderRunJobTaskWizard(task, container) {
@@ -3856,6 +4203,8 @@ function renderTaskParametersEditor(task, index, body, engine) {
         renderPuppeteerTaskWizard(task, helperPanel);
       } else if (wizardType === 'databaseQuery') {
         renderDatabaseQueryTaskWizard(task, helperPanel);
+      } else if (wizardType === 'httpRequest') {
+        renderHttpRequestTaskWizard(task, helperPanel);
       } else if (wizardType === 'runJob') {
         renderRunJobTaskWizard(task, helperPanel);
       }
@@ -3864,10 +4213,12 @@ function renderTaskParametersEditor(task, index, body, engine) {
   }
 
   const paramsTextarea = document.createElement('textarea');
-  paramsTextarea.rows = wizardType === 'databaseQuery' ? 8 : 3;
+  paramsTextarea.rows = (wizardType === 'databaseQuery' || wizardType === 'httpRequest') ? 8 : 3;
   paramsTextarea.placeholder = wizardType === 'databaseQuery'
     ? 'Enter query JSON'
-    : (wizardType === 'runJob' ? 'Enter Run Job JSON' : 'Enter command parameters or arguments');
+    : (wizardType === 'runJob'
+      ? 'Enter Run Job JSON'
+      : (wizardType === 'httpRequest' ? 'Enter HTTP Request JSON' : 'Enter command parameters or arguments'));
   paramsTextarea.value = typeof task.parameters === 'object' && task.parameters !== null
     ? JSON.stringify(task.parameters, null, 2)
     : (task.parameters || '');
@@ -4412,6 +4763,50 @@ function validateRunJobTask(task, idx, errors) {
   });
 }
 
+function validateHttpRequestTask(task, idx, errors) {
+  let parsed = task.parameters;
+  if (typeof parsed === 'string') {
+    if (!parsed.trim()) {
+      errors.push(`Task ${idx + 1}: HTTP Request parameters are required`);
+      return;
+    }
+    try {
+      parsed = JSON.parse(parsed);
+    } catch (error) {
+      errors.push(`Task ${idx + 1}: HTTP Request parameters must be valid JSON`);
+      return;
+    }
+  }
+
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    errors.push(`Task ${idx + 1}: HTTP Request parameters must be a JSON object`);
+    return;
+  }
+
+  if (!String(parsed.url || '').trim()) {
+    errors.push(`Task ${idx + 1}: HTTP Request URL is required`);
+  }
+
+      if (!String(parsed.method || '').trim()) {
+        errors.push(`Task ${idx + 1}: HTTP Request method is required`);
+      }
+
+  if (parsed.headers != null && (typeof parsed.headers !== 'object' || Array.isArray(parsed.headers))) {
+    errors.push(`Task ${idx + 1}: HTTP Request headers must be a JSON object`);
+  }
+
+      if (parsed.timeoutSeconds != null) {
+        const timeoutSeconds = Number(parsed.timeoutSeconds);
+        if (!Number.isFinite(timeoutSeconds) || timeoutSeconds <= 0) {
+          errors.push(`Task ${idx + 1}: HTTP Request timeout must be greater than 0`);
+        }
+      }
+
+      if (parsed.trustCaCertificate != null && typeof parsed.trustCaCertificate !== 'boolean') {
+        errors.push(`Task ${idx + 1}: HTTP Request trustCaCertificate must be true or false`);
+      }
+}
+
 function validateJobEditor() {
   const errors = [];
 
@@ -4456,6 +4851,8 @@ function validateJobEditor() {
       const engine = getJobEditorEngineById(task.engine_id);
       if (getTaskWizardType(engine) === 'runJob') {
         validateRunJobTask(task, idx, errors);
+      } else if (getTaskWizardType(engine) === 'httpRequest') {
+        validateHttpRequestTask(task, idx, errors);
       }
     });
   }
@@ -8328,6 +8725,7 @@ function createPaginationControls(wrapper, pageState, loadFunction) {
 let layoutsPage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 };
 let dynamicTablePage = { current: 1, get pageSize() { return gridPageSize; }, total: 0 };
 let currentLayoutTableName = null;
+let currentLayoutDisplayName = null;
 let uploadedPreviewData = null;
 
 // Show Layouts page
@@ -8596,6 +8994,7 @@ async function confirmImport() {
 async function viewLayoutTable(tableName, layoutName) {
   if (!requireAdmin('Viewing dynamic tables')) return;
   currentLayoutTableName = tableName;
+  currentLayoutDisplayName = layoutName;
   dynamicTablePage.current = 1;
 
   await ensureComponentLoaded('dynamic-table');
@@ -8604,6 +9003,49 @@ async function viewLayoutTable(tableName, layoutName) {
   document.getElementById('dynamic-table-title').textContent = layoutName;
 
   loadDynamicTable();
+}
+
+async function exportCurrentLayoutCsv() {
+  if (!requireAdmin('Exporting layout data')) return;
+  if (!currentLayoutTableName) return;
+
+  try {
+    const res = await fetch(`/api/dynamic-tables/${encodeURIComponent(currentLayoutTableName)}/export.csv`);
+
+    if (res.status === 401) {
+      showAuth();
+      return;
+    }
+
+    if (!res.ok) {
+      let errorText = 'Failed to export CSV.';
+      try {
+        const error = await res.json();
+        errorText = error.error || errorText;
+      } catch (_) {}
+      throw new Error(errorText);
+    }
+
+    const blob = await res.blob();
+    const disposition = res.headers.get('content-disposition') || '';
+    const match = disposition.match(/filename=\"?([^\";]+)\"?/i);
+    const fallbackBase = (currentLayoutDisplayName || currentLayoutTableName || 'layout')
+      .replace(/[^a-zA-Z0-9_-]+/g, '_');
+    const fileName = match ? match[1] : `${fallbackBase}.csv`;
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  } catch (error) {
+    console.error('Failed to export layout CSV:', error);
+    emitComponentError('dynamic-table', 'Failed to export layout CSV', error, { table: currentLayoutTableName });
+    alert(error.message || 'Failed to export CSV.');
+  }
 }
 
 // Load dynamic table data with pagination

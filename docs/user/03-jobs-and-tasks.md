@@ -36,7 +36,9 @@ Use the engine that matches the kind of work you want:
 - `Bash`: shell-based commands
 - `Python`: Python scripts
 - `Puppeteer`: replay a UI flow file
-- query or table-related engines when you want to work with dynamic table data
+- `Database Query`: read from or write to Versa tables
+- `Run Job`: trigger another Versa job as a child run
+- `HTTP Request`: call an HTTP endpoint directly from a task
 
 When you choose a supported engine, the `Parameters` area can switch into a helper:
 
@@ -44,6 +46,7 @@ When you choose a supported engine, the `Parameters` area can switch into a help
 - `Puppeteer`: choose a saved UI flow and add optional extra parameters
 - `Database Query`: build a common query through a guided form
 - `Run Job`: choose another Versa job and define child input mapping
+- `HTTP Request`: configure method, URL, headers, payload, and timeout
 
 ## Execution Mode
 

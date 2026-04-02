@@ -105,6 +105,15 @@ function inferColumnType(values, isDateColumn = false) {
   return 'TEXT';
 }
 
+function escapeCsvValue(value) {
+  if (value == null) return '';
+  const text = String(value);
+  if (/[",\r\n]/.test(text)) {
+    return `"${text.replace(/"/g, '""')}"`;
+  }
+  return text;
+}
+
 // Parse Excel file and extract data
 function parseExcelFile(filePath) {
   const workbook = XLSX.readFile(filePath);
@@ -368,6 +377,31 @@ router.post('/create-table', (req, res) => {
 });
 
 // Get data from a dynamic table
+router.get('/:tableName/export.csv', (req, res) => {
+  const { tableName } = req.params;
+
+  const layout = db.prepare('SELECT * FROM layouts WHERE table_name = ?').get(tableName);
+  if (!layout) {
+    return res.status(404).json({ error: 'Table not found' });
+  }
+
+  try {
+    const columns = db.prepare(`PRAGMA table_info(${tableName})`).all().map(col => col.name);
+    const rows = db.prepare(`SELECT * FROM ${tableName}`).all();
+    const csvLines = [
+      columns.map(escapeCsvValue).join(','),
+      ...rows.map((row) => columns.map((column) => escapeCsvValue(row[column])).join(',')),
+    ];
+    const fileName = `${sanitizeName(tableName) || 'layout'}.csv`;
+
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+    res.send(csvLines.join('\n'));
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
 router.get('/:tableName', (req, res) => {
   const { tableName } = req.params;
   

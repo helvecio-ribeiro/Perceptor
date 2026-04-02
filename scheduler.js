@@ -453,7 +453,6 @@ function recoverInterruptedRuns() {
 function getQueueStatus() {
   return {
     totalRuns: runQueue.length,
-    totalTasks: runQueue.length,
     activeRunners: activeRunProcessors,
     maxRunners: getMaxJobRunners(),
     runs: runQueue.map(item => {
@@ -1015,10 +1014,6 @@ function getRunOwnerId(runId) {
   return row && row.owner ? row.owner : null;
 }
 
-function clearQueuedTasksForRun(runId) {
-  clearQueuedRun(runId);
-}
-
 async function failRun(task, errorMsg, options = {}) {
   const now = nowEpoch();
   writeToRunLog(task.runId, `\nTask #${task.id} FAILED: ${errorMsg}\n`);
@@ -1043,7 +1038,7 @@ async function failRun(task, errorMsg, options = {}) {
     notifyRunCompletion(task.runId, 'error');
   }
   if (options.clearQueue !== false) {
-    clearQueuedTasksForRun(task.runId);
+    clearQueuedRun(task.runId);
   }
 }
 
@@ -1272,12 +1267,82 @@ async function executeRunJobAttempt(task, runtimeContext = {}) {
   };
 }
 
+async function executeHttpRequestAttempt(task, runtimeContext = {}) {
+  const { executeHttpRequest, writeHttpResponseToFile } = require('./http-request-executor');
+  writeToRunLog(task.runId, `\n[Task #${task.task_order + 1}/${task.totalTasks}: ${task.name}]`);
+  writeToRunLog(task.runId, 'Engine: HTTP Request');
+  writeToRunLog(task.runId, `Started: ${new Date().toISOString()}\n`);
+
+  const substitutedParams = substituteMacros(task.parameters || '', task.runId, runtimeContext);
+  let parsed = {};
+  if (substitutedParams.trim()) {
+    parsed = JSON.parse(substitutedParams);
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('HTTP Request parameters must be a JSON object');
+  }
+
+  const method = String(parsed.method || 'GET').trim().toUpperCase();
+  const url = String(parsed.url || '').trim();
+  if (!url) {
+    throw new Error('HTTP Request parameters must include a URL');
+  }
+
+  const result = await executeHttpRequest({
+    method,
+    url,
+    headers: parsed.headers,
+    body: Object.prototype.hasOwnProperty.call(parsed, 'body') ? parsed.body : undefined,
+    timeoutSeconds: parsed.timeoutSeconds,
+    responseFormat: parsed.responseFormat,
+    failOnNon2xx: parsed.failOnNon2xx !== false,
+    trustCaCertificate: parsed.trustCaCertificate === true,
+  });
+
+  writeToRunLog(task.runId, `Request: ${result.request.method} ${result.request.url}`);
+  if (Object.keys(result.request.redactedHeaders || {}).length > 0) {
+    writeToRunLog(task.runId, `Headers: ${JSON.stringify(result.request.redactedHeaders, null, 2)}`);
+  }
+  if (result.request.bodyPreview) {
+    writeToRunLog(task.runId, `Payload:\n${result.request.bodyPreview}`);
+  }
+  writeToRunLog(task.runId, `Response: ${result.response.status} ${result.response.statusText} (${result.response.elapsedMs}ms)`);
+
+  const resolvedOutputPath = resolveTaskOutputPath(task);
+  if (resolvedOutputPath) {
+    writeHttpResponseToFile(resolvedOutputPath, result.response.formattedBody || result.response.bodyText || '');
+    writeToRunLog(task.runId, `Response written to file: ${resolvedOutputPath}`);
+  }
+
+  if (!result.success) {
+    return {
+      success: false,
+      stdout: result.response.bodyText || '',
+      stderr: `HTTP ${result.response.status} ${result.response.statusText}`,
+      exitCode: result.response.status,
+    };
+  }
+
+  const outputText = result.response.formattedBody || result.response.bodyText || '';
+  recordTaskOutput(task.runId, task, { text: outputText, file: resolvedOutputPath });
+  writeToRunLog(task.runId, `\nTask #${task.id} completed successfully\n`);
+  return {
+    success: true,
+    stdout: outputText,
+    stderr: '',
+    exitCode: 0,
+  };
+}
+
 async function executeTaskAttempt(task, runtimeContext = {}) {
   if (task.engine_name === 'Database Query') {
     return executeDatabaseQueryAttempt(task, runtimeContext);
   }
   if (task.engine_name === 'Run Job' || task.engine_spawn === '__run_job__') {
     return executeRunJobAttempt(task, runtimeContext);
+  }
+  if (task.engine_name === 'HTTP Request' || task.engine_spawn === '__http_request__') {
+    return executeHttpRequestAttempt(task, runtimeContext);
   }
   return executeSpawnAttempt(task, runtimeContext);
 }
@@ -1326,7 +1391,6 @@ async function executeSingleTask(task, runtimeContext = {}, options = {}) {
     }
   }
 
-  return { success: false, error: 'Unknown task execution failure' };
 }
 
 async function executeTask(task, options = {}) {

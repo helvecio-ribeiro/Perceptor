@@ -73,6 +73,13 @@ In the job editor, the Database Query helper supports the common operations dire
 - `delete`
 - `upload`
 
+Practical guidance:
+
+- use `insert` when the task already has explicit values for the row
+- use `upload` when importing rows from a CSV file
+- `upload` skips the CSV header row
+- if the table has audit fields like `created_date`, `modified_date`, and `modified_by`, Versa can fill them automatically during `upload`
+
 If an existing query uses advanced JSON fields that the helper does not support, Versa keeps that task in raw mode so the query can still be edited safely.
 
 ### Run Job
@@ -93,6 +100,41 @@ Versa treats child runs as first-class queued runs:
 - the parent waits until the child completes or times out
 - parent waiting is governed by the `JOB_RUNNING_TIMEOUT` setting
 - queue concurrency is governed by `MAX_JOB_RUNNERS`
+
+### HTTP Request
+
+Use `HTTP Request` when a task should call an HTTP endpoint directly from Versa.
+
+Common uses include:
+
+- calling REST APIs
+- posting webhook payloads
+- polling service endpoints
+- sending one request per `{ITEM}` in a loop-qualified task
+
+In the job editor, the HTTP Request helper lets you configure:
+
+- method
+- URL
+- headers
+- payload
+- timeout
+- response format
+- `Trust CA certificate`
+- fail-on-non-2xx behavior
+
+Headers and payload values both support macro substitution, including settings and runtime variables such as:
+
+- `{API_TOKEN}`
+- `{ITEM}`
+- `{TASK_OUTPUT}`
+- `{CURP}`
+
+Notes:
+
+- Versa does not log HTTP response bodies by default
+- Versa blocks self-targeting requests to its own localhost/server addresses
+- the helper can trust an untrusted CA for one request when `Trust CA certificate` is enabled
 
 ## Settings
 
@@ -133,6 +175,7 @@ Prompts are reusable text files stored in the Prompts area. They are useful when
 
 - Use clear setting names.
 - Keep secrets in settings, not in raw task parameters.
+- Prefer settings-backed headers like `Authorization: Bearer {API_TOKEN}` instead of hardcoding API credentials.
 - Reuse prompt files instead of copying prompt text everywhere.
 - Review which engine a task uses before saving a job.
 - Use dynamic tables when the workflow needs data that should stay inside Versa and be updated over time.

@@ -100,6 +100,7 @@ Versa is an HTTPS Express application with a vanilla JavaScript SPA frontend and
   - `Python`
   - `Puppeteer`
   - `Database Query`
+  - `HTTP Request`
 - Helper option data comes from `routes/task-helpers.js`
 - Helpers must round-trip existing saved values; unsupported advanced values stay in raw mode
 - Task parameters now also support run-scoped execution macros:
@@ -114,6 +115,9 @@ Versa is an HTTPS Express application with a vanilla JavaScript SPA frontend and
   - `{ITEM}`
   - `{ITEM_INDEX}`
 - `Run Job` is now a first-class engine that creates child runs in the shared FIFO run queue
+- `HTTP Request` is now a first-class engine for structured API/webhook calls
+- HTTP URL, header values, and payload strings all pass through the same macro substitution path used by other task parameters
+- the HTTP helper also exposes a per-request `Trust CA certificate` toggle for environments where Node TLS trust differs from `curl`
 - Child run inputs are persisted in `run_inputs`
 - Parent runs yield while waiting on child runs instead of executing them inline
 - Waiting parents use `JOB_RUNNING_TIMEOUT` from Settings, default `900` seconds
@@ -151,6 +155,10 @@ Operations:
 - `update`
 - `delete`
 - `upload`
+
+Practical note:
+- `upload` is the file-import path for CSV rows
+- `insert` is for explicit value objects, not raw CSV lines
 
 Important limitation:
 - table and column names are sanitized to simple identifiers

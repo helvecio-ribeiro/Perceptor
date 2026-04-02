@@ -30,7 +30,13 @@ You can:
 - browse rows
 - edit rows
 - delete rows
+- export the current rows to CSV
 - use the table in task automation
+
+The table header includes:
+
+- `back to layouts`
+- `export to csv`
 
 ## How Dynamic Tables Are Used In Tasks
 
@@ -43,6 +49,11 @@ Typical task-level uses include:
 - updating existing rows as work progresses
 - deleting rows that should no longer remain in the dataset
 - uploading CSV output from another task into an existing or newly created workflow table
+
+When a task is working from a CSV file:
+
+- use `Database Query` with `upload` to import file rows
+- use `insert` only when the task already has explicit field values for one row
 
 Think of a dynamic table as a working data source that Versa jobs can read from and write to.
 

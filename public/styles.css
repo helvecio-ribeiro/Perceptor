@@ -942,6 +942,13 @@ body.public-help-mode .main-content {
   cursor: pointer;
 }
 
+.dynamic-table-header-links {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
 .labels-section {
   max-width: 70%;
   margin: 10px auto 20px;

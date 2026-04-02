@@ -366,6 +366,47 @@ function backfillDynamicTableAuditColumns() {
 
 backfillDynamicTableAuditColumns();
 
+function dropLegacyRatingsCreatedAtColumn() {
+  try {
+    const ratingsTable = db.prepare(
+      "SELECT name FROM sqlite_master WHERE type='table' AND name='Ratings'"
+    ).get();
+    if (!ratingsTable) return;
+
+    const columns = db.prepare("PRAGMA table_info(Ratings)").all();
+    const columnNames = columns.map(col => String(col.name || '').toLowerCase());
+    if (!columnNames.includes('created_at')) return;
+
+    const migrate = db.transaction(() => {
+      db.exec(`
+        CREATE TABLE Ratings__tmp (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          ratings TEXT,
+          count TEXT,
+          platform TEXT,
+          created_date INTEGER,
+          modified_date INTEGER,
+          modified_by INTEGER
+        );
+      `);
+      db.exec(`
+        INSERT INTO Ratings__tmp (id, ratings, count, platform, created_date, modified_date, modified_by)
+        SELECT id, ratings, count, platform, created_date, modified_date, modified_by
+        FROM Ratings;
+      `);
+      db.exec(`DROP TABLE Ratings;`);
+      db.exec(`ALTER TABLE Ratings__tmp RENAME TO Ratings;`);
+    });
+
+    migrate();
+    console.log('[Database] Removed legacy Ratings.created_at column.');
+  } catch (error) {
+    console.error('[Database] Failed to remove legacy Ratings.created_at column:', error.message);
+  }
+}
+
+dropLegacyRatingsCreatedAtColumn();
+
 function decryptWithKey(encrypted, keySeed) {
   const parts = String(encrypted || '').split(':');
   if (parts.length !== 3) {
@@ -482,8 +523,9 @@ if (engineCount.count === 0) {
   insertEngine.run('Python', 'Driver to execute Python scripts using the default system installation', 'python3', now, now);
   insertEngine.run('Node', 'Driver to execute Node scripts using the default system installation', 'node', now, now);
   insertEngine.run('Run Job', 'Driver to execute another Versa job as a child run', '__run_job__', now, now);
+  insertEngine.run('HTTP Request', 'Driver to execute HTTP requests with structured headers and payloads', '__http_request__', now, now);
   
-  console.log('[Database] Initialized default engines: Cmd, Puppeteer, Python, Node, Run Job');
+  console.log('[Database] Initialized default engines: Cmd, Puppeteer, Python, Node, Run Job, HTTP Request');
 }
 
 try {
@@ -494,6 +536,17 @@ try {
       INSERT INTO engines (name, description, spawn, created_date, modified_date)
       VALUES (?, ?, ?, ?, ?)
     `).run('Run Job', 'Driver to execute another Versa job as a child run', '__run_job__', now, now);
+  }
+} catch (e) {}
+
+try {
+  const existing = db.prepare("SELECT id FROM engines WHERE name = 'HTTP Request'").get();
+  if (!existing) {
+    const now = Math.floor(Date.now() / 1000);
+    db.prepare(`
+      INSERT INTO engines (name, description, spawn, created_date, modified_date)
+      VALUES (?, ?, ?, ?, ?)
+    `).run('HTTP Request', 'Driver to execute HTTP requests with structured headers and payloads', '__http_request__', now, now);
   }
 } catch (e) {}
 

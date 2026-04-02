@@ -18,6 +18,8 @@ Each run has its own:
 3. Choose a job.
 4. Save the run.
 
+If the page is already filtered to a specific job, you can also use `Quick Run` from the filter row.
+
 ## Scheduling A Run
 
 You can also schedule a run for later.
@@ -97,6 +99,13 @@ If you also enter `From run #`, Versa shows up to 20 runs starting from that run
 Hover a dot to see the run id, status, and timestamp.
 
 Click a dot to open details for that run.
+
+## Other Runs Actions
+
+When the Runs page is filtered to a specific job:
+
+- `Quick Run` starts a new run for that job immediately
+- admins can use `Purge` to delete older runs for that job up to a chosen run id
 
 ## When A Run Fails
 
