@@ -7,7 +7,7 @@ function resolveRuntimeFilePath(filePath, options = {}) {
   if (!candidate) return candidate;
 
   if (path.isAbsolute(candidate)) {
-    return path.resolve(candidate);
+    throw new Error('Absolute paths are not allowed. Use a path relative to the run temp directory.');
   }
 
   if (!path.dirname(candidate) || path.dirname(candidate) === '.') {
@@ -22,7 +22,10 @@ function resolveRuntimeFilePath(filePath, options = {}) {
     return path.resolve(options.runTempDir, relativeToTmp);
   }
 
-  return path.resolve(process.cwd(), candidate);
+  if (options.runTempDir) {
+    return path.resolve(options.runTempDir, candidate);
+  }
+  return path.resolve(__dirname, 'logs', 'tmp', candidate);
 }
 
 // Sanitize table/column names
@@ -345,6 +348,12 @@ function handleUpload(query, tableName, options = {}) {
   }
 
   const resolvedSourcePath = resolveRuntimeFilePath(query.source, options);
+  if (options.runTempDir) {
+    const relativeToRunTemp = path.relative(options.runTempDir, resolvedSourcePath);
+    if (relativeToRunTemp.startsWith('..') || path.isAbsolute(relativeToRunTemp)) {
+      throw new Error('UPLOAD source must stay within the run temp directory.');
+    }
+  }
 
   if (!fs.existsSync(resolvedSourcePath)) {
     throw new Error(`CSV source not found: ${resolvedSourcePath}`);

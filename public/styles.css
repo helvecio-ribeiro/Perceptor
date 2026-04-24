@@ -1426,12 +1426,30 @@ a.ui-flow-beta-text-link {
   background: var(--color-surface-muted);
 }
 
+.ui-flow-beta-step-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+}
+
 .ui-flow-beta-step-text {
   flex: 1;
   font-size: var(--font-size-md);
   line-height: 1.5;
   color: var(--color-text);
   word-break: break-word;
+}
+
+.ui-flow-beta-step-actions .action-icon-btn {
+  width: 18px;
+  height: 18px;
+}
+
+.ui-flow-beta-step-edit-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
 }
 
 #ui-flow-beta-text {
@@ -2265,6 +2283,66 @@ input[type="checkbox"]:checked {
   color: #1a5ad7;
   font-size: 12px;
   width: auto;
+}
+
+.execute-access-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.execute-access-label-row label {
+  margin: 0;
+}
+
+.execute-access-add-btn {
+  width: auto;
+  margin: 0;
+  min-width: 0;
+  padding: 6px;
+}
+
+.execute-access-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-height: 24px;
+}
+
+.execute-access-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 20px;
+  padding: 3px 22px 3px 10px;
+  border: 1px solid #333;
+  border-radius: var(--radius-pill);
+  background: #333;
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.1;
+}
+
+.execute-access-chip-remove {
+  position: absolute;
+  top: 4px;
+  right: 7px;
+  width: auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 9px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.execute-access-empty {
+  color: var(--color-text-soft);
+  font-size: var(--font-size-sm);
 }
 
 .job-fields textarea {

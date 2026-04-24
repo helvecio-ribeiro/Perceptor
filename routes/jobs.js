@@ -7,15 +7,30 @@ const fs = require('fs');
 const {
   canAccessJob,
   getAccessibleJobFilter,
+  getExecutableJobFilter,
   isAdmin,
+  normalizeExecuteAccessUserIds,
   requireAdmin,
   requireAuth
 } = require('./access-control');
 
+function attachJobAccessMetadata(job) {
+  if (!job) return job;
+  const executeAccessUserIds = normalizeExecuteAccessUserIds(job.execute_access_user_ids, job.user_id);
+  return {
+    ...job,
+    execute_access_user_ids: JSON.stringify(executeAccessUserIds),
+    executeAccessUserIds,
+  };
+}
+
 router.use(requireAuth);
 
 router.get('/', (req, res) => {
-  const accessFilter = getAccessibleJobFilter(req.session.userId, 'jobs');
+  const executionOnly = req.query.executable === 'true';
+  const accessFilter = executionOnly
+    ? getExecutableJobFilter(req.session.userId, 'jobs')
+    : getAccessibleJobFilter(req.session.userId, 'jobs');
   const includeOwnerUsernames = isAdmin(req.session.userId);
 
   // Support ?all=true for dropdowns that need all results
@@ -23,7 +38,7 @@ router.get('/', (req, res) => {
     const whereSql = accessFilter.clause ? `WHERE ${accessFilter.clause}` : '';
     const jobs = db.prepare(`
       SELECT id, name, description, owner, status, result, created_date, modified_date, modified_by,
-             additional_notification_recipients, email_failures_only
+             additional_notification_recipients, email_failures_only, user_id, execute_access_user_ids
       FROM jobs
       ${whereSql}
     `).all(...accessFilter.params);
@@ -36,6 +51,7 @@ router.get('/', (req, res) => {
     
     // Get tasks for each job and resolve owner
     jobs.forEach(job => {
+      Object.assign(job, attachJobAccessMetadata(job));
       // Resolve owner ID to username for display
       if (includeOwnerUsernames) {
         job.ownerUsername = userMap[job.owner] || 'Unknown';
@@ -74,7 +90,7 @@ router.get('/', (req, res) => {
   
   const jobs = db.prepare(`
     SELECT id, name, description, owner, status, result, created_date, modified_date, modified_by,
-           additional_notification_recipients, email_failures_only
+           additional_notification_recipients, email_failures_only, user_id, execute_access_user_ids
     FROM jobs
     ${whereSql}
     LIMIT ? OFFSET ?
@@ -88,6 +104,7 @@ router.get('/', (req, res) => {
   
   // Get tasks for each job and resolve owner
   jobs.forEach(job => {
+    Object.assign(job, attachJobAccessMetadata(job));
     // Resolve owner ID to username for display
     if (includeOwnerUsernames) {
       job.ownerUsername = userMap[job.owner] || 'Unknown';
@@ -117,18 +134,20 @@ router.get('/', (req, res) => {
 });
 
 router.post('/', requireAdmin, (req, res) => {
-  const { name, description, owner, status, tasks, additional_notification_recipients, email_failures_only } = req.body;
+  const { name, description, owner, status, tasks, additional_notification_recipients, email_failures_only, execute_access_user_ids } = req.body;
   const now = Math.floor(Date.now() / 1000);
+  const executeAccessUserIds = normalizeExecuteAccessUserIds(execute_access_user_ids, req.session.userId);
   
   const stmt = db.prepare(`
-    INSERT INTO jobs (user_id, name, description, owner, status, additional_notification_recipients, email_failures_only, created_date, modified_date, modified_by)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO jobs (user_id, name, description, owner, execute_access_user_ids, status, additional_notification_recipients, email_failures_only, created_date, modified_date, modified_by)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   const result = stmt.run(
     req.session.userId,
     name,
     description,
     owner,
+    JSON.stringify(executeAccessUserIds),
     status || 'enabled',
     additional_notification_recipients || '',
     email_failures_only ? 1 : 0,
@@ -174,17 +193,22 @@ router.get('/:id', (req, res) => {
   if (!canAccessJob(req.session.userId, job.id)) {
     return res.status(403).json({ error: 'Access denied' });
   }
-  
-  job.tasks = db.prepare('SELECT * FROM tasks WHERE job_id = ? ORDER BY task_order ASC').all(job.id);
-  
-  // Parse parameters
-  job.tasks.forEach(task => {
-    try {
-      task.parameters = JSON.parse(task.parameters);
-    } catch (e) {
-      // Keep as string
-    }
-  });
+
+  const ownerRow = isAdmin(req.session.userId)
+    ? db.prepare('SELECT username FROM users WHERE id = ?').get(job.owner)
+    : null;
+
+  Object.assign(job, attachJobAccessMetadata(job));
+  job.ownerUsername = ownerRow ? ownerRow.username : '';
+  job.tasks = db.prepare(`
+    SELECT t.id, t.name, t.description, t.engine_id, t.parameters, t.output_to, t.max_retries, t.task_order,
+           t.qualifier_type, t.qualifier_source, t.input_mapping,
+           e.name as engine_name
+    FROM tasks t
+    LEFT JOIN engines e ON t.engine_id = e.id
+    WHERE t.job_id = ?
+    ORDER BY t.task_order ASC
+  `).all(job.id);
   
   res.json(job);
 });
@@ -216,6 +240,7 @@ function normalizeJobData(payload) {
     description: job.description || '',
     owner: job.owner || null,
     owner_name: job.owner_name || job.ownerName || '',
+    execute_access_user_ids: Array.isArray(job.execute_access_user_ids) ? job.execute_access_user_ids : (job.executeAccessUserIds || []),
     status: job.status || '',
     additional_notification_recipients: job.additional_notification_recipients || '',
     email_failures_only: job.email_failures_only || 0,
@@ -485,19 +510,21 @@ router.post('/pdf', requireAdmin, (req, res) => {
 
 router.put('/:id', requireAdmin, (req, res) => {
   const { id } = req.params;
-  const { name, description, owner, status, tasks, additional_notification_recipients, email_failures_only } = req.body;
+  const { name, description, owner, status, tasks, additional_notification_recipients, email_failures_only, execute_access_user_ids } = req.body;
   const job = db.prepare('SELECT * FROM jobs WHERE id = ?').get(id);
   if (!job) return res.status(404).json({ error: 'Job not found' });
   
   const now = Math.floor(Date.now() / 1000);
+  const executeAccessUserIds = normalizeExecuteAccessUserIds(execute_access_user_ids, job.user_id);
   db.prepare(`
     UPDATE jobs
-    SET name = ?, description = ?, owner = ?, status = ?, additional_notification_recipients = ?, email_failures_only = ?, modified_date = ?, modified_by = ?
+    SET name = ?, description = ?, owner = ?, execute_access_user_ids = ?, status = ?, additional_notification_recipients = ?, email_failures_only = ?, modified_date = ?, modified_by = ?
     WHERE id = ?
   `).run(
     name,
     description,
     owner,
+    JSON.stringify(executeAccessUserIds),
     status || job.status,
     additional_notification_recipients || '',
     email_failures_only ? 1 : 0,

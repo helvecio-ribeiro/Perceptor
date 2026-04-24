@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS jobs (
   name TEXT,
   description TEXT,
   owner INTEGER,
+  execute_access_user_ids TEXT,
   status TEXT DEFAULT 'enabled' CHECK(status IN ('enabled', 'disabled')),
   additional_notification_recipients TEXT,
   email_failures_only INTEGER DEFAULT 0,
@@ -218,6 +219,11 @@ try {
   db.exec(`ALTER TABLE jobs ADD COLUMN email_failures_only INTEGER DEFAULT 0;`);
 } catch (e) {}
 
+// Add execute_access_user_ids to jobs if missing
+try {
+  db.exec(`ALTER TABLE jobs ADD COLUMN execute_access_user_ids TEXT;`);
+} catch (e) {}
+
 // Add audit columns to engines
 try {
   db.exec(`ALTER TABLE engines ADD COLUMN created_date INTEGER;`);
@@ -324,6 +330,53 @@ try {
 } catch (e) {}
 
 db.exec(`UPDATE users SET approved = 1 WHERE username = 'admin';`);
+
+function normalizeExecuteAccessUserIds(rawValue, authorId) {
+  const ids = new Set();
+  if (Array.isArray(rawValue)) {
+    rawValue.forEach((value) => {
+      const parsed = Number.parseInt(value, 10);
+      if (Number.isInteger(parsed) && parsed > 0) {
+        ids.add(parsed);
+      }
+    });
+  } else if (typeof rawValue === 'string' && rawValue.trim()) {
+    try {
+      normalizeExecuteAccessUserIds(JSON.parse(rawValue), authorId).forEach((id) => ids.add(id));
+    } catch (_) {
+      rawValue.split(/[,\s]+/).forEach((value) => {
+        const parsed = Number.parseInt(value, 10);
+        if (Number.isInteger(parsed) && parsed > 0) {
+          ids.add(parsed);
+        }
+      });
+    }
+  }
+
+  const normalizedAuthorId = Number.parseInt(authorId, 10);
+  if (Number.isInteger(normalizedAuthorId) && normalizedAuthorId > 0) {
+    ids.add(normalizedAuthorId);
+  }
+
+  return Array.from(ids).sort((a, b) => a - b);
+}
+
+function backfillJobExecuteAccess() {
+  try {
+    const jobs = db.prepare('SELECT id, user_id, owner, execute_access_user_ids FROM jobs').all();
+    const updateStmt = db.prepare('UPDATE jobs SET execute_access_user_ids = ? WHERE id = ?');
+
+    jobs.forEach((job) => {
+      const authorId = job.user_id || job.owner || null;
+      const normalized = normalizeExecuteAccessUserIds(job.execute_access_user_ids, authorId);
+      updateStmt.run(JSON.stringify(normalized), job.id);
+    });
+  } catch (error) {
+    console.error('[Database] Failed to backfill job execute access:', error.message);
+  }
+}
+
+backfillJobExecuteAccess();
 
 function backfillDynamicTableAuditColumns() {
   try {

@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { sendRunCompletionEmail } = require('./emailer');
 const { decryptEncryptedValue } = require('./lib/security-config');
+const { canExecuteJob } = require('./routes/access-control');
 
 // Decrypt encrypted setting values
 function decryptSetting(text) {
@@ -35,6 +36,23 @@ const runLogStreams = new Map();
 
 function nowEpoch() {
   return Math.floor(Date.now() / 1000);
+}
+
+function formatRunLogTimestamp(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  const hours = String(date.getHours()).padStart(2, '0');
+  const minutes = String(date.getMinutes()).padStart(2, '0');
+  const seconds = String(date.getSeconds()).padStart(2, '0');
+  return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`;
+}
+
+function formatRunLogMessage(message, date = new Date()) {
+  const normalized = String(message ?? '').replace(/\r\n/g, '\n');
+  const timestamp = formatRunLogTimestamp(date);
+  const lines = normalized.split('\n');
+  return `${lines.map((line) => (line ? `[${timestamp}] ${line}` : '')).join('\n')}\n`;
 }
 
 function getRunTempDir(runId) {
@@ -70,6 +88,40 @@ function routePathToRunTemp(text, runId) {
   result = result.replace(/(^|[\s"'=])\.?\/?logs\/tmp\/run_\d+\//g, (match, prefix) => `${prefix}./`);
   result = result.replace(/(^|[\s"'=])\.?\/?logs\/tmp\//g, (match, prefix) => `${prefix}./`);
   return result;
+}
+
+function maskTextValues(value) {
+  if (typeof value === 'string') {
+    return '[some text]';
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => maskTextValues(item));
+  }
+  if (value && typeof value === 'object') {
+    return Object.entries(value).reduce((acc, [key, item]) => {
+      acc[key] = maskTextValues(item);
+      return acc;
+    }, {});
+  }
+  return value;
+}
+
+function formatRedactedTaskInput(rawValue, fallback = '[some text]') {
+  if (rawValue == null) {
+    return fallback;
+  }
+  if (typeof rawValue !== 'string') {
+    try {
+      return JSON.stringify(maskTextValues(rawValue), null, 2);
+    } catch (_) {
+      return fallback;
+    }
+  }
+  try {
+    return JSON.stringify(maskTextValues(JSON.parse(rawValue)), null, 2);
+  } catch (_) {
+    return fallback;
+  }
 }
 
 function normalizeTaskOutputText(value) {
@@ -891,10 +943,10 @@ function createRunLogStream(runId, jobName) {
   const stream = fs.createWriteStream(logFile, { flags: 'a' });
   
   // Write header
-  const timestamp = new Date().toISOString();
+  const timestamp = formatRunLogTimestamp();
   stream.write(`\n${'='.repeat(80)}\n`);
-  stream.write(`Run #${runId} - Job: ${jobName}\n`);
-  stream.write(`Started: ${timestamp}\n`);
+  stream.write(`[${timestamp}] Run #${runId} - Job: ${jobName}\n`);
+  stream.write(`[${timestamp}] Started: ${timestamp}\n`);
   stream.write(`${'='.repeat(80)}\n\n`);
   
   runLogStreams.set(runId, stream);
@@ -905,7 +957,7 @@ function createRunLogStream(runId, jobName) {
 function writeToRunLog(runId, message) {
   const stream = runLogStreams.get(runId);
   if (stream && !stream.destroyed) {
-    stream.write(message + '\n');
+    stream.write(formatRunLogMessage(message));
   }
 }
 
@@ -914,9 +966,9 @@ function closeRunLogStream(runId) {
   return new Promise((resolve) => {
     const stream = runLogStreams.get(runId);
     if (stream && !stream.destroyed) {
-      const timestamp = new Date().toISOString();
+      const timestamp = formatRunLogTimestamp();
       stream.write(`\n${'='.repeat(80)}\n`);
-      stream.write(`Run #${runId} completed at: ${timestamp}\n`);
+      stream.write(`[${timestamp}] Run #${runId} completed at: ${timestamp}\n`);
       stream.write(`${'='.repeat(80)}\n`);
       stream.end(() => {
         runLogStreams.delete(runId);
@@ -1014,6 +1066,16 @@ function getRunOwnerId(runId) {
   return row && row.owner ? row.owner : null;
 }
 
+function getRunExecutorUserId(runId) {
+  if (!runId) return null;
+  const row = db.prepare(`
+    SELECT modified_by
+    FROM runs
+    WHERE id = ?
+  `).get(runId);
+  return row && row.modified_by ? row.modified_by : null;
+}
+
 async function failRun(task, errorMsg, options = {}) {
   const now = nowEpoch();
   writeToRunLog(task.runId, `\nTask #${task.id} FAILED: ${errorMsg}\n`);
@@ -1046,14 +1108,24 @@ function resolveTaskOutputPath(task) {
   if (!task.output_to || typeof task.output_to !== 'string' || !task.output_to.trim()) {
     return null;
   }
-  const routedOutput = routePathToRunTemp(task.output_to.trim(), task.runId);
+  const rawOutput = task.output_to.trim();
+  if (path.isAbsolute(rawOutput)) {
+    throw new Error('Absolute output paths are not allowed. Use a path relative to the run temp directory.');
+  }
+  const routedOutput = routePathToRunTemp(rawOutput, task.runId);
   let resolvedOutputPath;
   if (path.isAbsolute(routedOutput)) {
-    resolvedOutputPath = routedOutput;
-  } else if (!path.dirname(routedOutput) || path.dirname(routedOutput) === '.') {
+    throw new Error('Absolute output paths are not allowed. Use a path relative to the run temp directory.');
+  }
+  if (!path.dirname(routedOutput) || path.dirname(routedOutput) === '.') {
     resolvedOutputPath = path.join(getRunTempDir(task.runId), routedOutput);
   } else {
-    resolvedOutputPath = path.resolve(process.cwd(), routedOutput);
+    resolvedOutputPath = path.resolve(getRunTempDir(task.runId), routedOutput);
+  }
+  const runTempDir = getRunTempDir(task.runId);
+  const relativeToRunTemp = path.relative(runTempDir, resolvedOutputPath);
+  if (relativeToRunTemp.startsWith('..') || path.isAbsolute(relativeToRunTemp)) {
+    throw new Error('Output path must stay within the run temp directory.');
   }
   const parentDir = path.dirname(resolvedOutputPath);
   if (!fs.existsSync(parentDir)) {
@@ -1089,7 +1161,7 @@ async function executeDatabaseQueryAttempt(task, runtimeContext = {}) {
 
   const substitutedParams = substituteMacros(task.parameters, task.runId, runtimeContext);
   const query = JSON.parse(substitutedParams);
-  writeToRunLog(task.runId, `Query: ${JSON.stringify(query, null, 2)}\n`);
+  writeToRunLog(task.runId, `Query: ${formatRedactedTaskInput(query)}\n`);
 
   query.userId = query.userId || getRunOwnerId(task.runId);
   const result = executeDatabaseQuery(query, { runId: task.runId, runTempDir: getRunTempDir(task.runId) });
@@ -1142,7 +1214,7 @@ function executeSpawnAttempt(task, runtimeContext = {}) {
       ? path.resolve(__dirname, task.engine_spawn)
       : task.engine_spawn;
     writeToRunLog(task.runId, `\n[Task #${task.task_order + 1}/${task.totalTasks}: ${task.name}]`);
-    writeToRunLog(task.runId, `Command: ${task.engine_spawn} ${args.join(' ')}`);
+    writeToRunLog(task.runId, `Command: ${task.engine_spawn} ${args.map(() => '[some text]').join(' ')}`);
     writeToRunLog(task.runId, `Started: ${new Date().toISOString()}\n`);
 
     const resolvedOutputPath = resolveTaskOutputPath(task);
@@ -1235,6 +1307,11 @@ async function executeRunJobAttempt(task, runtimeContext = {}) {
     throw new Error(`Target job ${targetJobId} was not found`);
   }
 
+  const executorUserId = getRunExecutorUserId(task.runId);
+  if (!canExecuteJob(executorUserId, targetJobId)) {
+    throw new Error(`Run Job target ${targetJobId} is not allowed for the parent run executor`);
+  }
+
   const inputMapping = parseTaskInputMapping(task, task.runId, runtimeContext);
   const timestamp = nowEpoch();
   const runInsert = db.prepare(`
@@ -1247,7 +1324,7 @@ async function executeRunJobAttempt(task, runtimeContext = {}) {
     childJob.additional_notification_recipients || '',
     timestamp,
     timestamp,
-    childJob.owner || 1,
+    executorUserId || childJob.owner || 1,
     task.runId,
     task.id
   );
@@ -1299,12 +1376,12 @@ async function executeHttpRequestAttempt(task, runtimeContext = {}) {
     trustCaCertificate: parsed.trustCaCertificate === true,
   });
 
-  writeToRunLog(task.runId, `Request: ${result.request.method} ${result.request.url}`);
+  writeToRunLog(task.runId, `Request: ${result.request.method} [some text]`);
   if (Object.keys(result.request.redactedHeaders || {}).length > 0) {
-    writeToRunLog(task.runId, `Headers: ${JSON.stringify(result.request.redactedHeaders, null, 2)}`);
+    writeToRunLog(task.runId, `Headers: ${formatRedactedTaskInput(result.request.redactedHeaders)}`);
   }
   if (result.request.bodyPreview) {
-    writeToRunLog(task.runId, `Payload:\n${result.request.bodyPreview}`);
+    writeToRunLog(task.runId, 'Payload:\n[some text]');
   }
   writeToRunLog(task.runId, `Response: ${result.response.status} ${result.response.statusText} (${result.response.elapsedMs}ms)`);
 

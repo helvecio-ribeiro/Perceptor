@@ -83,6 +83,8 @@ const helpDocs = [
   { id: 'ui-flows-and-templates', title: 'UI Flows and Templates', group: 'Core Workflows', path: '/docs/user/06-ui-flows-and-templates.md' },
   { id: 'layouts-and-dynamic-tables', title: 'Layouts and Dynamic Tables', group: 'Core Workflows', path: '/docs/user/07-layouts-and-dynamic-tables.md' },
   { id: 'troubleshooting-and-faq', title: 'Troubleshooting and FAQ', group: 'Troubleshooting', path: '/docs/user/08-troubleshooting-and-faq.md' },
+  { id: 'case-study-curp-validation', title: 'Case Study: Validate CURPs From Excel', group: 'Case Studies', path: '/docs/user/09-case-study-curp-validation-from-excel.md' },
+  { id: 'case-study-http-engine-ratings', title: 'Case Study: Collect App Ratings With The HTTP Engine', group: 'Case Studies', path: '/docs/user/10-case-study-http-engine-ratings-ingestion.md' },
 ];
 const helpState = {
   activeDocId: '',
@@ -116,6 +118,9 @@ const uiFlowsBetaState = {
   saveDetailsOpen: false,
   saveResetHandle: null,
   entryMode: 'standalone',
+  editingFileName: '',
+  editingOriginalTitle: '',
+  editingStepIndex: -1,
   previewPending: false,
   previewCurrentStepIndex: -1,
   previewCurrentStepSummary: '',
@@ -808,6 +813,13 @@ function getHelpTileIcon(groupName) {
         <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/>
         <path d="M9.75 9a2.25 2.25 0 114.2 1.15c-.34.62-.92 1-1.41 1.39-.64.5-1.04.86-1.04 1.71v.25" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
         <circle cx="12" cy="17" r="1" fill="currentColor"/>
+      </svg>
+    `,
+    'Case Studies': `
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/>
+        <path d="M8 8h8M8 12h8M8 16h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        <path d="M15.5 14.5l1.25 1.25 2.75-3.25" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
     `,
   };
@@ -1940,7 +1952,7 @@ async function quickRunJob(jobId, options = {}) {
 
 async function ensureRunsJobsLoaded() {
   if (runsJobsCache) return runsJobsCache;
-  const jobs = await get('/api/jobs?all=true');
+  const jobs = await get('/api/jobs?all=true&executable=true');
   runsJobsCache = Array.isArray(jobs) ? jobs : (jobs.data || []);
   return runsJobsCache;
 }
@@ -2435,21 +2447,30 @@ async function loadJobs() {
   }
 }
 
-function editJob(row) {
+async function editJob(row) {
   if (!requireAdmin('Editing jobs')) return;
 
-  // Load the job data into the editor
-  currentJob = {
-    id: row.id,
-    name: row.name || '',
-    description: row.description || '',
-    owner: row.owner || null,
-    additional_notification_recipients: row.additional_notification_recipients || '',
-    email_failures_only: row.email_failures_only || 0,
-    tasks: row.tasks || []
-  };
-  renderJobEditor();
-  showPage('jobs-editor-page');
+  try {
+    const job = await get(`/api/jobs/${row.id}`);
+    currentJob = {
+      id: job.id,
+      name: job.name || '',
+      description: job.description || '',
+      authorId: job.user_id || null,
+      owner: job.owner || null,
+      ownerUsername: job.ownerUsername || '',
+      execute_access_user_ids: Array.isArray(job.executeAccessUserIds) ? job.executeAccessUserIds : [],
+      status: job.status || 'enabled',
+      additional_notification_recipients: job.additional_notification_recipients || '',
+      email_failures_only: job.email_failures_only || 0,
+      tasks: Array.isArray(job.tasks) ? job.tasks : []
+    };
+    await renderJobEditor();
+    showPage('jobs-editor-page');
+  } catch (error) {
+    emitComponentError('jobs', 'Failed to load job for editing', error, { jobId: row.id });
+    console.error('Failed to load job for editing:', error);
+  }
 }
 
 async function viewResult(jobId) {
@@ -2481,8 +2502,10 @@ async function confirmDeleteJob() {
 // Job Editor - full page experience
 let currentJob = {
   description: "",
+  authorId: null,
   owner: "",
   name: "",
+  execute_access_user_ids: [],
   additional_notification_recipients: "",
   email_failures_only: 0,
   tasks: []
@@ -2492,6 +2515,7 @@ let additionalRecipientsTokens = [];
 let jobEditorEnginesCache = [];
 let jobEditorEnginesPromise = null;
 let jobEditorEnginesLoadedAt = 0;
+let jobEditorUsersCache = [];
 const taskWizardOptionsCache = {
   pythonScripts: null,
   uiFlows: null,
@@ -4294,8 +4318,10 @@ function closeJobEditor() {
 function newJob() {
   currentJob = {
     description: "",
+    authorId: currentUser?.id || null,
     owner: "",
     name: "",
+    execute_access_user_ids: currentUser?.id ? [currentUser.id] : [],
     additional_notification_recipients: "",
     email_failures_only: 0,
     tasks: []
@@ -4325,8 +4351,19 @@ async function renderJobEditor() {
 
   // Load users and populate owner dropdown
   const users = await get('/api/users?all=true');
+  jobEditorUsersCache = Array.isArray(users) ? users.slice() : [];
   const ownerSelect = document.getElementById('jobOwner');
+  const authorId = Number(currentJob.authorId || currentUser?.id || 0) || null;
   ownerSelect.innerHTML = '<option value="">-- Select Owner --</option>';
+  const selectedExecuteIds = new Set(
+    (Array.isArray(currentJob.execute_access_user_ids) ? currentJob.execute_access_user_ids : [])
+      .map((value) => Number.parseInt(value, 10))
+      .filter((value) => Number.isInteger(value) && value > 0)
+  );
+  if (authorId) {
+    selectedExecuteIds.add(authorId);
+    currentJob.authorId = authorId;
+  }
   users.forEach(user => {
     const option = document.createElement('option');
     option.value = user.id;
@@ -4334,6 +4371,9 @@ async function renderJobEditor() {
     if (currentJob.owner === user.id) option.selected = true;
     ownerSelect.appendChild(option);
   });
+  currentJob.execute_access_user_ids = Array.from(selectedExecuteIds);
+  renderJobExecuteAccessTokens();
+  updateJobExecuteAccessModalState();
 
   // Set status dropdown
   document.getElementById('jobStatus').value = currentJob.status || 'enabled';
@@ -4522,19 +4562,134 @@ function validateEmailList(value) {
   return invalid;
 }
 
+function getSelectedJobExecuteAccessUserIds() {
+  const selected = new Set(
+    (Array.isArray(currentJob.execute_access_user_ids) ? currentJob.execute_access_user_ids : [])
+      .map((value) => Number.parseInt(value, 10))
+      .filter((value) => Number.isInteger(value) && value > 0)
+  );
+  const authorId = Number(currentJob.authorId || currentUser?.id || 0);
+  if (Number.isInteger(authorId) && authorId > 0) {
+    selected.add(authorId);
+  }
+  return Array.from(selected).sort((a, b) => a - b);
+}
+
+function renderJobExecuteAccessTokens() {
+  const container = document.getElementById('jobExecuteAccessList');
+  if (!container) return;
+
+  container.innerHTML = '';
+  const authorId = Number(currentJob.authorId || currentUser?.id || 0);
+  const selectedIds = getSelectedJobExecuteAccessUserIds();
+  currentJob.execute_access_user_ids = selectedIds;
+
+  if (!selectedIds.length) {
+    const empty = document.createElement('div');
+    empty.className = 'execute-access-empty';
+    empty.textContent = 'No execute access entries configured.';
+    container.appendChild(empty);
+    return;
+  }
+
+  selectedIds.forEach((userId) => {
+    const user = jobEditorUsersCache.find((entry) => Number(entry.id) === Number(userId));
+    const chip = document.createElement('span');
+    chip.className = 'execute-access-chip';
+    chip.textContent = user ? user.username : `User #${userId}`;
+
+    if (authorId === userId) {
+      chip.textContent += ' (author)';
+    } else {
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'execute-access-chip-remove';
+      removeBtn.setAttribute('aria-label', `Remove ${chip.textContent}`);
+      removeBtn.textContent = 'x';
+      removeBtn.addEventListener('click', () => {
+        currentJob.execute_access_user_ids = selectedIds.filter((id) => Number(id) !== Number(userId));
+        renderJobExecuteAccessTokens();
+        updateJobExecuteAccessModalState();
+      });
+      chip.appendChild(removeBtn);
+    }
+
+    container.appendChild(chip);
+  });
+}
+
+function openJobExecuteAccessModal() {
+  const modal = document.getElementById('job-execute-access-modal');
+  const select = document.getElementById('jobExecuteAccessAddUser');
+  const authorId = Number(currentJob.authorId || currentUser?.id || 0);
+  const selectedIds = new Set(getSelectedJobExecuteAccessUserIds());
+
+  select.innerHTML = '<option value="">-- Select User --</option>';
+  jobEditorUsersCache
+    .filter((user) => Number(user.id) !== authorId && !selectedIds.has(Number(user.id)))
+    .sort((a, b) => String(a.username || '').localeCompare(String(b.username || '')))
+    .forEach((user) => {
+      const option = document.createElement('option');
+      option.value = user.id;
+      option.textContent = user.username;
+      select.appendChild(option);
+    });
+
+  select.value = '';
+  updateJobExecuteAccessModalState();
+  modal.style.display = 'flex';
+}
+
+function closeJobExecuteAccessModal() {
+  const modal = document.getElementById('job-execute-access-modal');
+  const select = document.getElementById('jobExecuteAccessAddUser');
+  if (select) {
+    select.value = '';
+  }
+  updateJobExecuteAccessModalState();
+  if (modal) {
+    modal.style.display = 'none';
+  }
+}
+
+function updateJobExecuteAccessModalState() {
+  const select = document.getElementById('jobExecuteAccessAddUser');
+  const saveBtn = document.getElementById('jobExecuteAccessSaveBtn');
+  if (!saveBtn || !select) return;
+  saveBtn.disabled = !String(select.value || '').trim();
+}
+
+function saveJobExecuteAccessSelection() {
+  const select = document.getElementById('jobExecuteAccessAddUser');
+  const userId = Number.parseInt(select?.value || '', 10);
+  if (!Number.isInteger(userId) || userId <= 0) {
+    updateJobExecuteAccessModalState();
+    return;
+  }
+
+  const selectedIds = new Set(getSelectedJobExecuteAccessUserIds());
+  selectedIds.add(userId);
+  currentJob.execute_access_user_ids = Array.from(selectedIds).sort((a, b) => a - b);
+  renderJobExecuteAccessTokens();
+  closeJobExecuteAccessModal();
+}
+
 function buildJobSummaryData() {
   const ownerSelect = document.getElementById('jobOwner');
   const ownerLabel = ownerSelect && ownerSelect.selectedOptions && ownerSelect.selectedOptions[0]
     ? ownerSelect.selectedOptions[0].textContent
     : '';
   const ownerId = ownerSelect && ownerSelect.value ? parseInt(ownerSelect.value, 10) : currentJob.owner || null;
+  const executeAccessUserIds = getSelectedJobExecuteAccessUserIds();
 
   return {
     id: currentJob.id || null,
     name: document.getElementById('jobName').value.trim(),
     description: document.getElementById('jobDescription').value.trim(),
+    user_id: currentJob.authorId || currentUser?.id || null,
     owner: ownerId,
     owner_name: ownerLabel || currentJob.ownerUsername || '',
+    execute_access_user_ids: executeAccessUserIds,
     status: document.getElementById('jobStatus').value || currentJob.status || '',
     additional_notification_recipients: normalizeEmailList(
       additionalRecipientsTokens.join(', ')
@@ -4684,6 +4839,7 @@ function updateJobFieldsFromInputs() {
   currentJob.description = document.getElementById('jobDescription').value || "";
   currentJob.owner = parseInt(document.getElementById('jobOwner').value) || null;
   currentJob.name = document.getElementById('jobName').value || "";
+  currentJob.execute_access_user_ids = getSelectedJobExecuteAccessUserIds();
   currentJob.status = document.getElementById('jobStatus').value || 'enabled';
   currentJob.additional_notification_recipients = normalizeEmailList(
     additionalRecipientsTokens.join(', ')
@@ -4874,6 +5030,7 @@ async function saveJobFromEditor() {
     name: currentJob.name,
     description: currentJob.description,
     owner: currentJob.owner,
+    execute_access_user_ids: currentJob.execute_access_user_ids,
     status: currentJob.status || 'enabled',
     additional_notification_recipients: currentJob.additional_notification_recipients || '',
     email_failures_only: currentJob.email_failures_only || 0,
@@ -5385,7 +5542,7 @@ async function confirmPurgeRuns() {
 
 async function openAddRunModal() {
   // Load jobs for the dropdown
-  const jobs = await get('/api/jobs?all=true');
+  const jobs = await get('/api/jobs?all=true&executable=true');
   const jobSelect = document.getElementById('run-job');
   jobSelect.innerHTML = '<option value="">-- Select Job --</option>';
 
@@ -5849,8 +6006,8 @@ function addUIFlow() {
 }
 
 function openLegacyAddUIFlowModal(options = {}) {
-  currentUIFlowName = null;
-  document.getElementById('ui-flow-modal-title').textContent = 'Add UI Flow';
+  currentUIFlowName = options.currentName || null;
+  document.getElementById('ui-flow-modal-title').textContent = currentUIFlowName ? 'Edit UI Flow' : 'Add UI Flow';
   const nameInput = document.getElementById('edit-ui-flow-name');
   nameInput.value = options.name || '';
   nameInput.readOnly = false;
@@ -5869,6 +6026,87 @@ async function showUIFlowsBetaForNewFlow() {
   renderUIFlowsBetaState();
 }
 
+function inferUIFlowsBetaCurrentUrl(steps) {
+  if (!Array.isArray(steps)) {
+    return '';
+  }
+  const navigateStep = steps.find((step) => step && step.type === 'navigate' && typeof step.url === 'string' && step.url.trim());
+  return navigateStep ? navigateStep.url.trim() : '';
+}
+
+function applyUIFlowsBetaFlowDraft({ fileName = '', title = '', steps = [] } = {}) {
+  uiFlowsBetaState.steps = Array.isArray(steps) ? steps : [];
+  uiFlowsBetaState.editingFileName = fileName || '';
+  uiFlowsBetaState.editingOriginalTitle = title || '';
+  uiFlowsBetaState.currentUrl = inferUIFlowsBetaCurrentUrl(uiFlowsBetaState.steps);
+
+  const {
+    urlInput,
+    textInput,
+    nameInput,
+    validateMatch,
+    timeoutInput,
+    scrollBlock,
+    scrollDirection,
+    scrollPixelsInput,
+  } = getUIFlowsBetaElements();
+
+  if (urlInput) {
+    urlInput.value = uiFlowsBetaState.currentUrl || 'https://';
+  }
+  if (textInput) {
+    textInput.value = '';
+  }
+  if (nameInput) {
+    nameInput.value = stripJsonExtension(fileName) || title || '';
+  }
+  if (validateMatch) {
+    validateMatch.value = 'text';
+  }
+  if (timeoutInput) {
+    timeoutInput.value = '10000';
+  }
+  if (scrollBlock) {
+    scrollBlock.value = 'center';
+  }
+  if (scrollDirection) {
+    scrollDirection.value = 'down';
+  }
+  if (scrollPixelsInput) {
+    scrollPixelsInput.value = '300';
+  }
+}
+
+async function showUIFlowsBetaForEdit(fileName, content) {
+  if (!requireAdmin('Editing UI flows')) return;
+  await ensureComponentLoaded('ui-flows-beta');
+
+  let parsed;
+  try {
+    parsed = JSON.parse(content);
+  } catch (_) {
+    throw new Error('This UI Flow could not be loaded into the new editor because its JSON is invalid.');
+  }
+
+  if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.steps)) {
+    throw new Error('This UI Flow could not be loaded into the new editor because it does not contain a steps array.');
+  }
+
+  uiFlowsBetaState.entryMode = 'ui-flows-edit';
+  showPage('ui-flows-beta-page');
+  await resetUIFlowsBeta();
+  applyUIFlowsBetaFlowDraft({
+    fileName,
+    title: typeof parsed.title === 'string' ? parsed.title : '',
+    steps: parsed.steps,
+  });
+  setUIFlowsBetaError('');
+  setUIFlowsBetaStatus('Flow loaded for editing.', 'success');
+  setUIFlowsBetaSaveStatus('');
+  renderUIFlowsBetaState();
+  openUIFlowsBetaSaveModal();
+}
+
 function buildUIFlowsBetaLegacyDraft() {
   if (!Array.isArray(uiFlowsBetaState.steps) || uiFlowsBetaState.steps.length === 0) {
     return null;
@@ -5882,34 +6120,49 @@ function buildUIFlowsBetaLegacyDraft() {
 }
 
 async function openLegacyUIFlowFromBeta() {
-  if (!requireAdmin('Creating UI flows')) return;
+  if (!requireAdmin('Editing UI flows')) return;
   const draft = buildUIFlowsBetaLegacyDraft();
   await ensureComponentLoaded('ui-flows');
+  const currentName = uiFlowsBetaState.editingFileName || null;
+  const legacyOptions = {
+    ...(draft || {}),
+    currentName,
+  };
   uiFlowsBetaState.entryMode = 'standalone';
   await resetUIFlowsBeta();
   showPage('ui-flows-page');
   uiFlowsPage.current = 1;
   loadUIFlows();
-  openLegacyAddUIFlowModal(draft || {});
+  openLegacyAddUIFlowModal(legacyOptions);
 }
 
 async function editUIFlow(row) {
   if (!requireAdmin('Editing UI flows')) return;
   currentUIFlowName = row.file_name || row.name;
-  document.getElementById('ui-flow-modal-title').textContent = 'Edit UI Flow';
-  const nameInput = document.getElementById('edit-ui-flow-name');
-  nameInput.value = stripJsonExtension(currentUIFlowName);
-  nameInput.readOnly = false;
-  document.getElementById('edit-ui-flow-content').value = '';
-  document.getElementById('ui-flow-error-message').textContent = '';
-  document.getElementById('ui-flow-ok-btn').disabled = false;
-  document.getElementById('edit-ui-flow-modal').style.display = 'flex';
 
   try {
     const response = await get(`/api/files/${encodeURIComponent(currentUIFlowName)}?folder=${encodeURIComponent(uiFlowsFolder)}`);
-    document.getElementById('edit-ui-flow-content').value = response.content || '';
+    await showUIFlowsBetaForEdit(currentUIFlowName, response.content || '');
   } catch (error) {
-    document.getElementById('ui-flow-error-message').textContent = error.error || error.message || 'Error loading UI flow';
+    console.error('Error opening UI Flow in beta editor:', error);
+    emitComponentError('ui-flows-beta', 'Error opening UI flow in beta editor', error);
+    document.getElementById('ui-flow-modal-title').textContent = 'Edit UI Flow';
+    const nameInput = document.getElementById('edit-ui-flow-name');
+    nameInput.value = stripJsonExtension(currentUIFlowName);
+    nameInput.readOnly = false;
+    document.getElementById('edit-ui-flow-content').value = '';
+    document.getElementById('ui-flow-error-message').textContent = error.error || error.message || '';
+    document.getElementById('ui-flow-ok-btn').disabled = false;
+    document.getElementById('edit-ui-flow-modal').style.display = 'flex';
+    try {
+      const response = await get(`/api/files/${encodeURIComponent(currentUIFlowName)}?folder=${encodeURIComponent(uiFlowsFolder)}`);
+      document.getElementById('edit-ui-flow-content').value = response.content || '';
+      if (!document.getElementById('ui-flow-error-message').textContent) {
+        document.getElementById('ui-flow-error-message').textContent = 'Loaded in legacy editor because the new editor could not load this flow.';
+      }
+    } catch (legacyError) {
+      document.getElementById('ui-flow-error-message').textContent = legacyError.error || legacyError.message || error.error || error.message || 'Error loading UI flow';
+    }
   }
 }
 
@@ -6120,12 +6373,46 @@ function getUIFlowsBetaElements() {
     saveModal: document.getElementById('ui-flow-beta-save-modal'),
     saveDetails: document.getElementById('ui-flow-beta-save-details'),
     saveToggle: document.querySelector('#ui-flow-beta-save-modal .ui-flow-beta-modal-toggle'),
+    stepEditModal: document.getElementById('ui-flow-beta-step-edit-modal'),
+    stepEditStatus: document.getElementById('ui-flow-beta-step-edit-status'),
+    stepEditType: document.getElementById('ui-flow-beta-step-edit-type'),
+    stepEditPrimaryGroup: document.getElementById('ui-flow-beta-step-edit-primary-group'),
+    stepEditPrimary: document.getElementById('ui-flow-beta-step-edit-primary'),
+    stepEditSelectorGroup: document.getElementById('ui-flow-beta-step-edit-selector-group'),
+    stepEditSelector: document.getElementById('ui-flow-beta-step-edit-selector'),
+    stepEditMatchGroup: document.getElementById('ui-flow-beta-step-edit-match-group'),
+    stepEditMatch: document.getElementById('ui-flow-beta-step-edit-match'),
+    stepEditTimeoutGroup: document.getElementById('ui-flow-beta-step-edit-timeout-group'),
+    stepEditTimeout: document.getElementById('ui-flow-beta-step-edit-timeout'),
+    stepEditBlockGroup: document.getElementById('ui-flow-beta-step-edit-block-group'),
+    stepEditBlock: document.getElementById('ui-flow-beta-step-edit-block'),
+    stepEditDirectionGroup: document.getElementById('ui-flow-beta-step-edit-direction-group'),
+    stepEditDirection: document.getElementById('ui-flow-beta-step-edit-direction'),
+    stepEditPixelsGroup: document.getElementById('ui-flow-beta-step-edit-pixels-group'),
+    stepEditPixels: document.getElementById('ui-flow-beta-step-edit-pixels'),
+    stepEditKeyGroup: document.getElementById('ui-flow-beta-step-edit-key-group'),
+    stepEditKey: document.getElementById('ui-flow-beta-step-edit-key'),
+    stepEditWidthGroup: document.getElementById('ui-flow-beta-step-edit-width-group'),
+    stepEditWidth: document.getElementById('ui-flow-beta-step-edit-width'),
+    stepEditHeightGroup: document.getElementById('ui-flow-beta-step-edit-height-group'),
+    stepEditHeight: document.getElementById('ui-flow-beta-step-edit-height'),
+    stepEditXGroup: document.getElementById('ui-flow-beta-step-edit-x-group'),
+    stepEditX: document.getElementById('ui-flow-beta-step-edit-x'),
+    stepEditYGroup: document.getElementById('ui-flow-beta-step-edit-y-group'),
+    stepEditY: document.getElementById('ui-flow-beta-step-edit-y'),
+    stepEditTemplateIdGroup: document.getElementById('ui-flow-beta-step-edit-template-id-group'),
+    stepEditTemplateId: document.getElementById('ui-flow-beta-step-edit-template-id'),
+    stepEditDescriptionGroup: document.getElementById('ui-flow-beta-step-edit-description-group'),
+    stepEditDescription: document.getElementById('ui-flow-beta-step-edit-description'),
+    stepEditConfidenceGroup: document.getElementById('ui-flow-beta-step-edit-confidence-group'),
+    stepEditConfidence: document.getElementById('ui-flow-beta-step-edit-confidence'),
     previewModal: document.getElementById('ui-flow-beta-preview-modal'),
     previewStatus: document.getElementById('ui-flow-beta-preview-status'),
     previewCurrentStep: document.getElementById('ui-flow-beta-preview-current-step'),
     previewLiveImage: document.getElementById('ui-flow-beta-preview-live-image'),
     previewLiveEmpty: document.getElementById('ui-flow-beta-preview-live-empty'),
     previewSteps: document.getElementById('ui-flow-beta-preview-steps'),
+    previewResumeBtn: document.getElementById('ui-flow-beta-resume-btn'),
     templatePickerModal: document.getElementById('ui-flow-beta-template-picker-modal'),
     templatePickerStatus: document.getElementById('ui-flow-beta-template-picker-status'),
     templatePickerEmpty: document.getElementById('ui-flow-beta-template-picker-empty'),
@@ -6862,6 +7149,329 @@ function closeUIFlowsBetaSaveModal() {
   }
 }
 
+function setUIFlowsBetaStepEditStatus(message, tone) {
+  const { stepEditStatus } = getUIFlowsBetaElements();
+  if (!stepEditStatus) return;
+  stepEditStatus.textContent = message || '';
+  stepEditStatus.className = 'status';
+  if (tone) {
+    stepEditStatus.classList.add(`status-${tone}`);
+  }
+}
+
+function closeUIFlowsBetaStepEditModal() {
+  const { stepEditModal } = getUIFlowsBetaElements();
+  if (stepEditModal) {
+    stepEditModal.style.display = 'none';
+  }
+  uiFlowsBetaState.editingStepIndex = -1;
+  setUIFlowsBetaStepEditStatus('');
+}
+
+function toggleUIFlowsBetaStepEditField(group, visible) {
+  if (group) {
+    group.style.display = visible ? 'block' : 'none';
+  }
+}
+
+function openUIFlowsBetaStepEdit(index) {
+  const step = uiFlowsBetaState.steps[index];
+  const {
+    stepEditModal,
+    stepEditType,
+    stepEditPrimaryGroup,
+    stepEditPrimary,
+    stepEditSelectorGroup,
+    stepEditSelector,
+    stepEditMatchGroup,
+    stepEditMatch,
+    stepEditTimeoutGroup,
+    stepEditTimeout,
+    stepEditBlockGroup,
+    stepEditBlock,
+    stepEditDirectionGroup,
+    stepEditDirection,
+    stepEditPixelsGroup,
+    stepEditPixels,
+    stepEditKeyGroup,
+    stepEditKey,
+    stepEditWidthGroup,
+    stepEditWidth,
+    stepEditHeightGroup,
+    stepEditHeight,
+    stepEditXGroup,
+    stepEditX,
+    stepEditYGroup,
+    stepEditY,
+    stepEditTemplateIdGroup,
+    stepEditTemplateId,
+    stepEditDescriptionGroup,
+    stepEditDescription,
+    stepEditConfidenceGroup,
+    stepEditConfidence,
+  } = getUIFlowsBetaElements();
+
+  if (!step || !stepEditModal || !stepEditType) {
+    setUIFlowsBetaError('Unable to open the step editor.');
+    return;
+  }
+
+  uiFlowsBetaState.editingStepIndex = index;
+  setUIFlowsBetaStepEditStatus('');
+  stepEditType.value = step.type || 'unknown';
+
+  const groups = [
+    stepEditPrimaryGroup,
+    stepEditSelectorGroup,
+    stepEditMatchGroup,
+    stepEditTimeoutGroup,
+    stepEditBlockGroup,
+    stepEditDirectionGroup,
+    stepEditPixelsGroup,
+    stepEditKeyGroup,
+    stepEditWidthGroup,
+    stepEditHeightGroup,
+    stepEditXGroup,
+    stepEditYGroup,
+    stepEditTemplateIdGroup,
+    stepEditDescriptionGroup,
+    stepEditConfidenceGroup,
+  ];
+  groups.forEach((group) => toggleUIFlowsBetaStepEditField(group, false));
+
+  if (stepEditPrimary) stepEditPrimary.value = '';
+  if (stepEditSelector) stepEditSelector.value = '';
+  if (stepEditMatch) stepEditMatch.value = 'text';
+  if (stepEditTimeout) stepEditTimeout.value = '10000';
+  if (stepEditBlock) stepEditBlock.value = 'center';
+  if (stepEditDirection) stepEditDirection.value = 'down';
+  if (stepEditPixels) stepEditPixels.value = '300';
+  if (stepEditKey) stepEditKey.value = '';
+  if (stepEditWidth) stepEditWidth.value = '';
+  if (stepEditHeight) stepEditHeight.value = '';
+  if (stepEditX) stepEditX.value = '';
+  if (stepEditY) stepEditY.value = '';
+  if (stepEditTemplateId) stepEditTemplateId.value = '';
+  if (stepEditDescription) stepEditDescription.value = '';
+  if (stepEditConfidence) stepEditConfidence.value = '0.9';
+
+  switch (step.type) {
+    case 'setViewport':
+      toggleUIFlowsBetaStepEditField(stepEditWidthGroup, true);
+      toggleUIFlowsBetaStepEditField(stepEditHeightGroup, true);
+      stepEditWidth.value = String(step.width || '');
+      stepEditHeight.value = String(step.height || '');
+      break;
+    case 'navigate':
+      toggleUIFlowsBetaStepEditField(stepEditPrimaryGroup, true);
+      stepEditPrimary.value = step.url || '';
+      break;
+    case 'click': {
+      toggleUIFlowsBetaStepEditField(stepEditSelectorGroup, true);
+      toggleUIFlowsBetaStepEditField(stepEditXGroup, true);
+      toggleUIFlowsBetaStepEditField(stepEditYGroup, true);
+      const firstSelector = Array.isArray(step.selectors?.[0]) ? step.selectors[0][0] : step.selectors?.[0];
+      stepEditSelector.value = firstSelector || '';
+      stepEditX.value = String(step.x ?? '');
+      stepEditY.value = String(step.y ?? '');
+      break;
+    }
+    case 'change': {
+      toggleUIFlowsBetaStepEditField(stepEditPrimaryGroup, true);
+      toggleUIFlowsBetaStepEditField(stepEditSelectorGroup, true);
+      const firstSelector = Array.isArray(step.selectors?.[0]) ? step.selectors[0][0] : step.selectors?.[0];
+      stepEditPrimary.value = String(step.value ?? '');
+      stepEditSelector.value = firstSelector || '';
+      break;
+    }
+    case 'assertElement':
+    case 'waitForElement':
+    case 'scrollToElement':
+    case 'clickElement':
+      toggleUIFlowsBetaStepEditField(stepEditPrimaryGroup, true);
+      toggleUIFlowsBetaStepEditField(stepEditMatchGroup, true);
+      stepEditPrimary.value = String(step.value ?? '');
+      stepEditMatch.value = step.match || 'text';
+      if (step.type === 'waitForElement') {
+        toggleUIFlowsBetaStepEditField(stepEditTimeoutGroup, true);
+        stepEditTimeout.value = String(step.timeoutMs || 10000);
+      }
+      if (step.type === 'scrollToElement') {
+        toggleUIFlowsBetaStepEditField(stepEditBlockGroup, true);
+        stepEditBlock.value = step.block || 'center';
+      }
+      break;
+    case 'scrollPage':
+      toggleUIFlowsBetaStepEditField(stepEditDirectionGroup, true);
+      toggleUIFlowsBetaStepEditField(stepEditPixelsGroup, true);
+      stepEditDirection.value = step.deltaY < 0 ? 'up' : 'down';
+      stepEditPixels.value = String(Math.abs(step.deltaY || 300));
+      break;
+    case 'clickImage':
+      toggleUIFlowsBetaStepEditField(stepEditTemplateIdGroup, true);
+      toggleUIFlowsBetaStepEditField(stepEditDescriptionGroup, true);
+      toggleUIFlowsBetaStepEditField(stepEditConfidenceGroup, true);
+      stepEditTemplateId.value = String(step.templateId ?? '');
+      stepEditDescription.value = step.description || '';
+      stepEditConfidence.value = String(step.confidenceThreshold ?? 0.9);
+      break;
+    case 'pressKey':
+      toggleUIFlowsBetaStepEditField(stepEditKeyGroup, true);
+      stepEditKey.value = step.modifiers?.includes('Shift') && step.key === 'Tab' ? 'Shift+Tab' : (step.key || '');
+      break;
+    default:
+      toggleUIFlowsBetaStepEditField(stepEditPrimaryGroup, true);
+      stepEditPrimary.value = JSON.stringify(step, null, 2);
+      break;
+  }
+
+  stepEditModal.style.display = 'flex';
+}
+
+function saveUIFlowsBetaStepEdit() {
+  const index = uiFlowsBetaState.editingStepIndex;
+  const step = uiFlowsBetaState.steps[index];
+  const {
+    stepEditPrimary,
+    stepEditSelector,
+    stepEditMatch,
+    stepEditTimeout,
+    stepEditBlock,
+    stepEditDirection,
+    stepEditPixels,
+    stepEditKey,
+    stepEditWidth,
+    stepEditHeight,
+    stepEditX,
+    stepEditY,
+    stepEditTemplateId,
+    stepEditDescription,
+    stepEditConfidence,
+  } = getUIFlowsBetaElements();
+
+  if (!step || index < 0) {
+    setUIFlowsBetaStepEditStatus('No step is selected.', 'error');
+    return;
+  }
+
+  try {
+    const nextStep = { ...step };
+    switch (step.type) {
+      case 'setViewport': {
+        const width = Math.max(1, Number(stepEditWidth?.value || 0));
+        const height = Math.max(1, Number(stepEditHeight?.value || 0));
+        if (!width || !height) {
+          throw new Error('Viewport width and height are required.');
+        }
+        nextStep.width = width;
+        nextStep.height = height;
+        break;
+      }
+      case 'navigate':
+        if (!stepEditPrimary?.value.trim()) {
+          throw new Error('A URL is required.');
+        }
+        nextStep.url = stepEditPrimary.value.trim();
+        break;
+      case 'click': {
+        const selector = stepEditSelector?.value.trim();
+        if (selector) {
+          nextStep.selectors = [[selector]];
+        }
+        const x = Number(stepEditX?.value);
+        const y = Number(stepEditY?.value);
+        if (!Number.isNaN(x)) nextStep.x = x;
+        if (!Number.isNaN(y)) nextStep.y = y;
+        break;
+      }
+      case 'change': {
+        const selector = stepEditSelector?.value.trim();
+        if (selector) {
+          nextStep.selectors = [[selector]];
+        }
+        nextStep.value = stepEditPrimary?.value ?? '';
+        break;
+      }
+      case 'assertElement':
+      case 'waitForElement':
+      case 'scrollToElement':
+      case 'clickElement':
+        if (!stepEditPrimary?.value.trim()) {
+          throw new Error('A target value is required.');
+        }
+        nextStep.value = stepEditPrimary.value.trim();
+        nextStep.match = stepEditMatch?.value || 'text';
+        if (step.type === 'waitForElement') {
+          nextStep.timeoutMs = Math.max(0, Number(stepEditTimeout?.value || 0) || 10000);
+        }
+        if (step.type === 'scrollToElement') {
+          nextStep.block = stepEditBlock?.value || 'center';
+        }
+        break;
+      case 'scrollPage': {
+        const pixels = Math.max(1, Number(stepEditPixels?.value || 0) || 300);
+        nextStep.deltaY = (stepEditDirection?.value === 'up' ? -1 : 1) * pixels;
+        break;
+      }
+      case 'clickImage': {
+        const templateId = Number(stepEditTemplateId?.value || 0);
+        if (!templateId) {
+          throw new Error('A template ID is required.');
+        }
+        nextStep.templateId = templateId;
+        nextStep.description = stepEditDescription?.value.trim() || '';
+        nextStep.confidenceThreshold = Math.min(1, Math.max(0, Number(stepEditConfidence?.value || 0.9)));
+        break;
+      }
+      case 'pressKey': {
+        const rawKey = stepEditKey?.value.trim() || '';
+        if (!rawKey) {
+          throw new Error('A key is required.');
+        }
+        if (rawKey.toLowerCase() === 'shift+tab') {
+          nextStep.key = 'Tab';
+          nextStep.modifiers = ['Shift'];
+        } else {
+          nextStep.key = rawKey;
+          if (Array.isArray(nextStep.modifiers) && nextStep.modifiers.length) {
+            delete nextStep.modifiers;
+          }
+        }
+        break;
+      }
+      default:
+        throw new Error('This step type is not editable yet in the Beta editor.');
+    }
+
+    uiFlowsBetaState.steps[index] = nextStep;
+    closeUIFlowsBetaStepEditModal();
+    renderUIFlowsBetaState();
+    setUIFlowsBetaSaveStatus('Step updated.', 'success');
+  } catch (error) {
+    setUIFlowsBetaStepEditStatus(error.message || 'Unable to save step changes.', 'error');
+  }
+}
+
+function moveUIFlowsBetaStep(index, direction) {
+  const targetIndex = index + direction;
+  if (index < 0 || targetIndex < 0 || targetIndex >= uiFlowsBetaState.steps.length) {
+    return;
+  }
+  const nextSteps = [...uiFlowsBetaState.steps];
+  const [movedStep] = nextSteps.splice(index, 1);
+  nextSteps.splice(targetIndex, 0, movedStep);
+  uiFlowsBetaState.steps = nextSteps;
+  renderUIFlowsBetaState();
+}
+
+function deleteUIFlowsBetaStep(index) {
+  if (index < 0 || index >= uiFlowsBetaState.steps.length) {
+    return;
+  }
+  uiFlowsBetaState.steps = uiFlowsBetaState.steps.filter((_, stepIndex) => stepIndex !== index);
+  renderUIFlowsBetaState();
+}
+
 function openUIFlowsBetaPreviewModal() {
   const { previewModal } = getUIFlowsBetaElements();
   if (!previewModal) {
@@ -6901,6 +7511,37 @@ function closeUIFlowsBetaPreviewModal(reopenSave = true) {
   void finishClose();
 }
 
+async function resumeUIFlowsBetaRecording() {
+  if (!requireAdmin('Recording UI flows beta')) return;
+  if (!uiFlowsBetaState.sessionActive || uiFlowsBetaState.mode !== 'preview_complete') {
+    setUIFlowsBetaError('Preview must complete before recording can resume.');
+    return;
+  }
+
+  uiFlowsBetaState.recordingActionPending = 'starting';
+  renderUIFlowsBetaState();
+  setUIFlowsBetaError('');
+  setUIFlowsBetaSaveStatus('');
+
+  try {
+    const session = assertUIFlowsBetaResponse(
+      await post('/api/ui-flows-beta/recording/start', {
+        append: true,
+        steps: uiFlowsBetaState.steps,
+      }),
+      'Unable to resume recording.'
+    );
+    applyUIFlowsBetaSessionState(session, false);
+    closeUIFlowsBetaPreviewModal(false);
+    setUIFlowsBetaStatus('Recording resumed from the preview end state.', 'running');
+  } catch (error) {
+    setUIFlowsBetaError(error.error || error.message || 'Unable to resume recording.');
+  } finally {
+    uiFlowsBetaState.recordingActionPending = '';
+    renderUIFlowsBetaState();
+  }
+}
+
 function cancelUIFlowBetaSave() {
   closeUIFlowsBetaSaveModal();
 }
@@ -6935,6 +7576,8 @@ function resetUIFlowsBetaUI() {
   uiFlowsBetaState.recordingActionPending = '';
   uiFlowsBetaState.pendingSave = null;
   uiFlowsBetaState.saveDetailsOpen = false;
+  uiFlowsBetaState.editingFileName = '';
+  uiFlowsBetaState.editingOriginalTitle = '';
   resetUIFlowsBetaPreviewState();
   resetUIFlowsBetaClickImageState();
   closeUIFlowsBetaSettingsPicker();
@@ -6982,6 +7625,7 @@ function resetUIFlowsBetaUI() {
   setUIFlowsBetaSaveStatus('');
   setUIFlowsBetaPreviewStatus('');
   closeUIFlowsBetaSaveModal();
+  closeUIFlowsBetaStepEditModal();
   closeUIFlowsBetaPreviewModal(false);
   closeUIFlowsBetaImageTemplatePicker();
   closeUIFlowsBetaTemplateSaveModal();
@@ -7228,12 +7872,18 @@ async function startUIFlowsBetaRecording() {
         return;
       }
     }
+    const appendMode = uiFlowsBetaState.entryMode === 'ui-flows-edit' && uiFlowsBetaState.steps.length > 0;
     const session = assertUIFlowsBetaResponse(
-      await post('/api/ui-flows-beta/recording/start', {}),
+      await post('/api/ui-flows-beta/recording/start', {
+        append: appendMode,
+        steps: appendMode ? uiFlowsBetaState.steps : [],
+      }),
       'Unable to start recording.'
     );
     applyUIFlowsBetaSessionState(session, false);
-    setUIFlowsBetaStatus('Recording started. Click in the preview and use the typing controls.', 'running');
+    setUIFlowsBetaStatus(appendMode
+      ? 'Append recording started. New actions will be added to the existing flow.'
+      : 'Recording started. Click in the preview and use the typing controls.', 'running');
   } catch (error) {
     setUIFlowsBetaError(error.error || error.message || 'Unable to start recording.');
   } finally {
@@ -7411,6 +8061,7 @@ function renderUIFlowsBetaState() {
     saveDetails,
     saveToggle,
     previewModal,
+    previewResumeBtn,
   } = getUIFlowsBetaElements();
   if (!steps || !stepsEmpty || !stepCount || !preview || !previewEmpty || !currentUrl || !sessionBadge || !urlInput) return;
   ensureUIFlowsBetaInputBindings();
@@ -7439,11 +8090,13 @@ function renderUIFlowsBetaState() {
 
   stepCount.textContent = `${uiFlowsBetaState.steps.length} step${uiFlowsBetaState.steps.length === 1 ? '' : 's'}`;
   if (pageTitle) {
-    pageTitle.textContent = uiFlowsBetaState.entryMode === 'ui-flows-create' ? 'New UI Flow' : 'UI Flows Beta';
+    pageTitle.textContent = uiFlowsBetaState.entryMode === 'ui-flows-create'
+      ? 'New UI Flow'
+      : (uiFlowsBetaState.entryMode === 'ui-flows-edit' ? 'Edit UI Flow' : 'UI Flows Beta');
   }
   if (legacyButton) {
     legacyButton.style.display = (
-      uiFlowsBetaState.entryMode === 'ui-flows-create' && !uiFlowsBetaState.isRecording
+      ['ui-flows-create', 'ui-flows-edit'].includes(uiFlowsBetaState.entryMode) && !uiFlowsBetaState.isRecording
     ) ? 'inline' : 'none';
   }
   currentUrl.textContent = uiFlowsBetaState.currentUrl || 'Open a page to begin.';
@@ -7461,7 +8114,9 @@ function renderUIFlowsBetaState() {
       recordingBtn.textContent = uiFlowsBetaState.previewRunning ? 'Preview Running' : 'Preview Ready';
       recordingBtn.disabled = true;
     } else {
-      recordingBtn.textContent = uiFlowsBetaState.isRecording ? 'Stop Recording' : 'Start Recording';
+      recordingBtn.textContent = uiFlowsBetaState.isRecording
+        ? 'Stop Recording'
+        : ((uiFlowsBetaState.entryMode === 'ui-flows-edit' && uiFlowsBetaState.steps.length > 0) ? 'Append Recording' : 'Start Recording');
       recordingBtn.disabled = false;
     }
   }
@@ -7471,6 +8126,13 @@ function renderUIFlowsBetaState() {
   if (previewButton) {
     previewButton.disabled = uiFlowsBetaState.previewPending || uiFlowsBetaState.steps.length === 0 || uiFlowsBetaState.previewRunning;
     previewButton.textContent = uiFlowsBetaState.previewPending ? 'Starting Preview...' : 'Preview';
+  }
+  if (previewResumeBtn) {
+    const canResume = uiFlowsBetaState.sessionActive
+      && uiFlowsBetaState.mode === 'preview_complete'
+      && uiFlowsBetaState.previewStatus === 'completed';
+    previewResumeBtn.style.display = canResume ? 'inline-flex' : 'none';
+    previewResumeBtn.disabled = uiFlowsBetaState.recordingActionPending === 'starting';
   }
   if (selectedAction) {
     selectedAction.textContent = getUIFlowsBetaActionLabel(uiFlowsBetaState.selectedAction);
@@ -7738,7 +8400,56 @@ function renderUIFlowsBetaState() {
     text.className = 'ui-flow-beta-step-text';
     text.textContent = createUIFlowsBetaStepSummary(step, index);
 
+    const actions = document.createElement('div');
+    actions.className = 'ui-flow-beta-step-actions';
+
+    const moveUpBtn = document.createElement('button');
+    moveUpBtn.type = 'button';
+    moveUpBtn.className = 'action-icon-btn';
+    moveUpBtn.disabled = index === 0;
+    if (index === 0) {
+      moveUpBtn.classList.add('is-disabled');
+    }
+    moveUpBtn.title = 'Move up';
+    moveUpBtn.setAttribute('aria-label', 'Move step up');
+    moveUpBtn.onclick = () => moveUIFlowsBetaStep(index, -1);
+    moveUpBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5l-5 5M12 5l5 5M12 5v14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+    const moveDownBtn = document.createElement('button');
+    moveDownBtn.type = 'button';
+    moveDownBtn.className = 'action-icon-btn';
+    moveDownBtn.disabled = index === uiFlowsBetaState.steps.length - 1;
+    if (index === uiFlowsBetaState.steps.length - 1) {
+      moveDownBtn.classList.add('is-disabled');
+    }
+    moveDownBtn.title = 'Move down';
+    moveDownBtn.setAttribute('aria-label', 'Move step down');
+    moveDownBtn.onclick = () => moveUIFlowsBetaStep(index, 1);
+    moveDownBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 19l5-5M12 19l-5-5M12 19V5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+    const editBtn = document.createElement('button');
+    editBtn.type = 'button';
+    editBtn.className = 'action-icon-btn';
+    editBtn.title = 'Edit step';
+    editBtn.setAttribute('aria-label', 'Edit step');
+    editBtn.onclick = () => openUIFlowsBetaStepEdit(index);
+    editBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 20h4l10-10-4-4L4 16v4Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M13 7l4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+    const deleteBtn = document.createElement('button');
+    deleteBtn.type = 'button';
+    deleteBtn.className = 'action-icon-btn';
+    deleteBtn.title = 'Delete step';
+    deleteBtn.setAttribute('aria-label', 'Delete step');
+    deleteBtn.onclick = () => deleteUIFlowsBetaStep(index);
+    deleteBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 7h14M9 7V5h6v2M8 7l1 12h6l1-12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+    actions.appendChild(moveUpBtn);
+    actions.appendChild(moveDownBtn);
+    actions.appendChild(editBtn);
+    actions.appendChild(deleteBtn);
+
     row.appendChild(text);
+    row.appendChild(actions);
     steps.appendChild(row);
   });
 
@@ -8013,15 +8724,23 @@ async function saveUIFlowBeta() {
   setUIFlowsBetaSaveStatus('Saving flow…');
 
   const content = JSON.stringify(payload, null, 2);
+  const editingExisting = uiFlowsBetaState.entryMode === 'ui-flows-edit' && uiFlowsBetaState.editingFileName;
+  const targetFileName = editingExisting ? uiFlowsBetaState.editingFileName : normalized.fileName;
 
   try {
-    const response = await postWithStatus('/api/files', {
-      name: normalized.fileName,
-      content,
-      folder: uiFlowsFolder,
-    });
+    const response = editingExisting
+      ? await putWithStatus(`/api/files/${encodeURIComponent(targetFileName)}`, {
+        name: normalized.fileName,
+        content,
+        folder: uiFlowsFolder,
+      })
+      : await postWithStatus('/api/files', {
+        name: normalized.fileName,
+        content,
+        folder: uiFlowsFolder,
+      });
 
-    if (response.status === 409) {
+    if (!editingExisting && response.status === 409) {
       setUIFlowsBetaSaveStatus('');
       if (!openUIFlowBetaOverwriteModal(normalized.fileName, content)) {
         setUIFlowsBetaError(`Unable to save ${normalized.fileName} because the override prompt could not be shown.`);
@@ -8035,8 +8754,10 @@ async function saveUIFlowBeta() {
 
     const result = assertUIFlowsBetaResponse(response.body, 'Unable to save flow.');
     if (response.status >= 200 && response.status < 300 && (result.success || result.name)) {
+      uiFlowsBetaState.editingFileName = result.name || normalized.fileName;
+      uiFlowsBetaState.editingOriginalTitle = payload.title || '';
       resetTaskWizardOptionsCache('uiFlows');
-      setUIFlowsBetaSaveStatus(`Saved as ${normalized.fileName}.`, 'success');
+      setUIFlowsBetaSaveStatus(`Saved as ${uiFlowsBetaState.editingFileName || normalized.fileName}.`, 'success');
       if (uiFlowsPage) {
         uiFlowsPage.current = 1;
       }
@@ -8070,16 +8791,15 @@ async function previewUIFlowBeta() {
   setUIFlowsBetaSaveStatus('Starting preview…');
 
   try {
-    closeUIFlowsBetaSaveModal();
-    if (!openUIFlowsBetaPreviewModal()) {
-      return;
-    }
-    setUIFlowsBetaPreviewStatus('Starting preview…');
-
     const result = assertUIFlowsBetaResponse(
       await post('/api/ui-flows-beta/preview', payload),
       'Unable to start preview.'
     );
+    closeUIFlowsBetaSaveModal();
+    if (!openUIFlowsBetaPreviewModal()) {
+      openUIFlowsBetaSaveModal();
+      return;
+    }
     applyUIFlowsBetaSessionState(result, false);
     setUIFlowsBetaPreviewStatus('Preview is running.', 'running');
   } catch (error) {

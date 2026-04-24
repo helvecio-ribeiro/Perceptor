@@ -1,13 +1,15 @@
 const fs = require('fs');
-const os = require('os');
+const db = require('./db');
 const dns = require('dns').promises;
 const net = require('net');
 const https = require('https');
+const { decryptEncryptedValue } = require('./lib/security-config');
 
 const DEFAULT_TIMEOUT_SECONDS = 30;
 const MAX_REQUEST_LOG_BYTES = 1024;
 const MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
 const REDACTED_HEADER_PATTERN = /^(authorization|proxy-authorization|cookie|set-cookie|x-api-key|api-key|x-auth-token)$/i;
+const HTTP_REQUEST_ALLOWLIST_KEY = 'HTTP_REQUEST_ALLOWLIST';
 
 function redactHeaders(headers) {
   return Object.entries(headers || {}).reduce((acc, [key, value]) => {
@@ -59,18 +61,71 @@ function buildRequestBody(parsed) {
   return { body: String(bodyValue), serializedBody: String(bodyValue) };
 }
 
-function getBlockedServerAddresses() {
-  const blocked = new Set(['127.0.0.1', '0.0.0.0', '::1']);
-  const interfaces = os.networkInterfaces();
-  Object.values(interfaces).forEach((entries) => {
-    (entries || []).forEach((entry) => {
-      const address = String(entry?.address || '').trim();
-      if (address) {
-        blocked.add(address);
+function loadHttpRequestAllowlistSetting() {
+  const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(HTTP_REQUEST_ALLOWLIST_KEY);
+  if (!row || !row.value) {
+    throw new Error(`${HTTP_REQUEST_ALLOWLIST_KEY} is not configured`);
+  }
+  return decryptEncryptedValue(row.value, 'HTTP Request allowlist');
+}
+
+function parseAllowlist(rawValue) {
+  const hostnames = new Set();
+  const exactIps = new Set();
+  const subnets = [];
+
+  String(rawValue || '')
+    .split(/[\r\n,]+/)
+    .map((entry) => entry.trim())
+    .filter((entry) => entry && !entry.startsWith('#'))
+    .forEach((entry) => {
+      if (entry.includes('/')) {
+        const [address, prefixLength] = entry.split('/');
+        const normalizedAddress = String(address || '').trim();
+        const normalizedPrefix = Number.parseInt(prefixLength, 10);
+        const family = net.isIP(normalizedAddress);
+        if (!family || !Number.isInteger(normalizedPrefix)) {
+          throw new Error(`Invalid allowlist entry: ${entry}`);
+        }
+        subnets.push({
+          entry,
+          address: normalizedAddress,
+          prefixLength: normalizedPrefix,
+          family,
+        });
+        return;
       }
+
+      if (net.isIP(entry)) {
+        exactIps.add(entry);
+        return;
+      }
+
+      hostnames.add(entry.toLowerCase());
     });
+
+  if (hostnames.size === 0 && exactIps.size === 0 && subnets.length === 0) {
+    throw new Error(`${HTTP_REQUEST_ALLOWLIST_KEY} does not contain any valid entries`);
+  }
+
+  return { hostnames, exactIps, subnets };
+}
+
+function isIpAllowed(address, allowlist) {
+  if (!address) return false;
+  if (allowlist.exactIps.has(address)) {
+    return true;
+  }
+  const family = net.isIP(address);
+  if (!family) {
+    return false;
+  }
+  return allowlist.subnets.some((subnet) => {
+    if (subnet.family !== family) return false;
+    const blockList = new net.BlockList();
+    blockList.addSubnet(subnet.address, subnet.prefixLength, family === 6 ? 'ipv6' : 'ipv4');
+    return blockList.check(address, family === 6 ? 'ipv6' : 'ipv4');
   });
-  return blocked;
 }
 
 async function assertUrlAllowed(rawUrl) {
@@ -85,27 +140,47 @@ async function assertUrlAllowed(rawUrl) {
     throw new Error('HTTP Request only supports http and https URLs');
   }
 
+  const allowlist = parseAllowlist(loadHttpRequestAllowlistSetting());
   const hostname = String(parsedUrl.hostname || '').trim().toLowerCase();
-  const blockedAddresses = getBlockedServerAddresses();
-  if (hostname === 'localhost' || blockedAddresses.has(hostname)) {
-    throw new Error(`Target host is not allowed: ${hostname}`);
+  if (!hostname) {
+    throw new Error('HTTP Request URL must include a hostname');
   }
 
-  if (!net.isIP(hostname)) {
-    try {
-      const resolved = await dns.lookup(hostname, { all: true, verbatim: true });
-      for (const entry of resolved) {
-        const address = String(entry?.address || '').trim();
-        if (address && blockedAddresses.has(address)) {
-          throw new Error(`Target host resolves to a blocked server address: ${address}`);
-        }
-      }
-    } catch (error) {
-      if (String(error.message || '').includes('blocked server address')) {
-        throw error;
-      }
-      // Leave normal DNS failures to fetch.
+  if (allowlist.hostnames.has(hostname)) {
+    return;
+  }
+
+  if (net.isIP(hostname)) {
+    if (!isIpAllowed(hostname, allowlist)) {
+      throw new Error(`Target host is not allowed by ${HTTP_REQUEST_ALLOWLIST_KEY}: ${hostname}`);
     }
+    return;
+  }
+
+  let resolved;
+  try {
+    resolved = await dns.lookup(hostname, { all: true, verbatim: true });
+  } catch (error) {
+    throw new Error(`Could not resolve ${hostname}: ${error.message}`);
+  }
+
+  if (!Array.isArray(resolved) || resolved.length === 0) {
+    throw new Error(`Could not resolve ${hostname}`);
+  }
+
+  const addresses = resolved
+    .map((entry) => String(entry?.address || '').trim())
+    .filter(Boolean);
+
+  if (!addresses.length) {
+    throw new Error(`Could not resolve ${hostname}`);
+  }
+
+  const disallowedAddress = addresses.find((address) => !isIpAllowed(address, allowlist));
+  if (disallowedAddress) {
+    throw new Error(
+      `Target host is not allowed by ${HTTP_REQUEST_ALLOWLIST_KEY}: ${hostname} resolved to ${disallowedAddress}`
+    );
   }
 }
 

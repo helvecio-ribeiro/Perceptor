@@ -392,6 +392,15 @@
                 </select>
               </div>
               <div class="full-width">
+                <div class="execute-access-label-row">
+                  <label>Execute Access</label>
+                  <button type="button" class="add-btn execute-access-add-btn" onclick="openJobExecuteAccessModal()" aria-label="Add execute access">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  </button>
+                </div>
+                <div id="jobExecuteAccessList" class="execute-access-list"></div>
+              </div>
+              <div class="full-width">
                 <label for="jobAdditionalRecipientsInput">Additional Notification Recipients</label>
                 <div class="token-input" id="jobAdditionalRecipients">
                   <div class="token-list" id="jobAdditionalRecipientsList"></div>
@@ -429,6 +438,23 @@
         </div>
       </div>
       <div id="runs-page" class="page" style="display: none;" data-component="runs"></div>
+      <div id="job-execute-access-modal" class="modal">
+        <div class="modal-content modal-sm">
+          <div class="modal-header">
+            <h3>Add Execute Access</h3>
+          </div>
+          <div class="modal-body">
+            <label for="jobExecuteAccessAddUser">User</label>
+            <select id="jobExecuteAccessAddUser" onchange="updateJobExecuteAccessModalState()">
+              <option value="">-- Select User --</option>
+            </select>
+          </div>
+          <div class="modal-footer">
+            <button id="jobExecuteAccessSaveBtn" onclick="saveJobExecuteAccessSelection()" disabled>Save</button>
+            <button onclick="closeJobExecuteAccessModal()" class="cancel-btn">Cancel</button>
+          </div>
+        </div>
+      </div>
       <div id="users-page" class="page" style="display: none;" data-component="users"></div>
       <div id="engines-page" class="page" style="display: none;" data-component="engines"></div>
       <div id="prompts-page" class="page" style="display: none;" data-component="prompts"></div>

@@ -221,7 +221,111 @@
       </div>
     </div>
     <div class="modal-footer">
+      <button type="button" id="ui-flow-beta-resume-btn" class="secondary-btn" onclick="resumeUIFlowsBetaRecording()" style="display: none;">Resume Recording</button>
       <button type="button" onclick="closeUIFlowsBetaPreviewModal(true)" class="cancel-btn">Back</button>
+    </div>
+  </div>
+</div>
+
+<div id="ui-flow-beta-step-edit-modal" class="modal">
+  <div class="modal-content modal-md">
+    <div class="modal-header">
+      <h3>Edit Step</h3>
+    </div>
+    <div class="modal-body ui-flow-beta-step-edit-body">
+      <div id="ui-flow-beta-step-edit-status" class="status"></div>
+      <label for="ui-flow-beta-step-edit-type">Step type</label>
+      <input id="ui-flow-beta-step-edit-type" type="text" readonly>
+
+      <div id="ui-flow-beta-step-edit-primary-group">
+        <label for="ui-flow-beta-step-edit-primary">Value</label>
+        <textarea id="ui-flow-beta-step-edit-primary"></textarea>
+      </div>
+
+      <div id="ui-flow-beta-step-edit-selector-group">
+        <label for="ui-flow-beta-step-edit-selector">Selector</label>
+        <input id="ui-flow-beta-step-edit-selector" type="text">
+      </div>
+
+      <div id="ui-flow-beta-step-edit-match-group">
+        <label for="ui-flow-beta-step-edit-match">Match type</label>
+        <select id="ui-flow-beta-step-edit-match">
+          <option value="text">Text</option>
+          <option value="id">ID</option>
+          <option value="class">Class</option>
+        </select>
+      </div>
+
+      <div id="ui-flow-beta-step-edit-timeout-group">
+        <label for="ui-flow-beta-step-edit-timeout">Timeout (ms)</label>
+        <input id="ui-flow-beta-step-edit-timeout" type="number" min="0" step="100">
+      </div>
+
+      <div id="ui-flow-beta-step-edit-block-group">
+        <label for="ui-flow-beta-step-edit-block">Scroll alignment</label>
+        <select id="ui-flow-beta-step-edit-block">
+          <option value="center">Center</option>
+          <option value="start">Top</option>
+          <option value="end">Bottom</option>
+        </select>
+      </div>
+
+      <div id="ui-flow-beta-step-edit-direction-group">
+        <label for="ui-flow-beta-step-edit-direction">Direction</label>
+        <select id="ui-flow-beta-step-edit-direction">
+          <option value="down">Down</option>
+          <option value="up">Up</option>
+        </select>
+      </div>
+
+      <div id="ui-flow-beta-step-edit-pixels-group">
+        <label for="ui-flow-beta-step-edit-pixels">Pixels</label>
+        <input id="ui-flow-beta-step-edit-pixels" type="number" min="1" step="10">
+      </div>
+
+      <div id="ui-flow-beta-step-edit-key-group">
+        <label for="ui-flow-beta-step-edit-key">Key</label>
+        <input id="ui-flow-beta-step-edit-key" type="text">
+      </div>
+
+      <div id="ui-flow-beta-step-edit-width-group">
+        <label for="ui-flow-beta-step-edit-width">Viewport width</label>
+        <input id="ui-flow-beta-step-edit-width" type="number" min="1" step="1">
+      </div>
+
+      <div id="ui-flow-beta-step-edit-height-group">
+        <label for="ui-flow-beta-step-edit-height">Viewport height</label>
+        <input id="ui-flow-beta-step-edit-height" type="number" min="1" step="1">
+      </div>
+
+      <div id="ui-flow-beta-step-edit-x-group">
+        <label for="ui-flow-beta-step-edit-x">X</label>
+        <input id="ui-flow-beta-step-edit-x" type="number" step="1">
+      </div>
+
+      <div id="ui-flow-beta-step-edit-y-group">
+        <label for="ui-flow-beta-step-edit-y">Y</label>
+        <input id="ui-flow-beta-step-edit-y" type="number" step="1">
+      </div>
+
+      <div id="ui-flow-beta-step-edit-template-id-group">
+        <label for="ui-flow-beta-step-edit-template-id">Template ID</label>
+        <input id="ui-flow-beta-step-edit-template-id" type="number" min="1" step="1">
+      </div>
+
+      <div id="ui-flow-beta-step-edit-description-group">
+        <label for="ui-flow-beta-step-edit-description">Description</label>
+        <input id="ui-flow-beta-step-edit-description" type="text">
+      </div>
+
+      <div id="ui-flow-beta-step-edit-confidence-group">
+        <label for="ui-flow-beta-step-edit-confidence">Confidence threshold</label>
+        <input id="ui-flow-beta-step-edit-confidence" type="number" min="0" max="1" step="0.01">
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" onclick="saveUIFlowsBetaStepEdit()">Save</button>
+      <button type="button" onclick="closeUIFlowsBetaStepEditModal()" class="cancel-btn">Cancel</button>
     </div>
   </div>
 </div>

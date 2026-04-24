@@ -111,6 +111,8 @@ const helpDocsIndex = [
   { id: 'ui-flows-and-templates', title: 'UI Flows and Templates', group: 'Core Workflows', path: 'user/06-ui-flows-and-templates.md' },
   { id: 'layouts-and-dynamic-tables', title: 'Layouts and Dynamic Tables', group: 'Core Workflows', path: 'user/07-layouts-and-dynamic-tables.md' },
   { id: 'troubleshooting-and-faq', title: 'Troubleshooting and FAQ', group: 'Troubleshooting', path: 'user/08-troubleshooting-and-faq.md' },
+  { id: 'case-study-curp-validation', title: 'Case Study: Validate CURPs From Excel', group: 'Case Studies', path: 'user/09-case-study-curp-validation-from-excel.md' },
+  { id: 'case-study-http-engine-ratings', title: 'Case Study: Collect App Ratings With The HTTP Engine', group: 'Case Studies', path: 'user/10-case-study-http-engine-ratings-ingestion.md' },
 ];
 
 function extractHelpH3Sections(markdown) {

@@ -161,9 +161,9 @@ Notes:
   - if `columns` is provided, use only simple column names
   - SQL expressions, aliases, and dotted identifiers are not supported by the current sanitization logic
 - For `upload`, `source` can be:
-  - an absolute `.csv` path
   - a bare filename resolved from the current run working directory
-  - a path under `{RUN_TEMP_DIR}` or `{ETC_DIR}`
+  - a relative path under `{RUN_TEMP_DIR}`
+  - relative paths that stay within the run-scoped working directory
 
 ### File-backed Editors
 - `routes/files.js` manages file CRUD for:
@@ -325,6 +325,34 @@ Additional security behavior:
   - `sameSite=lax`
   - bounded lifetime
 
+### HTTP Request Engine
+
+- Supports:
+  - method
+  - URL
+  - headers
+  - payload
+  - timeout
+  - response formatting
+  - fail-on-non-2xx
+  - per-request `Trust CA certificate`
+- URL, header values, and payload values all support the normal `{SETTING_KEY}` and runtime macro substitution path
+- Secret-style headers are redacted in logs
+- Request URL and payload values are scrubbed from run logs so execution logs do not become a secret sink
+- Response bodies are not logged by default
+- Response size is capped to avoid unbounded memory use
+- Outbound requests are allowed only when the destination matches the admin-managed `HTTP_REQUEST_ALLOWLIST` setting
+
+Design decision:
+
+- Versa intentionally keeps a human in the middle for outbound network access
+- `HTTP_REQUEST_ALLOWLIST` is an explicit admin approval list, not an auto-discovered trust model
+- if an admin allowlists a hostname, IP, or subnet, Versa treats that as a conscious operational decision and the accountable approval point
+- this is a deliberate product choice: hard external-access decisions stay with humans, while the runtime enforces the boundaries they configure
+- `trustCaCertificate` is also a deliberate internal-tool tradeoff
+- when enabled for a request, Versa accepts the operational risk of skipping normal TLS certificate verification for that allowlisted destination
+- this exists to support internal systems, self-signed certificates, and controlled non-public environments where the human operator is expected to make the trust decision explicitly
+
 ## Related Docs
 
 - [docs/user/README.md](docs/user/README.md)
@@ -338,18 +366,3 @@ Additional security behavior:
 - [PUPPETEER_ENGINE.md](PUPPETEER_ENGINE.md)
 - [scripts/README.md](scripts/README.md)
 - [python/README.md](python/README.md)
-### HTTP Request Engine
-- Supports:
-  - method
-  - URL
-  - headers
-  - payload
-  - timeout
-  - response formatting
-  - fail-on-non-2xx
-  - per-request `Trust CA certificate`
-- URL, header values, and payload values all support the normal `{SETTING_KEY}` and runtime macro substitution path
-- Secret-style headers are redacted in logs
-- Response bodies are not logged by default
-- Response size is capped to avoid unbounded memory use
-- Requests to Versa's own localhost/server addresses are blocked

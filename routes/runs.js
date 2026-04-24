@@ -5,9 +5,9 @@ const fs = require('fs');
 const path = require('path');
 const { sendRunCompletionEmail } = require('../emailer');
 const {
-  canAccessJob,
+  canExecuteJob,
   canAccessRun,
-  getAccessibleJobFilter,
+  getExecutableJobFilter,
   requireAdmin,
   requireAuth
 } = require('./access-control');
@@ -63,7 +63,7 @@ router.get('/', (req, res) => {
   const hasRunIdMin = hasJobFilter && Number.isInteger(runIdMin) && runIdMin > 0;
   const whereClauses = [];
   const params = [];
-  const accessFilter = getAccessibleJobFilter(req.session.userId, 'jobs');
+  const accessFilter = getExecutableJobFilter(req.session.userId, 'jobs');
 
   if (accessFilter.clause) {
     whereClauses.push(accessFilter.clause);
@@ -117,7 +117,7 @@ router.get('/outcomes', (req, res) => {
   const limit = 20;
   const whereClauses = ["runs.status IN ('finished', 'error', 'aborted')"];
   const params = [];
-  const accessFilter = getAccessibleJobFilter(req.session.userId, 'jobs');
+  const accessFilter = getExecutableJobFilter(req.session.userId, 'jobs');
 
   if (accessFilter.clause) {
     whereClauses.push(accessFilter.clause);
@@ -169,7 +169,7 @@ router.get('/outcomes', (req, res) => {
 router.post('/', (req, res) => {
   const { job_id, start_datetime, end_datetime, last_task_id, scheduled_time, status, result, repeat_enabled, repeat_value, repeat_unit } = req.body;
   const now = Math.floor(Date.now() / 1000);
-  if (!canAccessJob(req.session.userId, job_id)) {
+  if (!canExecuteJob(req.session.userId, job_id)) {
     return res.status(403).json({ error: 'Access denied' });
   }
 

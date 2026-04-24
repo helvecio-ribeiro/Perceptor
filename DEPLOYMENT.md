@@ -1,6 +1,10 @@
 # Versa Deployment Guide
 
-This project runs its own HTTPS Express server on port `3000`. A reverse proxy such as Nginx is optional.
+For the current EC2-oriented handoff plan, start with:
+
+- [EC2_DEPLOYMENT_HANDOFF.md](./EC2_DEPLOYMENT_HANDOFF.md)
+
+This project runs its own HTTPS Express server on port `3000`. A reverse proxy such as Nginx is optional, but recommended for EC2 deployments.
 
 ## Local or VM Setup
 

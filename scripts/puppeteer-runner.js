@@ -201,6 +201,15 @@ if (!fs.existsSync(jsonPath)) {
   process.exit(1);
 }
 
+function isRuntimeNavigationRace(error) {
+  const message = String(error?.message || error || '');
+  return (
+    message.includes('Execution context was destroyed') ||
+    message.includes('Cannot find context with specified id') ||
+    message.includes('Navigating frame was detached')
+  );
+}
+
 async function run() {
   // Load and validate flow file (path already validated above)
 
@@ -417,6 +426,7 @@ async function run() {
   const clickElement = async (match, value) => {
     const normalizedMatch = match || 'text';
     const normalizedValue = String(value ?? '').trim();
+    await waitForPageElementShared(page, normalizedMatch, normalizedValue, defaultTimeoutMs);
     const target = await clickPageElementShared(page, normalizedMatch, normalizedValue);
     if (!target.ok) {
       throw new Error(target.message || `Could not click ${normalizedMatch} "${normalizedValue}"`);
@@ -498,6 +508,81 @@ async function run() {
     }
   });
 
+  const executeStep = async (step, stepTimeoutOverride, stepNum) => {
+    if (step.type === 'navigate' && step.url) {
+      await setGeolocationForUrl(step.url);
+    }
+    if (step.type === 'setViewport') {
+      if (!step.width || !step.height) {
+        throw new Error('setViewport requires width and height');
+      }
+      await page.setViewport({ width: step.width, height: step.height });
+      successCount++;
+    } else if (step.type === 'navigate') {
+      if (!step.url) {
+        throw new Error('navigate requires url');
+      }
+      await page.goto(step.url, { waitUntil: 'load' });
+      successCount++;
+    } else if (step.type === 'assertElement') {
+      await validateElement(step.match, step.value);
+      successCount++;
+    } else if (step.type === 'click') {
+      await clickRecordedStep(step);
+      successCount++;
+    } else if (step.type === 'change') {
+      await applyRecordedChange(step);
+      successCount++;
+    } else if (step.type === 'clickElement') {
+      await clickElement(step.match, step.value);
+      successCount++;
+    } else if (step.type === 'clickImage') {
+      await clickImage(step, stepNum);
+      successCount++;
+    } else if (step.type === 'pressKey') {
+      await pressStepKey(step.key, step.modifiers);
+      successCount++;
+    } else if (step.type === 'keyDown') {
+      await keyDown(step);
+      successCount++;
+    } else if (step.type === 'keyUp') {
+      await keyUp(step);
+      successCount++;
+    } else if (step.type === 'scrollToElement') {
+      await scrollToElement(step.match, step.value, step.block);
+      successCount++;
+    } else if (step.type === 'scrollPage') {
+      await scrollPage(step.deltaY);
+      successCount++;
+    } else if (step.type === 'waitForElement') {
+      if (Array.isArray(step.selectors) && step.selectors.length > 0) {
+        const selector = await waitForRecordedSelectorShared(page, step.selectors, stepTimeoutOverride || defaultTimeoutMs);
+        await settlePage(page);
+        console.log(`    ✅ waitForElement matched selector="${selector}"`);
+      } else {
+        await waitForPageElementShared(page, step.match, step.value, stepTimeoutOverride || defaultTimeoutMs);
+        await settlePage(page);
+        console.log(`    ✅ waitForElement matched ${(step.match || 'text')} "${String(step.value ?? '').trim()}"`);
+      }
+      successCount++;
+    } else {
+      throw new Error(`Unsupported step type "${step.type}"`);
+    }
+  };
+
+  const executeStepWithRetry = async (step, stepTimeoutOverride, stepNum) => {
+    try {
+      await executeStep(step, stepTimeoutOverride, stepNum);
+    } catch (error) {
+      if (!isRuntimeNavigationRace(error)) {
+        throw error;
+      }
+      await settlePage(page);
+      await delay(400);
+      await executeStep(step, stepTimeoutOverride, stepNum);
+    }
+  };
+
   for (let i = 0; i < steps.length; i++) {
     const step = steps[i];
     const originalStep = originalSteps[i] || {};
@@ -544,63 +629,7 @@ async function run() {
     }
 
     try {
-      if (step.type === 'navigate' && step.url) {
-        await setGeolocationForUrl(step.url);
-      }
-      if (step.type === 'setViewport') {
-        if (!step.width || !step.height) {
-          throw new Error('setViewport requires width and height');
-        }
-        await page.setViewport({ width: step.width, height: step.height });
-        successCount++;
-      } else if (step.type === 'navigate') {
-        if (!step.url) {
-          throw new Error('navigate requires url');
-        }
-        await page.goto(step.url, { waitUntil: 'load' });
-        successCount++;
-      } else if (step.type === 'assertElement') {
-        await validateElement(step.match, step.value);
-        successCount++;
-      } else if (step.type === 'click') {
-        await clickRecordedStep(step);
-        successCount++;
-      } else if (step.type === 'change') {
-        await applyRecordedChange(step);
-        successCount++;
-      } else if (step.type === 'clickElement') {
-        await clickElement(step.match, step.value);
-        successCount++;
-      } else if (step.type === 'clickImage') {
-        await clickImage(step, stepNum);
-        successCount++;
-      } else if (step.type === 'pressKey') {
-        await pressStepKey(step.key, step.modifiers);
-        successCount++;
-      } else if (step.type === 'keyDown') {
-        await keyDown(step);
-        successCount++;
-      } else if (step.type === 'keyUp') {
-        await keyUp(step);
-        successCount++;
-      } else if (step.type === 'scrollToElement') {
-        await scrollToElement(step.match, step.value, step.block);
-        successCount++;
-      } else if (step.type === 'scrollPage') {
-        await scrollPage(step.deltaY);
-        successCount++;
-      } else if (step.type === 'waitForElement') {
-        if (Array.isArray(step.selectors) && step.selectors.length > 0) {
-          const selector = await waitForRecordedSelectorShared(page, step.selectors, stepTimeoutOverride || defaultTimeoutMs);
-          console.log(`    ✅ waitForElement matched selector="${selector}"`);
-        } else {
-          await waitForPageElementShared(page, step.match, step.value, stepTimeoutOverride || defaultTimeoutMs);
-          console.log(`    ✅ waitForElement matched ${(step.match || 'text')} "${String(step.value ?? '').trim()}"`);
-        }
-        successCount++;
-      } else {
-        throw new Error(`Unsupported step type "${step.type}"`);
-      }
+      await executeStepWithRetry(step, stepTimeoutOverride, stepNum);
     } catch (err) {
       failCount++;
       console.error(`    ❌ Step ${stepNum} failed:`, err.message);
@@ -622,6 +651,7 @@ async function run() {
       if (stepTimeoutOverride !== null) {
         await page.setDefaultTimeout(defaultTimeoutMs);
       }
+      await delay(300);
     }
   }
 

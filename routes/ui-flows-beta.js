@@ -610,6 +610,7 @@ async function executePreviewSession(userId) {
     session.preview.running = false;
     session.preview.status = 'completed';
     session.preview.currentStepSummary = getPreviewStatusSummary(session.preview);
+    session.mode = 'preview_complete';
   } catch (error) {
     session.preview.running = false;
     session.preview.status = 'failed';
@@ -802,18 +803,24 @@ router.post('/recording/start', async (req, res) => {
     return res.status(lookup.status).json({ error: lookup.error });
   }
   const { session } = lookup;
+  const incomingSteps = Array.isArray(req.body?.steps) ? JSON.parse(JSON.stringify(req.body.steps)) : [];
+  const appendMode = !!req.body?.append && incomingSteps.length > 0;
 
-  session.steps = [
-    {
-      type: 'setViewport',
-      ...session.viewport,
-    },
-    {
-      type: 'navigate',
-      url: session.page.url(),
-      assertedEvents: [{ type: 'navigation', url: session.page.url() }],
-    },
-  ];
+  session.steps = appendMode
+    ? incomingSteps
+    : [
+      {
+        type: 'setViewport',
+        ...session.viewport,
+      },
+      {
+        type: 'navigate',
+        url: session.page.url(),
+        assertedEvents: [{ type: 'navigation', url: session.page.url() }],
+      },
+    ];
+  session.mode = 'recording';
+  session.preview = null;
   session.isRecording = true;
   session.activeSelectors = null;
 
