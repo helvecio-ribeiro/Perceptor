@@ -408,6 +408,68 @@ async function getActiveElementInfo(page) {
   });
 }
 
+async function focusCurrentEditableElement(page, clearFirst) {
+  return page.evaluate((shouldClear) => {
+    const element = document.activeElement;
+    if (!element || element === document.body) return false;
+    const tag = (element.tagName || '').toLowerCase();
+    const editable = ['input', 'select', 'textarea'].includes(tag) || !!element.isContentEditable;
+    if (!editable) return false;
+    if (typeof element.focus === 'function') element.focus();
+    if (shouldClear && 'value' in element) {
+      element.value = '';
+      element.dispatchEvent(new Event('input', { bubbles: true }));
+      element.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    return true;
+  }, clearFirst);
+}
+
+async function focusRecordedEditableElement(page, selectors, clearFirst) {
+  if (!Array.isArray(selectors) || selectors.length === 0) {
+    return false;
+  }
+
+  let selector;
+  try {
+    selector = await waitForRecordedSelector(page, selectors, 2000);
+  } catch (_) {
+    return false;
+  }
+
+  const handle = await page.waitForSelector(selector, { visible: true, timeout: 2000 }).catch(() => null);
+  if (!handle) {
+    return false;
+  }
+
+  try {
+    const focused = await handle.evaluate((element, shouldClear) => {
+      const tag = (element.tagName || '').toLowerCase();
+      const editable = ['input', 'select', 'textarea'].includes(tag) || !!element.isContentEditable;
+      if (!editable) return false;
+      if (typeof element.scrollIntoView === 'function') {
+        element.scrollIntoView({ behavior: 'auto', block: 'center', inline: 'center' });
+      }
+      if (typeof element.focus === 'function') {
+        element.focus({ preventScroll: true });
+      }
+      if (shouldClear && 'value' in element) {
+        element.value = '';
+        element.dispatchEvent(new Event('input', { bubbles: true }));
+        element.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      return document.activeElement === element;
+    }, clearFirst);
+    if (!focused) {
+      await handle.click({ delay: 20 }).catch(() => {});
+      return handle.evaluate((element) => document.activeElement === element).catch(() => false);
+    }
+    return !!focused;
+  } finally {
+    await handle.dispose().catch(() => {});
+  }
+}
+
 async function captureRecorderState(session) {
   let screenshotDataUrl = '';
   try {
@@ -937,17 +999,10 @@ router.post('/actions/type', async (req, res) => {
     const macroCache = new Map();
     const segments = parseTypedActionSegments(text);
     const textSegments = segments.filter((segment) => segment.type === 'text' && segment.rawText);
-    const hadActiveField = await session.page.evaluate((shouldClear) => {
-      const element = document.activeElement;
-      if (!element || element === document.body) return false;
-      if (typeof element.focus === 'function') element.focus();
-      if (shouldClear && 'value' in element) {
-        element.value = '';
-        element.dispatchEvent(new Event('input', { bubbles: true }));
-        element.dispatchEvent(new Event('change', { bubbles: true }));
-      }
-      return true;
-    }, clearFirst);
+    let hadActiveField = await focusCurrentEditableElement(session.page, clearFirst);
+    if (!hadActiveField) {
+      hadActiveField = await focusRecordedEditableElement(session.page, session.activeSelectors, clearFirst);
+    }
 
     if (!hadActiveField) {
       return res.status(400).json({ error: 'Click into a field before typing.' });
@@ -1186,7 +1241,7 @@ router.post('/actions/click-on', async (req, res) => {
     const activeInfo = await getActiveElementInfo(session.page);
     session.activeSelectors = activeInfo && activeInfo.selectors && activeInfo.selectors.length > 0
       ? activeInfo.selectors
-      : null;
+      : (target.editable && Array.isArray(target.selectors) && target.selectors.length > 0 ? target.selectors : null);
 
     await appendNavigateStepIfChanged(session, previousUrl);
     res.json(await captureRecorderState(session));
