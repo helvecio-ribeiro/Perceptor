@@ -210,6 +210,37 @@ function isRuntimeNavigationRace(error) {
   );
 }
 
+function isNavigationTimeout(error) {
+  const message = String(error?.message || error || '');
+  return error?.name === 'TimeoutError' && message.includes('Navigation timeout');
+}
+
+async function stopPageLoading(page) {
+  let client;
+  try {
+    client = await page.target().createCDPSession();
+    await client.send('Page.stopLoading');
+  } catch (error) {
+    console.log(`    ⚠️  Could not stop page loading after timeout: ${error.message}`);
+  } finally {
+    if (client) {
+      await client.detach().catch(() => {});
+    }
+  }
+}
+
+async function navigateFlowPage(page, url, timeoutMs) {
+  try {
+    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: timeoutMs });
+  } catch (error) {
+    if (!isNavigationTimeout(error) || page.url() === 'about:blank') {
+      throw error;
+    }
+    console.log(`    ⚠️  Navigation timed out after ${timeoutMs}ms; continuing at ${page.url()}`);
+    await stopPageLoading(page);
+  }
+}
+
 async function run() {
   // Load and validate flow file (path already validated above)
 
@@ -483,10 +514,19 @@ async function run() {
       && step.assertedEvents.some((event) => event && event.type === 'navigation');
 
     if (hasNavigationAssertion) {
-      await Promise.all([
-        page.waitForNavigation({ waitUntil: 'load', timeout: defaultTimeoutMs }),
-        page.keyboard.down(step.key),
-      ]);
+      const beforeUrl = page.url();
+      try {
+        await Promise.all([
+          page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: defaultTimeoutMs }),
+          page.keyboard.down(step.key),
+        ]);
+      } catch (error) {
+        if (!isNavigationTimeout(error) || page.url() === beforeUrl) {
+          throw error;
+        }
+        console.log(`    ⚠️  Navigation timed out after ${defaultTimeoutMs}ms; continuing at ${page.url()}`);
+        await stopPageLoading(page);
+      }
       await settlePage(page);
     } else {
       await page.keyboard.down(step.key);
@@ -522,7 +562,7 @@ async function run() {
       if (!step.url) {
         throw new Error('navigate requires url');
       }
-      await page.goto(step.url, { waitUntil: 'load' });
+      await navigateFlowPage(page, step.url, defaultTimeoutMs);
       successCount++;
     } else if (step.type === 'assertElement') {
       await validateElement(step.match, step.value);

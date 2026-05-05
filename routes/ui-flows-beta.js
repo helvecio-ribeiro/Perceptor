@@ -42,6 +42,7 @@ const DEFAULT_VIEWPORT = {
   isLandscape: true,
 };
 const PREVIEW_STEP_TIMEOUT_MS = 10000;
+const RECORDER_NAVIGATION_TIMEOUT_MS = 30000;
 const TYPED_KEY_TOKEN_MAP = new Map([
   ['TAB', { key: 'Tab', modifiers: [] }],
   ['SHIFT_TAB', { key: 'Tab', modifiers: ['Shift'] }],
@@ -181,6 +182,44 @@ function normalizeUrl(rawUrl) {
 
 function isHttpUrl(url) {
   return typeof url === 'string' && /^https?:\/\//i.test(url);
+}
+
+function isNavigationTimeout(error) {
+  const message = String(error?.message || error || '');
+  return error?.name === 'TimeoutError' && message.includes('Navigation timeout');
+}
+
+async function stopPageLoading(page) {
+  let client;
+  try {
+    client = await page.target().createCDPSession();
+    await client.send('Page.stopLoading');
+  } catch (error) {
+    console.warn('UI Flows Beta: failed to stop page loading after navigation timeout', serializeError(error));
+  } finally {
+    if (client) {
+      await client.detach().catch(() => {});
+    }
+  }
+}
+
+async function navigateRecorderPage(page, targetUrl) {
+  try {
+    await page.goto(targetUrl, {
+      waitUntil: 'domcontentloaded',
+      timeout: RECORDER_NAVIGATION_TIMEOUT_MS,
+    });
+  } catch (error) {
+    if (!isNavigationTimeout(error) || page.url() === 'about:blank') {
+      throw error;
+    }
+    console.warn('UI Flows Beta: continuing after navigation timeout', {
+      targetUrl,
+      currentUrl: page.url(),
+      timeoutMs: RECORDER_NAVIGATION_TIMEOUT_MS,
+    });
+    await stopPageLoading(page);
+  }
 }
 
 async function setGeolocationForUrl(browserContext, page, url) {
@@ -498,7 +537,7 @@ async function runPreviewStep(session, step) {
         throw new Error('Preview navigate step is missing a valid URL.');
       }
       await setGeolocationForUrl(session.browserContext, session.page, targetUrl);
-      await session.page.goto(targetUrl, { waitUntil: 'load', timeout: 30000 });
+      await navigateRecorderPage(session.page, targetUrl);
       await settlePage(session.page);
       break;
     }
@@ -695,7 +734,7 @@ router.post('/session', async (req, res) => {
       }
     });
     await setGeolocationForUrl(browserContext, page, targetUrl);
-    await page.goto(targetUrl, { waitUntil: 'load', timeout: 30000 });
+    await navigateRecorderPage(page, targetUrl);
 
     const session = {
       browser,
